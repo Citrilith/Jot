@@ -1,0 +1,198 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<symbol id="mark-rose" viewBox="0 0 96 96"><path fill="#192349" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ce233a" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path fill="#ff5359" d="M59 48h10v9.5C69 70 63.5 76 51 76c-8.5 0-13.4-3.2-15.7-10.5l8.6-3.5c1.25 3.25 3.1 4.5 7.1 4.5 6.3 0 8-2.55 8-9Z"/></symbol>
+<symbol id="file-light-Jot-96" viewBox="0 0 96 96"><path fill="#192349" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ff5359" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path fill="#ff5359" d="M59 48h10v9.5C69 70 63.5 76 51 76c-8.5 0-13.4-3.2-15.7-10.5l8.6-3.5c1.25 3.25 3.1 4.5 7.1 4.5 6.3 0 8-2.55 8-9Z"/></symbol>
+<symbol id="file-light-Jot-20" viewBox="0 0 20 20"><path fill="#192349" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ff5359" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path fill="#ff5359" d="M13 10h2v2.6q0 4.1-4.1 4.1-2.9 0-3.78-2.66l1.93-.86q.55 1.4 1.85 1.4 2.1 0 2.1-2.2Z"/></symbol>
+<symbol id="file-light-Jot-16" viewBox="0 0 16 16"><path fill="#192349" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ff5359" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path fill="#ff5359" d="M10 8h2v2.35Q12 14 8.5 14 6 14 5.2 11.77l1.78-.82Q7.47 12 8.5 12q1.5 0 1.5-1.65Z"/></symbol>
+<symbol id="file-light-JotStyle-96" viewBox="0 0 96 96"><path fill="#192349" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffd343" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <rect fill="#ffd343" x="51.5" y="61.5" width="10" height="10" rx="1.45"/></symbol>
+<symbol id="file-light-JotStyle-20" viewBox="0 0 20 20"><path fill="#192349" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffd343" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <rect fill="#ffd343" x="10" y="13" width="3" height="3" rx=".35"/></symbol>
+<symbol id="file-light-JotStyle-16" viewBox="0 0 16 16"><path fill="#192349" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffd343" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <rect fill="#ffd343" x="8" y="10" width="3" height="3" rx=".32"/></symbol>
+<symbol id="file-light-JotScript-96" viewBox="0 0 96 96"><path fill="#192349" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#26d3b1" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path stroke="#26d3b1" stroke-width="7.5" stroke-linecap="round" d="M33 74 61.5 59"/></symbol>
+<symbol id="file-light-JotScript-20" viewBox="0 0 20 20"><path fill="#192349" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#26d3b1" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path stroke="#26d3b1" stroke-width="2" stroke-linecap="round" d="M6.7 15.75 13 12.3"/></symbol>
+<symbol id="file-light-JotScript-16" viewBox="0 0 16 16"><path fill="#192349" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#26d3b1" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path stroke="#26d3b1" stroke-width="1.7" stroke-linecap="round" d="M5.8 12.95 10.95 10.1"/></symbol>
+<symbol id="file-bright-Jot-96" viewBox="0 0 96 96"><path fill="#ff5359" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path fill="#ffffff" d="M59 48h10v9.5C69 70 63.5 76 51 76c-8.5 0-13.4-3.2-15.7-10.5l8.6-3.5c1.25 3.25 3.1 4.5 7.1 4.5 6.3 0 8-2.55 8-9Z"/></symbol>
+<symbol id="file-bright-Jot-20" viewBox="0 0 20 20"><path fill="#ff5359" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path fill="#ffffff" d="M13 10h2v2.6q0 4.1-4.1 4.1-2.9 0-3.78-2.66l1.93-.86q.55 1.4 1.85 1.4 2.1 0 2.1-2.2Z"/></symbol>
+<symbol id="file-bright-Jot-16" viewBox="0 0 16 16"><path fill="#ff5359" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path fill="#ffffff" d="M10 8h2v2.35Q12 14 8.5 14 6 14 5.2 11.77l1.78-.82Q7.47 12 8.5 12q1.5 0 1.5-1.65Z"/></symbol>
+<symbol id="file-bright-JotStyle-96" viewBox="0 0 96 96"><path fill="#ffd343" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <rect fill="#ffffff" x="51.5" y="61.5" width="10" height="10" rx="1.45"/></symbol>
+<symbol id="file-bright-JotStyle-20" viewBox="0 0 20 20"><path fill="#ffd343" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <rect fill="#ffffff" x="10" y="13" width="3" height="3" rx=".35"/></symbol>
+<symbol id="file-bright-JotStyle-16" viewBox="0 0 16 16"><path fill="#ffd343" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <rect fill="#ffffff" x="8" y="10" width="3" height="3" rx=".32"/></symbol>
+<symbol id="file-bright-JotScript-96" viewBox="0 0 96 96"><path fill="#26d3b1" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path stroke="#ffffff" stroke-width="7.5" stroke-linecap="round" d="M33 74 61.5 59"/></symbol>
+<symbol id="file-bright-JotScript-20" viewBox="0 0 20 20"><path fill="#26d3b1" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path stroke="#ffffff" stroke-width="2" stroke-linecap="round" d="M6.7 15.75 13 12.3"/></symbol>
+<symbol id="file-bright-JotScript-16" viewBox="0 0 16 16"><path fill="#26d3b1" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" d="M5.8 12.95 10.95 10.1"/></symbol>
+<symbol id="file-edge-Jot-96" viewBox="0 0 96 96"><path fill="#ff4656" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path fill="#ffffff" d="M59 48h10v9.5C69 70 63.5 76 51 76c-8.5 0-13.4-3.2-15.7-10.5l8.6-3.5c1.25 3.25 3.1 4.5 7.1 4.5 6.3 0 8-2.55 8-9Z"/></symbol>
+<symbol id="file-edge-Jot-20" viewBox="0 0 20 20"><path fill="#ff4656" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path fill="#ffffff" d="M13 10h2v2.6q0 4.1-4.1 4.1-2.9 0-3.78-2.66l1.93-.86q.55 1.4 1.85 1.4 2.1 0 2.1-2.2Z"/></symbol>
+<symbol id="file-edge-Jot-16" viewBox="0 0 16 16"><path fill="#ff4656" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path fill="#ffffff" d="M10 8h2v2.35Q12 14 8.5 14 6 14 5.2 11.77l1.78-.82Q7.47 12 8.5 12q1.5 0 1.5-1.65Z"/></symbol>
+<symbol id="file-edge-JotStyle-96" viewBox="0 0 96 96"><path fill="#ffc21c" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="none" stroke="#9b5202" stroke-width="2.2" stroke-linejoin="round" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z" opacity=".36"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <rect fill="none" stroke="#9b5202" stroke-width="2.2" stroke-linejoin="round" x="51.5" y="61.5" width="10" height="10" rx="1.45" opacity=".36"/>
+  <rect fill="#ffffff" x="51.5" y="61.5" width="10" height="10" rx="1.45"/></symbol>
+<symbol id="file-edge-JotStyle-20" viewBox="0 0 20 20"><path fill="#ffc21c" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="none" stroke="#9b5202" stroke-width="0.64" stroke-linejoin="round" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z" opacity=".36"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <rect fill="none" stroke="#9b5202" stroke-width="0.64" stroke-linejoin="round" x="10" y="13" width="3" height="3" rx=".35" opacity=".36"/>
+  <rect fill="#ffffff" x="10" y="13" width="3" height="3" rx=".35"/></symbol>
+<symbol id="file-edge-JotStyle-16" viewBox="0 0 16 16"><path fill="#ffc21c" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="none" stroke="#9b5202" stroke-width="0.58" stroke-linejoin="round" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z" opacity=".36"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <rect fill="none" stroke="#9b5202" stroke-width="0.58" stroke-linejoin="round" x="8" y="10" width="3" height="3" rx=".32" opacity=".36"/>
+  <rect fill="#ffffff" x="8" y="10" width="3" height="3" rx=".32"/></symbol>
+<symbol id="file-edge-JotScript-96" viewBox="0 0 96 96"><path fill="#0aceb0" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="none" stroke="#00685a" stroke-width="2.2" stroke-linejoin="round" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z" opacity=".36"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path stroke="#00685a" stroke-width="9.7" stroke-linecap="round" d="M33 74 61.5 59" opacity=".36"/>
+  <path stroke="#ffffff" stroke-width="7.5" stroke-linecap="round" d="M33 74 61.5 59"/></symbol>
+<symbol id="file-edge-JotScript-20" viewBox="0 0 20 20"><path fill="#0aceb0" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="none" stroke="#00685a" stroke-width="0.64" stroke-linejoin="round" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z" opacity=".36"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path stroke="#00685a" stroke-width="2.64" stroke-linecap="round" d="M6.7 15.75 13 12.3" opacity=".36"/>
+  <path stroke="#ffffff" stroke-width="2" stroke-linecap="round" d="M6.7 15.75 13 12.3"/></symbol>
+<symbol id="file-edge-JotScript-16" viewBox="0 0 16 16"><path fill="#0aceb0" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="none" stroke="#00685a" stroke-width="0.58" stroke-linejoin="round" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z" opacity=".36"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path stroke="#00685a" stroke-width="2.28" stroke-linecap="round" d="M5.8 12.95 10.95 10.1" opacity=".36"/>
+  <path stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" d="M5.8 12.95 10.95 10.1"/></symbol>
+<symbol id="file-rich-Jot-96" viewBox="0 0 96 96"><path fill="#fa3c4f" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path fill="#ffffff" d="M59 48h10v9.5C69 70 63.5 76 51 76c-8.5 0-13.4-3.2-15.7-10.5l8.6-3.5c1.25 3.25 3.1 4.5 7.1 4.5 6.3 0 8-2.55 8-9Z"/></symbol>
+<symbol id="file-rich-Jot-20" viewBox="0 0 20 20"><path fill="#fa3c4f" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path fill="#ffffff" d="M13 10h2v2.6q0 4.1-4.1 4.1-2.9 0-3.78-2.66l1.93-.86q.55 1.4 1.85 1.4 2.1 0 2.1-2.2Z"/></symbol>
+<symbol id="file-rich-Jot-16" viewBox="0 0 16 16"><path fill="#fa3c4f" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path fill="#ffffff" d="M10 8h2v2.35Q12 14 8.5 14 6 14 5.2 11.77l1.78-.82Q7.47 12 8.5 12q1.5 0 1.5-1.65Z"/></symbol>
+<symbol id="file-rich-JotStyle-96" viewBox="0 0 96 96"><path fill="#ffb300" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <rect fill="#ffffff" x="51.5" y="61.5" width="10" height="10" rx="1.45"/></symbol>
+<symbol id="file-rich-JotStyle-20" viewBox="0 0 20 20"><path fill="#ffb300" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <rect fill="#ffffff" x="10" y="13" width="3" height="3" rx=".35"/></symbol>
+<symbol id="file-rich-JotStyle-16" viewBox="0 0 16 16"><path fill="#ffb300" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <rect fill="#ffffff" x="8" y="10" width="3" height="3" rx=".32"/></symbol>
+<symbol id="file-rich-JotScript-96" viewBox="0 0 96 96"><path fill="#00b89c" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path stroke="#ffffff" stroke-width="7.5" stroke-linecap="round" d="M33 74 61.5 59"/></symbol>
+<symbol id="file-rich-JotScript-20" viewBox="0 0 20 20"><path fill="#00b89c" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path stroke="#ffffff" stroke-width="2" stroke-linecap="round" d="M6.7 15.75 13 12.3"/></symbol>
+<symbol id="file-rich-JotScript-16" viewBox="0 0 16 16"><path fill="#00b89c" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" d="M5.8 12.95 10.95 10.1"/></symbol>
+<symbol id="file-old-Jot-96" viewBox="0 0 96 96"><path fill="#e0e8ff" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#cf293e" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#192349" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path fill="#cf293e" d="M59 48h10v9.5C69 70 63.5 76 51 76c-8.5 0-13.4-3.2-15.7-10.5l8.6-3.5c1.25 3.25 3.1 4.5 7.1 4.5 6.3 0 8-2.55 8-9Z"/></symbol>
+<symbol id="file-old-Jot-20" viewBox="0 0 20 20"><path fill="#e0e8ff" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#cf293e" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#192349" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path fill="#cf293e" d="M13 10h2v2.6q0 4.1-4.1 4.1-2.9 0-3.78-2.66l1.93-.86q.55 1.4 1.85 1.4 2.1 0 2.1-2.2Z"/></symbol>
+<symbol id="file-old-Jot-16" viewBox="0 0 16 16"><path fill="#e0e8ff" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#cf293e" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#192349" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path fill="#cf293e" d="M10 8h2v2.35Q12 14 8.5 14 6 14 5.2 11.77l1.78-.82Q7.47 12 8.5 12q1.5 0 1.5-1.65Z"/></symbol>
+<symbol id="file-old-JotStyle-96" viewBox="0 0 96 96"><path fill="#e0e8ff" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#a26900" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#192349" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <rect fill="#a26900" x="51.5" y="61.5" width="10" height="10" rx="1.45"/></symbol>
+<symbol id="file-old-JotStyle-20" viewBox="0 0 20 20"><path fill="#e0e8ff" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#a26900" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#192349" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <rect fill="#a26900" x="10" y="13" width="3" height="3" rx=".35"/></symbol>
+<symbol id="file-old-JotStyle-16" viewBox="0 0 16 16"><path fill="#e0e8ff" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#a26900" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#192349" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <rect fill="#a26900" x="8" y="10" width="3" height="3" rx=".32"/></symbol>
+<symbol id="file-old-JotScript-96" viewBox="0 0 96 96"><path fill="#e0e8ff" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#007867" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#192349" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path stroke="#007867" stroke-width="7.5" stroke-linecap="round" d="M33 74 61.5 59"/></symbol>
+<symbol id="file-old-JotScript-20" viewBox="0 0 20 20"><path fill="#e0e8ff" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#007867" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#192349" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path stroke="#007867" stroke-width="2" stroke-linecap="round" d="M6.7 15.75 13 12.3"/></symbol>
+<symbol id="file-old-JotScript-16" viewBox="0 0 16 16"><path fill="#e0e8ff" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#007867" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#192349" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path stroke="#007867" stroke-width="1.7" stroke-linecap="round" d="M5.8 12.95 10.95 10.1"/></symbol>
+</svg>
