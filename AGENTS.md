@@ -1,0 +1,3 @@
+# Agent instructions
+
+Read the relevant normative spec and recovery register before changing code. Search for existing implementations before creating replacements. Preserve accepted language behavior; propose changes separately and obtain human approval for normative or breaking changes. Use isolated branches and pull requests after governance bootstrap. Add positive and negative conformance cases; report actual test results and blockers. Never bypass failing checks or fabricate implementation status. Keep experiments separate from normative specs. Do not overwrite recovered assets or modify upstream repositories without authorization.
