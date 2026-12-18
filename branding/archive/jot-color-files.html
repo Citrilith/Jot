@@ -1,0 +1,379 @@
+<div id="iris-jot-files" data-key="Rose">
+<style>
+#iris-jot-files{container:prism-view / inline-size}
+#iris-jot-files .pp-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:21px 0 15px}
+#iris-jot-files .pp-pick{display:flex;align-items:center;flex-direction:column;gap:12px}
+#iris-jot-files .pp-pick svg{width:min(16cqw,112px);height:auto;display:block}
+#iris-jot-files .pp-radio{display:flex;align-items:center;gap:6px}
+#iris-jot-files .pp-tools{display:flex;flex-wrap:wrap;align-items:center;column-gap:18px;row-gap:8px}
+#iris-jot-files .pp-choose{display:grid;grid-template-columns:auto minmax(105px,136px);gap:10px;align-items:center}
+#iris-jot-files .pp-compare{display:grid;grid-template-columns:1.07fr 1fr;align-items:center;gap:12px;margin-top:14px}
+#iris-jot-files .pp-board{container-type:inline-size;display:grid;place-items:center;position:relative;overflow:hidden;background:#e8eef4;aspect-ratio:1.25;border-radius:16px}
+#iris-jot-files .pp-board::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,#8fa9c0 .72px,transparent 1.1px) center/14px 14px;mask-image:radial-gradient(ellipse,#111 25%,transparent 74%);opacity:.55}
+#iris-jot-files .pp-stage{--size:57cqw;transform:translate(1.3cqw,-.6cqw);font-size:var(--size)}
+#iris-jot-files .pp-stage *{box-sizing:border-box}
+#iris-jot-files .deck{position:relative;isolation:isolate;width:var(--size);aspect-ratio:1/1.08;font-size:var(--size);
+ transform:matrix(.95,-.36,.53,.74,0,0) translateY(-.05em);
+ border-radius:14%/13%;background:linear-gradient(135deg,#fff 8%,#e2eaf1 70%,#f6fbff);
+ box-shadow:inset .004em .006em .006em #fff,inset -.005em -.007em .004em #adbed0,
+ -.004em .01em #ccd9e1,-.009em .02em #c5d3df,-.014em .03em #c5d3df,-.019em .04em #b9c9d5,
+ -.024em .05em #b5c6d6,-.029em .06em #adbfce,-.034em .07em #a3b5c7,-.039em .08em #a4b7c6,
+ -.044em .09em #95a9bf,-.045em .094em #8299b3,-.05em .105em #d9e5ef,-.055em .112em #a3b6c9,-.06em .12em #8ea5b9,
+ -.056em .14em .026em #4c637b70,-.073em .2em .085em #5f7a9399,.012em .23em .18em #798ca778,-.05em -.03em .1em #ffffffb3}
+#iris-jot-files .keys{position:absolute;inset:7.5% 7.5% auto;aspect-ratio:1;border-radius:12%;background:#364959;padding:2%;gap:5%;display:grid;grid-template:1fr 1fr/1fr 1fr;box-shadow:0 .008em .005em white,inset .01em .01em .04em #102237,0 0 0 .011em #b3c1cf}
+#iris-jot-files .key{display:grid;position:relative;padding:0;border:none;border-radius:20%;font:inherit;background:none;isolation:isolate}
+
+#iris-jot-files .key::before{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 .016em .026em #081e30a6}
+#iris-jot-files .key.convergence{z-index:2;--top:#b7e6ff;--edge:#84c2ee;--side:#508cc4;color:#165385}
+#iris-jot-files .key.jotl{z-index:1;--top:#354c67;--edge:#192b42;--side:#081322}
+#iris-jot-files .key.studio{z-index:4;--top:#fff;--edge:#eef2f5;--side:#aabdcf}
+#iris-jot-files .key.aethervale{z-index:3;--top:#d6efba;--edge:#acd888;--side:#6a9e59}
+#iris-jot-files .cap{position:absolute;inset:0;display:grid;place-items:center;border-radius:inherit;background:linear-gradient(155deg,var(--top),var(--edge));transform:translate(.038em,-.075em);
+ box-shadow:inset .006em .006em .01em #fffc,inset -.005em -.005em .006em #12345036,
+ -.005em .01em var(--side),-.01em .02em var(--side),-.015em .03em var(--side),-.02em .04em var(--side),-.025em .05em var(--side),-.03em .06em var(--side),-.035em .07em var(--side),-.04em .08em var(--side);
+ transition:transform .13s,filter .15s}
+#iris-jot-files .cap::before{content:"";position:absolute;inset:8%;border-radius:18%;background:linear-gradient(157deg,var(--edge),var(--top));box-shadow:0 .003em .005em #fffd,inset .003em .003em .008em #23395d1c}
+#iris-jot-files .vents,#iris-jot-files .power{position:absolute;bottom:7%;height:2.8%}
+#iris-jot-files .vents{width:17.2%;left:12%;background:repeating-linear-gradient(90deg,#90a6b9 0 .009em,transparent .009em .023em)}
+#iris-jot-files .power{right:12%;width:2.95%;border-radius:50%;background:#93db60;box-shadow:0 0 0 .007em #6c8594,0 0 .017em .003em #abf085,inset .001em .004em .004em #56953e}
+#iris-jot-files[data-key="Rose"] .key.jotl{--top:#ffe2e0;--edge:#f6a4a8;--side:#bd6370}
+#iris-jot-files[data-key="Cream"] .key.jotl{--top:#fff2d9;--edge:#f9cf91;--side:#c3895b}
+#iris-jot-files[data-key="Porcelain"] .key{--top:#ffffff;--edge:#eef2f5;--side:#aabdcf}
+#iris-jot-files[data-key="Mint"] .key.jotl{--top:#d2fff2;--edge:#89dec7;--side:#408d85}
+#iris-jot-files .cap svg{display:block;position:relative;width:.235em;height:auto}
+#iris-jot-files .convergence .cap svg{width:.268em}
+#iris-jot-files .jotl .cap svg{width:.258em}
+#iris-jot-files .pp-family{display:grid;gap:8px}
+#iris-jot-files .pp-paper,#iris-jot-files .pp-labels{display:grid;align-items:center;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center}
+#iris-jot-files .pp-paper{border-radius:13px;container-type:inline-size;padding:10px 0}
+#iris-jot-files .pp-Light{background:#f4f7fa}
+#iris-jot-files .pp-Dark{background:#172034}
+#iris-jot-files .pp-file{display:flex;align-items:center;flex-direction:column;gap:7px}
+#iris-jot-files .pp-file svg:first-child{width:min(19cqw,70px);height:auto}
+#iris-jot-files .pp-file svg:last-child{width:16px;height:16px}
+@container prism-view (max-width:555px){
+#iris-jot-files .pp-compare{grid-template-columns:1fr;gap:14px}
+#iris-jot-files .pp-board{aspect-ratio:auto;height:min(76cqw,298px)}
+#iris-jot-files .pp-stage{--size:min(55cqw,211px)}
+#iris-jot-files .pp-radio{flex-direction:column-reverse}
+#iris-jot-files .pp-pick{gap:6px}
+#iris-jot-files .pp-file{flex-direction:row;justify-content:center;gap:3px}
+#iris-jot-files .pp-file svg:first-child{width:min(17cqw,58px)}
+}
+
+#iris-jot-files .jd-sample{font-size:min(44cqw,244px);display:grid;transform:translateX(-.017em)}
+#iris-jot-files .jd-sample .key{width:.38em;height:.38em}
+#iris-jot-files .jd-sample .cap{transform:translate(.025em,-.044em);box-shadow:inset .005em .005em .009em #fffe,inset -.004em -.005em .006em #4248802e,-.005em .01em var(--side),-.01em .02em var(--side),-.015em .03em var(--side),-.020em .04em var(--side),-.024em .05em var(--side)}
+#iris-jot-files .jd-sample .cap svg{width:.27em}
+#iris-jot-files .pp-file .jd-small{display:flex;align-items:center;gap:10px}
+#iris-jot-files .pp-file .jd-small svg:first-child{width:20px;height:20px}
+#iris-jot-files .pp-tools{justify-content:space-between}
+#iris-jot-files .pp-family{gap:8px}
+#iris-jot-files .pp-paper{padding:12px 0}
+#iris-jot-files [data-tint="Periwinkle"] .key.convergence{--top:#e1e1ff;--edge:#adb7ff;--side:#666bb2}
+#iris-jot-files [data-tint="Lilac"] .key.convergence{--top:#f1deff;--edge:#d3aff6;--side:#9866bd}
+#iris-jot-files [data-tint="Pearl"] .key.convergence{--top:#ffeffc;--edge:#c9e2ff;--side:#989bc4}
+#iris-jot-files [data-tint="Sky"] .key.convergence{--top:#b7e6ff;--edge:#84c2ee;--side:#508cc4}
+#iris-jot-files [data-tint="Pearl"] .key.convergence .cap::before{background:linear-gradient(140deg,#c1f3ff 3%,#e4e0ff 45%,#ffe5f7 78%,#fff7d8)}
+@container prism-view (max-width:555px){
+#iris-jot-files .pp-choose{grid-template-columns:auto minmax(88px,116px);gap:6px}
+#iris-jot-files .pp-file .jd-small{flex-direction:column;gap:4px}
+#iris-jot-files .pp-file svg:first-child{width:min(17cqw,56px)}
+#iris-jot-files .pp-file{gap:5px}
+#iris-jot-files .pp-tools{justify-content:space-evenly}
+}
+@container prism-view (max-width:401px){
+#iris-jot-files .pp-choose{grid-template-columns:1fr;gap:3px}
+#iris-jot-files .pp-tools{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+}
+</style>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+<g id="gem-Iris"><g transform="translate(64 63) rotate(0) scale(1.17) translate(-50 -50)"><defs><linearGradient gradientUnits="userSpaceOnUse" id="c0e" x1="30" y1="9" x2="69" y2="91"><stop offset="0" stop-color="#ea64ff"/><stop offset="0.24" stop-color="#a03fff"/><stop offset="0.49" stop-color="#5634fd"/><stop offset="0.73" stop-color="#1465ff"/><stop offset="1" stop-color="#00beff"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="c0f" x1="36" y1="21" x2="64" y2="79"><stop offset="0" stop-color="#ea64ff"/><stop offset="0.23" stop-color="#a03fff"/><stop offset="0.49" stop-color="#5634fd"/><stop offset="0.735" stop-color="#1465ff"/><stop offset="1" stop-color="#00beff"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="c0l" x1="14" y1="23" x2="14" y2="76"><stop offset="0" stop-color="#ee96ff"/><stop offset="1" stop-color="#8723ff"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="c0r" x1="83" y1="24" x2="88" y2="76"><stop offset="0" stop-color="#9a3bff"/><stop offset="1" stop-color="#1530d4"/></linearGradient><clipPath id="c0c"><path d="M44 3.5Q50 .25 56 3.5L88 21Q94 24.5 94 31V69Q94 75.5 88 79L56 96.5Q50 99.75 44 96.5L12 79Q6 75.5 6 69V31Q6 24.5 12 21Z"/></clipPath></defs><path d="M44 3.5Q50 .25 56 3.5L88 21Q94 24.5 94 31V69Q94 75.5 88 79L56 96.5Q50 99.75 44 96.5L12 79Q6 75.5 6 69V31Q6 24.5 12 21Z" transform="translate(0 3)" fill="#071f87" stroke="#071f87" stroke-width="3.7"/><g clip-path="url(#c0c)"><path opacity="1" fill="url(#c0e)" d="M0 0H100V100H0Z"/><path opacity="0.88" fill="#fcc6ff" d="M5 24 50-1V16L20 33Z"/><path opacity="1" fill="#d27aff" d="M50-1 96 24 80 33 50 16Z"/><path opacity="1" fill="url(#c0l)" d="M5 24 20 33V67L5 76Z"/><path opacity="1" fill="url(#c0r)" d="M80 33 96 24 96 76 80 67Z"/><path opacity="1" fill="#5430e6" d="M5 76 20 67 50 84V101Z"/><path opacity="1" fill="#0f67e8" d="M50 84 80 67 96 76 50 101Z"/><path opacity=".64" fill="#2731a9" d="M50 100 65 75 95 75Z"/><path opacity="1" fill="url(#c0f)" d="M50 16 80 33V67L50 84 20 67V33Z"/><path opacity="0.105" fill="#071f87" d="M0 71Q28 70 51 52T100 31V90H0Z"/><path opacity="0.13" fill="#fcc6ff" d="M8 0H92V19Q59 47 8 45Z"/><path d="M50 16 80 33V67L50 84 20 67V33Z" fill="none" stroke="#ffffff" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" opacity="0.36"/><path d="M13 49V32Q13 28 18 25L42 12" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.93"/></g><path d="M44 3.5Q50 .25 56 3.5L88 21Q94 24.5 94 31V69Q94 75.5 88 79L56 96.5Q50 99.75 44 96.5L12 79Q6 75.5 6 69V31Q6 24.5 12 21Z" fill="none" stroke="#47158b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/></g><path fill="#fff8be" transform="translate(74 56) rotate(12) scale(21 23.520000000000003)" d="M0-1C.12-.23.2-.16 1 0 .24.12.13.22 0 1-.13.21-.2.14-1 0-.23-.13-.12-.22 0-1Z"/><path fill="white" transform="translate(74 56) rotate(12) scale(13.02 14.7)" d="M0-1C.12-.23.2-.16 1 0 .24.12.13.22 0 1-.13.21-.2.14-1 0-.23-.13-.12-.22 0-1Z"/><path fill="#f5ffff" transform="translate(49 73) rotate(12) scale(6.5 8)" d="M0-1C.12-.23.2-.16 1 0 .24.12.13.22 0 1-.13.21-.2.14-1 0-.23-.13-.12-.22 0-1Z"/></g>
+<g id="gem-Opal"><g transform="translate(64 63) rotate(0) scale(1.17) translate(-50 -50)"><defs><linearGradient gradientUnits="userSpaceOnUse" id="c1e" x1="30" y1="9" x2="69" y2="91"><stop offset="0" stop-color="#ff944d"/><stop offset="0.24" stop-color="#ffe94d"/><stop offset="0.49" stop-color="#45f7ae"/><stop offset="0.73" stop-color="#10ddea"/><stop offset="1" stop-color="#248cff"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="c1f" x1="36" y1="21" x2="64" y2="79"><stop offset="0" stop-color="#ff944d"/><stop offset="0.24" stop-color="#ffe94d"/><stop offset="0.5" stop-color="#45f7ae"/><stop offset="0.68" stop-color="#10ddea"/><stop offset="1" stop-color="#248cff"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="c1l" x1="14" y1="23" x2="14" y2="76"><stop offset="0" stop-color="#ffb3e2"/><stop offset="1" stop-color="#ce8fff"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="c1r" x1="83" y1="24" x2="88" y2="76"><stop offset="0" stop-color="#6071e0"/><stop offset="0.29" stop-color="#654acb"/><stop offset="0.68" stop-color="#507bdf"/><stop offset="1" stop-color="#20a9bb"/></linearGradient><clipPath id="c1c"><path d="M44 3.5Q50 .25 56 3.5L88 21Q94 24.5 94 31V69Q94 75.5 88 79L56 96.5Q50 99.75 44 96.5L12 79Q6 75.5 6 69V31Q6 24.5 12 21Z"/></clipPath><radialGradient id="glow0" gradientUnits="userSpaceOnUse" cx="28" cy="36" r="23"><stop stop-color="#ff594e"/><stop offset=".45" stop-color="#ff594e" stop-opacity=".8"/><stop offset="1" stop-color="#ff594e" stop-opacity="0"/></radialGradient><radialGradient id="glow1" gradientUnits="userSpaceOnUse" cx="47" cy="26" r="21"><stop stop-color="#ffb92b"/><stop offset=".45" stop-color="#ffb92b" stop-opacity=".8"/><stop offset="1" stop-color="#ffb92b" stop-opacity="0"/></radialGradient><radialGradient id="glow2" gradientUnits="userSpaceOnUse" cx="37" cy="46" r="22"><stop stop-color="#f9fc6f"/><stop offset=".45" stop-color="#f9fc6f" stop-opacity=".8"/><stop offset="1" stop-color="#f9fc6f" stop-opacity="0"/></radialGradient><radialGradient id="glow3" gradientUnits="userSpaceOnUse" cx="68" cy="30" r="20"><stop stop-color="#65fc99"/><stop offset=".45" stop-color="#65fc99" stop-opacity=".8"/><stop offset="1" stop-color="#65fc99" stop-opacity="0"/></radialGradient><radialGradient id="glow4" gradientUnits="userSpaceOnUse" cx="72" cy="52" r="22"><stop stop-color="#009ce7"/><stop offset=".45" stop-color="#009ce7" stop-opacity=".8"/><stop offset="1" stop-color="#009ce7" stop-opacity="0"/></radialGradient><radialGradient id="glow5" gradientUnits="userSpaceOnUse" cx="25" cy="65" r="20"><stop stop-color="#0de5ce"/><stop offset=".45" stop-color="#0de5ce" stop-opacity=".8"/><stop offset="1" stop-color="#0de5ce" stop-opacity="0"/></radialGradient><radialGradient id="glow6" gradientUnits="userSpaceOnUse" cx="51" cy="56" r="15"><stop stop-color="#12fca0"/><stop offset=".45" stop-color="#12fca0" stop-opacity=".8"/><stop offset="1" stop-color="#12fca0" stop-opacity="0"/></radialGradient><radialGradient id="glow7" gradientUnits="userSpaceOnUse" cx="56" cy="78" r="22"><stop stop-color="#5841ff"/><stop offset=".45" stop-color="#5841ff" stop-opacity=".8"/><stop offset="1" stop-color="#5841ff" stop-opacity="0"/></radialGradient><radialGradient id="glow8" gradientUnits="userSpaceOnUse" cx="79" cy="68" r="15"><stop stop-color="#ff53f0"/><stop offset=".45" stop-color="#ff53f0" stop-opacity=".8"/><stop offset="1" stop-color="#ff53f0" stop-opacity="0"/></radialGradient></defs><path d="M44 3.5Q50 .25 56 3.5L88 21Q94 24.5 94 31V69Q94 75.5 88 79L56 96.5Q50 99.75 44 96.5L12 79Q6 75.5 6 69V31Q6 24.5 12 21Z" transform="translate(0 3)" fill="#424594" stroke="#424594" stroke-width="3.7"/><g clip-path="url(#c1c)"><path opacity="1" fill="url(#c1e)" d="M0 0H100V100H0Z"/><path opacity="0.88" fill="#fff0a2" d="M5 24 50-1V16L20 33Z"/><path opacity="1" fill="#7cffee" d="M50-1 96 24 80 33 50 16Z"/><path opacity="1" fill="url(#c1l)" d="M5 24 20 33V67L5 76Z"/><path opacity="1" fill="url(#c1r)" d="M80 33 96 24 96 76 80 67Z"/><path opacity="1" fill="#00a9c1" d="M5 76 20 67 50 84V101Z"/><path opacity="1" fill="#6664ea" d="M50 84 80 67 96 76 50 101Z"/><path opacity=".64" fill="#2f4eb5" d="M50 100 65 75 95 75Z"/><path opacity="1" fill="url(#c1f)" d="M50 16 80 33V67L50 84 20 67V33Z"/><path d="M50 16 80 33V67L50 84 20 67V33Z" fill="url(#glow0)"/><path d="M50 16 80 33V67L50 84 20 67V33Z" fill="url(#glow1)"/><path d="M50 16 80 33V67L50 84 20 67V33Z" fill="url(#glow2)"/><path d="M50 16 80 33V67L50 84 20 67V33Z" fill="url(#glow3)"/><path d="M50 16 80 33V67L50 84 20 67V33Z" fill="url(#glow4)"/><path d="M50 16 80 33V67L50 84 20 67V33Z" fill="url(#glow5)"/><path d="M50 16 80 33V67L50 84 20 67V33Z" fill="url(#glow6)"/><path d="M50 16 80 33V67L50 84 20 67V33Z" fill="url(#glow7)"/><path d="M50 16 80 33V67L50 84 20 67V33Z" fill="url(#glow8)"/><path d="M9 26 25 30 42 13 25 14Z" fill="#ffc5b4" opacity="0.69"/><path d="M50 1 69 14 74 29 50 16Z" fill="#edfff2" opacity="0.55"/><path d="M80 33 94 24 94 50 85 42Z" fill="#9ff875" opacity="0.58"/><path d="M22 49 37 35 51 38 40 48Z" fill="#ffff9a" opacity="0.56"/><path d="M21 51 38 46 27 63 20 62Z" fill="#83ffb8" opacity="0.55"/><path d="M44 19 65 25 51 36 37 35Z" fill="#ffc46b" opacity="0.7"/><path d="M60 28 77 34 69 42 58 40Z" fill="#f4ff80" opacity="0.46"/><path d="M21 65 43 54 49 61 37 75Z" fill="#38bfff" opacity="0.55"/><path d="M40 72 57 60 68 68 51 77Z" fill="#41eaff" opacity="0.65"/><path d="M62 72 71 56 92 65 78 68Z" fill="#d997ff" opacity="0.55"/><path d="M13 80 29 73 37 90Z" fill="#16ffe8" opacity="0.48"/><path d="M50 98 61 79 76 73 70 85Z" fill="#ff75cc" opacity="0.58"/><path opacity="0.08" fill="#424594" d="M0 71Q28 70 51 52T100 31V90H0Z"/><path opacity="0.13" fill="#fff0a2" d="M8 0H92V19Q59 47 8 45Z"/><path d="M50 16 80 33V67L50 84 20 67V33Z" fill="none" stroke="#ffffff" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" opacity="0.36"/><path d="M13 49V32Q13 28 18 25L42 12" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.93"/></g><path d="M44 3.5Q50 .25 56 3.5L88 21Q94 24.5 94 31V69Q94 75.5 88 79L56 96.5Q50 99.75 44 96.5L12 79Q6 75.5 6 69V31Q6 24.5 12 21Z" fill="none" stroke="#47579e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/></g><path fill="#fff8be" transform="translate(74 56) rotate(12) scale(21 23.520000000000003)" d="M0-1C.12-.23.2-.16 1 0 .24.12.13.22 0 1-.13.21-.2.14-1 0-.23-.13-.12-.22 0-1Z"/><path fill="white" transform="translate(74 56) rotate(12) scale(13.02 14.7)" d="M0-1C.12-.23.2-.16 1 0 .24.12.13.22 0 1-.13.21-.2.14-1 0-.23-.13-.12-.22 0-1Z"/><path fill="#f5ffff" transform="translate(49 73) rotate(12) scale(6.5 8)" d="M0-1C.12-.23.2-.16 1 0 .24.12.13.22 0 1-.13.21-.2.14-1 0-.23-.13-.12-.22 0-1Z"/></g>
+<g id="gem-Citrus"><g transform="translate(64 63) rotate(0) scale(1.17) translate(-50 -50)"><defs><linearGradient gradientUnits="userSpaceOnUse" id="c2e" x1="30" y1="9" x2="69" y2="91"><stop offset="0" stop-color="#ff5e07"/><stop offset="0.24" stop-color="#ffac1a"/><stop offset="0.49" stop-color="#41d946"/><stop offset="0.73" stop-color="#00d0ba"/><stop offset="1" stop-color="#00c7ff"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="c2f" x1="36" y1="21" x2="64" y2="79"><stop offset="0" stop-color="#ff5e07"/><stop offset="0.24" stop-color="#ffac1a"/><stop offset="0.5" stop-color="#41d946"/><stop offset="0.68" stop-color="#00d0ba"/><stop offset="1" stop-color="#00c7ff"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="c2l" x1="14" y1="23" x2="14" y2="76"><stop offset="0" stop-color="#ffcb39"/><stop offset="1" stop-color="#5ce038"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="c2r" x1="83" y1="24" x2="88" y2="76"><stop offset="0" stop-color="#ff9011"/><stop offset="0.29" stop-color="#c1cd00"/><stop offset="0.68" stop-color="#02bd82"/><stop offset="1" stop-color="#0093c3"/></linearGradient><clipPath id="c2c"><path d="M44 3.5Q50 .25 56 3.5L88 21Q94 24.5 94 31V69Q94 75.5 88 79L56 96.5Q50 99.75 44 96.5L12 79Q6 75.5 6 69V31Q6 24.5 12 21Z"/></clipPath></defs><path d="M44 3.5Q50 .25 56 3.5L88 21Q94 24.5 94 31V69Q94 75.5 88 79L56 96.5Q50 99.75 44 96.5L12 79Q6 75.5 6 69V31Q6 24.5 12 21Z" transform="translate(0 3)" fill="#085d8e" stroke="#085d8e" stroke-width="3.7"/><g clip-path="url(#c2c)"><path opacity="1" fill="url(#c2e)" d="M0 0H100V100H0Z"/><path opacity="0.88" fill="#fff0a2" d="M5 24 50-1V16L20 33Z"/><path opacity="1" fill="#ff8b1a" d="M50-1 96 24 80 33 50 16Z"/><path opacity="1" fill="url(#c2l)" d="M5 24 20 33V67L5 76Z"/><path opacity="1" fill="url(#c2r)" d="M80 33 96 24 96 76 80 67Z"/><path opacity="1" fill="#08c9b7" d="M5 76 20 67 50 84V101Z"/><path opacity="1" fill="#00bce3" d="M50 84 80 67 96 76 50 101Z"/><path opacity=".64" fill="#0081be" d="M50 100 65 75 95 75Z"/><path opacity="1" fill="url(#c2f)" d="M50 16 80 33V67L50 84 20 67V33Z"/><path opacity="0.105" fill="#085d8e" d="M0 71Q28 70 51 52T100 31V90H0Z"/><path opacity="0.13" fill="#fff0a2" d="M8 0H92V19Q59 47 8 45Z"/><path d="M50 16 80 33V67L50 84 20 67V33Z" fill="none" stroke="#ffffff" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" opacity="0.36"/><path d="M13 49V32Q13 28 18 25L42 12" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.93"/></g><path d="M44 3.5Q50 .25 56 3.5L88 21Q94 24.5 94 31V69Q94 75.5 88 79L56 96.5Q50 99.75 44 96.5L12 79Q6 75.5 6 69V31Q6 24.5 12 21Z" fill="none" stroke="#085f87" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/></g><path fill="#fff8be" transform="translate(74 56) rotate(12) scale(21 23.520000000000003)" d="M0-1C.12-.23.2-.16 1 0 .24.12.13.22 0 1-.13.21-.2.14-1 0-.23-.13-.12-.22 0-1Z"/><path fill="white" transform="translate(74 56) rotate(12) scale(13.02 14.7)" d="M0-1C.12-.23.2-.16 1 0 .24.12.13.22 0 1-.13.21-.2.14-1 0-.23-.13-.12-.22 0-1Z"/><path fill="#f5ffff" transform="translate(49 73) rotate(12) scale(6.5 8)" d="M0-1C.12-.23.2-.16 1 0 .24.12.13.22 0 1-.13.21-.2.14-1 0-.23-.13-.12-.22 0-1Z"/></g>
+<g id="mark-rose"><path fill="#192349" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ce233a" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path fill="#ff5359" d="M59 48h10v9.5C69 70 63.5 76 51 76c-8.5 0-13.4-3.2-15.7-10.5l8.6-3.5c1.25 3.25 3.1 4.5 7.1 4.5 6.3 0 8-2.55 8-9Z"/></g>
+<g id="file-light-Jot-96"><path fill="#192349" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ff5359" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path fill="#ff5359" d="M59 48h10v9.5C69 70 63.5 76 51 76c-8.5 0-13.4-3.2-15.7-10.5l8.6-3.5c1.25 3.25 3.1 4.5 7.1 4.5 6.3 0 8-2.55 8-9Z"/></g>
+<g id="file-light-Jot-20"><path fill="#192349" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ff5359" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path fill="#ff5359" d="M13 10h2v2.6q0 4.1-4.1 4.1-2.9 0-3.78-2.66l1.93-.86q.55 1.4 1.85 1.4 2.1 0 2.1-2.2Z"/></g>
+<g id="file-light-Jot-16"><path fill="#192349" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ff5359" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path fill="#ff5359" d="M10 8h2v2.35Q12 14 8.5 14 6 14 5.2 11.77l1.78-.82Q7.47 12 8.5 12q1.5 0 1.5-1.65Z"/></g>
+<g id="file-light-JotStyle-96"><path fill="#192349" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffd343" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <rect fill="#ffd343" x="51.5" y="61.5" width="10" height="10" rx="1.45"/></g>
+<g id="file-light-JotStyle-20"><path fill="#192349" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffd343" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <rect fill="#ffd343" x="10" y="13" width="3" height="3" rx=".35"/></g>
+<g id="file-light-JotStyle-16"><path fill="#192349" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffd343" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <rect fill="#ffd343" x="8" y="10" width="3" height="3" rx=".32"/></g>
+<g id="file-light-JotScript-96"><path fill="#192349" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#26d3b1" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path stroke="#26d3b1" stroke-width="7.5" stroke-linecap="round" d="M33 74 61.5 59"/></g>
+<g id="file-light-JotScript-20"><path fill="#192349" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#26d3b1" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path stroke="#26d3b1" stroke-width="2" stroke-linecap="round" d="M6.7 15.75 13 12.3"/></g>
+<g id="file-light-JotScript-16"><path fill="#192349" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#26d3b1" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path stroke="#26d3b1" stroke-width="1.7" stroke-linecap="round" d="M5.8 12.95 10.95 10.1"/></g>
+<g id="file-bright-Jot-96"><path fill="#ff5359" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path fill="#ffffff" d="M59 48h10v9.5C69 70 63.5 76 51 76c-8.5 0-13.4-3.2-15.7-10.5l8.6-3.5c1.25 3.25 3.1 4.5 7.1 4.5 6.3 0 8-2.55 8-9Z"/></g>
+<g id="file-bright-Jot-20"><path fill="#ff5359" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path fill="#ffffff" d="M13 10h2v2.6q0 4.1-4.1 4.1-2.9 0-3.78-2.66l1.93-.86q.55 1.4 1.85 1.4 2.1 0 2.1-2.2Z"/></g>
+<g id="file-bright-Jot-16"><path fill="#ff5359" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path fill="#ffffff" d="M10 8h2v2.35Q12 14 8.5 14 6 14 5.2 11.77l1.78-.82Q7.47 12 8.5 12q1.5 0 1.5-1.65Z"/></g>
+<g id="file-bright-JotStyle-96"><path fill="#ffd343" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <rect fill="#ffffff" x="51.5" y="61.5" width="10" height="10" rx="1.45"/></g>
+<g id="file-bright-JotStyle-20"><path fill="#ffd343" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <rect fill="#ffffff" x="10" y="13" width="3" height="3" rx=".35"/></g>
+<g id="file-bright-JotStyle-16"><path fill="#ffd343" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <rect fill="#ffffff" x="8" y="10" width="3" height="3" rx=".32"/></g>
+<g id="file-bright-JotScript-96"><path fill="#26d3b1" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path stroke="#ffffff" stroke-width="7.5" stroke-linecap="round" d="M33 74 61.5 59"/></g>
+<g id="file-bright-JotScript-20"><path fill="#26d3b1" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path stroke="#ffffff" stroke-width="2" stroke-linecap="round" d="M6.7 15.75 13 12.3"/></g>
+<g id="file-bright-JotScript-16"><path fill="#26d3b1" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" d="M5.8 12.95 10.95 10.1"/></g>
+<g id="file-edge-Jot-96"><path fill="#ff4656" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path fill="#ffffff" d="M59 48h10v9.5C69 70 63.5 76 51 76c-8.5 0-13.4-3.2-15.7-10.5l8.6-3.5c1.25 3.25 3.1 4.5 7.1 4.5 6.3 0 8-2.55 8-9Z"/></g>
+<g id="file-edge-Jot-20"><path fill="#ff4656" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path fill="#ffffff" d="M13 10h2v2.6q0 4.1-4.1 4.1-2.9 0-3.78-2.66l1.93-.86q.55 1.4 1.85 1.4 2.1 0 2.1-2.2Z"/></g>
+<g id="file-edge-Jot-16"><path fill="#ff4656" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path fill="#ffffff" d="M10 8h2v2.35Q12 14 8.5 14 6 14 5.2 11.77l1.78-.82Q7.47 12 8.5 12q1.5 0 1.5-1.65Z"/></g>
+<g id="file-edge-JotStyle-96"><path fill="#ffc21c" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="none" stroke="#9b5202" stroke-width="2.2" stroke-linejoin="round" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z" opacity=".36"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <rect fill="none" stroke="#9b5202" stroke-width="2.2" stroke-linejoin="round" x="51.5" y="61.5" width="10" height="10" rx="1.45" opacity=".36"/>
+  <rect fill="#ffffff" x="51.5" y="61.5" width="10" height="10" rx="1.45"/></g>
+<g id="file-edge-JotStyle-20"><path fill="#ffc21c" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="none" stroke="#9b5202" stroke-width="0.64" stroke-linejoin="round" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z" opacity=".36"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <rect fill="none" stroke="#9b5202" stroke-width="0.64" stroke-linejoin="round" x="10" y="13" width="3" height="3" rx=".35" opacity=".36"/>
+  <rect fill="#ffffff" x="10" y="13" width="3" height="3" rx=".35"/></g>
+<g id="file-edge-JotStyle-16"><path fill="#ffc21c" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="none" stroke="#9b5202" stroke-width="0.58" stroke-linejoin="round" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z" opacity=".36"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <rect fill="none" stroke="#9b5202" stroke-width="0.58" stroke-linejoin="round" x="8" y="10" width="3" height="3" rx=".32" opacity=".36"/>
+  <rect fill="#ffffff" x="8" y="10" width="3" height="3" rx=".32"/></g>
+<g id="file-edge-JotScript-96"><path fill="#0aceb0" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="none" stroke="#00685a" stroke-width="2.2" stroke-linejoin="round" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z" opacity=".36"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path stroke="#00685a" stroke-width="9.7" stroke-linecap="round" d="M33 74 61.5 59" opacity=".36"/>
+  <path stroke="#ffffff" stroke-width="7.5" stroke-linecap="round" d="M33 74 61.5 59"/></g>
+<g id="file-edge-JotScript-20"><path fill="#0aceb0" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="none" stroke="#00685a" stroke-width="0.64" stroke-linejoin="round" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z" opacity=".36"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path stroke="#00685a" stroke-width="2.64" stroke-linecap="round" d="M6.7 15.75 13 12.3" opacity=".36"/>
+  <path stroke="#ffffff" stroke-width="2" stroke-linecap="round" d="M6.7 15.75 13 12.3"/></g>
+<g id="file-edge-JotScript-16"><path fill="#0aceb0" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="none" stroke="#00685a" stroke-width="0.58" stroke-linejoin="round" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z" opacity=".36"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path stroke="#00685a" stroke-width="2.28" stroke-linecap="round" d="M5.8 12.95 10.95 10.1" opacity=".36"/>
+  <path stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" d="M5.8 12.95 10.95 10.1"/></g>
+<g id="file-rich-Jot-96"><path fill="#fa3c4f" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path fill="#ffffff" d="M59 48h10v9.5C69 70 63.5 76 51 76c-8.5 0-13.4-3.2-15.7-10.5l8.6-3.5c1.25 3.25 3.1 4.5 7.1 4.5 6.3 0 8-2.55 8-9Z"/></g>
+<g id="file-rich-Jot-20"><path fill="#fa3c4f" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path fill="#ffffff" d="M13 10h2v2.6q0 4.1-4.1 4.1-2.9 0-3.78-2.66l1.93-.86q.55 1.4 1.85 1.4 2.1 0 2.1-2.2Z"/></g>
+<g id="file-rich-Jot-16"><path fill="#fa3c4f" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path fill="#ffffff" d="M10 8h2v2.35Q12 14 8.5 14 6 14 5.2 11.77l1.78-.82Q7.47 12 8.5 12q1.5 0 1.5-1.65Z"/></g>
+<g id="file-rich-JotStyle-96"><path fill="#ffb300" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <rect fill="#ffffff" x="51.5" y="61.5" width="10" height="10" rx="1.45"/></g>
+<g id="file-rich-JotStyle-20"><path fill="#ffb300" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <rect fill="#ffffff" x="10" y="13" width="3" height="3" rx=".35"/></g>
+<g id="file-rich-JotStyle-16"><path fill="#ffb300" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <rect fill="#ffffff" x="8" y="10" width="3" height="3" rx=".32"/></g>
+<g id="file-rich-JotScript-96"><path fill="#00b89c" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#ffffff" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#ffffff" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path stroke="#ffffff" stroke-width="7.5" stroke-linecap="round" d="M33 74 61.5 59"/></g>
+<g id="file-rich-JotScript-20"><path fill="#00b89c" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#ffffff" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#ffffff" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path stroke="#ffffff" stroke-width="2" stroke-linecap="round" d="M6.7 15.75 13 12.3"/></g>
+<g id="file-rich-JotScript-16"><path fill="#00b89c" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#ffffff" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#ffffff" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" d="M5.8 12.95 10.95 10.1"/></g>
+<g id="file-old-Jot-96"><path fill="#e0e8ff" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#cf293e" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#192349" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path fill="#cf293e" d="M59 48h10v9.5C69 70 63.5 76 51 76c-8.5 0-13.4-3.2-15.7-10.5l8.6-3.5c1.25 3.25 3.1 4.5 7.1 4.5 6.3 0 8-2.55 8-9Z"/></g>
+<g id="file-old-Jot-20"><path fill="#e0e8ff" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#cf293e" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#192349" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path fill="#cf293e" d="M13 10h2v2.6q0 4.1-4.1 4.1-2.9 0-3.78-2.66l1.93-.86q.55 1.4 1.85 1.4 2.1 0 2.1-2.2Z"/></g>
+<g id="file-old-Jot-16"><path fill="#e0e8ff" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#cf293e" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#192349" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path fill="#cf293e" d="M10 8h2v2.35Q12 14 8.5 14 6 14 5.2 11.77l1.78-.82Q7.47 12 8.5 12q1.5 0 1.5-1.65Z"/></g>
+<g id="file-old-JotStyle-96"><path fill="#e0e8ff" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#a26900" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#192349" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <rect fill="#a26900" x="51.5" y="61.5" width="10" height="10" rx="1.45"/></g>
+<g id="file-old-JotStyle-20"><path fill="#e0e8ff" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#a26900" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#192349" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <rect fill="#a26900" x="10" y="13" width="3" height="3" rx=".35"/></g>
+<g id="file-old-JotStyle-16"><path fill="#e0e8ff" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#a26900" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#192349" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <rect fill="#a26900" x="8" y="10" width="3" height="3" rx=".32"/></g>
+<g id="file-old-JotScript-96"><path fill="#e0e8ff" d="M16.5 90V22a16 16 0 0 1 16-16h23v16a8 8 0 0 0 8 8h16v30c0 17-12.3 30-30 30Z"/>
+  <path fill="#007867" d="M63.5 6.5c0-1.1 1.2-1.6 2-.8L79.7 20c.8.8.25 2-1 2H65.5q-2 0-2-2Z"/>
+  <path fill="#192349" d="M25.5 22 50.7 34.3C56 36.9 56 43 50.7 45.7L25.5 59V49L41 41.5Q44.3 40 41 38.5L25.5 32Z"/>
+  <path stroke="#007867" stroke-width="7.5" stroke-linecap="round" d="M33 74 61.5 59"/></g>
+<g id="file-old-JotScript-20"><path fill="#e0e8ff" d="M3 19V4.5A3.5 3.5 0 0 1 6.5 1H11v3.5Q11 6 12.5 6H17v6.3c0 4.25-2.9 6.7-6.7 6.7Z"/>
+  <path fill="#007867" d="M12.75 1l4.25 4.05h-3.65a.6.6 0 0 1-.6-.6Z"/>
+  <path fill="#192349" d="M5 4.2 10.1 6.96q1.7.96 0 2L5 11.8V9.61l3.34-1.69L5 6.35Z"/>
+  <path stroke="#007867" stroke-width="2" stroke-linecap="round" d="M6.7 15.75 13 12.3"/></g>
+<g id="file-old-JotScript-16"><path fill="#e0e8ff" d="M2 16V3a3 3 0 0 1 3-3h4v3.65Q9 5 10.4 5H14v5.25C14 13.85 11.8 16 8.3 16Z"/>
+  <path fill="#007867" d="M10 0l4 4h-3.5a.5.5 0 0 1-.5-.5Z"/>
+  <path fill="#192349" d="M4 3 8.22 5.42Q9.58 6.17 8.22 6.91L4 9.35V7.25L6.35 6.08 4 4.95Z"/>
+  <path stroke="#007867" stroke-width="1.7" stroke-linecap="round" d="M5.8 12.95 10.95 10.1"/></g>
+</defs></svg>
+<div class="pp-choices" role="radiogroup" aria-label="Convergence key color">
+<label class="pp-pick cursor-interaction">
+<span class="jd-sample" data-tint="Periwinkle"><span class="key convergence"><span class="cap"><svg viewBox="0 0 128 128" aria-hidden="true"><use class="jd-stone" href="#gem-Iris"/></svg></span></span></span>
+<span class="pp-radio"><input class="form-check-input" type="radio" name="jd-tint" value="Periwinkle" checked><span class="text-small">Periwinkle</span></span>
+</label>
+<label class="pp-pick cursor-interaction">
+<span class="jd-sample" data-tint="Lilac"><span class="key convergence"><span class="cap"><svg viewBox="0 0 128 128" aria-hidden="true"><use class="jd-stone" href="#gem-Iris"/></svg></span></span></span>
+<span class="pp-radio"><input class="form-check-input" type="radio" name="jd-tint" value="Lilac"><span class="text-small">Lilac</span></span>
+</label>
+<label class="pp-pick cursor-interaction">
+<span class="jd-sample" data-tint="Pearl"><span class="key convergence"><span class="cap"><svg viewBox="0 0 128 128" aria-hidden="true"><use class="jd-stone" href="#gem-Iris"/></svg></span></span></span>
+<span class="pp-radio"><input class="form-check-input" type="radio" name="jd-tint" value="Pearl"><span class="text-small">Pearl</span></span>
+</label>
+<label class="pp-pick cursor-interaction">
+<span class="jd-sample" data-tint="Sky"><span class="key convergence"><span class="cap"><svg viewBox="0 0 128 128" aria-hidden="true"><use class="jd-stone" href="#gem-Iris"/></svg></span></span></span>
+<span class="pp-radio"><input class="form-check-input" type="radio" name="jd-tint" value="Sky"><span class="text-small">Sky</span></span>
+</label>
+</div>
+<div class="pp-tools">
+<div class="pp-choose"><label class="form-label" for="jd-gem">Gem</label>
+<select class="form-select" id="jd-gem"><option>Iris</option><option>Opal</option><option>Citrus</option></select></div>
+<div class="pp-choose"><label class="form-label" for="jd-mode">Dark files</label>
+<select class="form-select" id="jd-mode"><option value="edge">Fine edge</option><option value="bright">Bright</option><option value="rich">Rich</option><option value="old">Previous</option></select></div>
+</div>
+<div class="pp-compare">
+<div class="pp-board" role="img" aria-label="Citrilith project keypad">
+<div class="pp-stage" data-tint="Periwinkle">
+<div class="deck">
+<div class="keys">
+<div class="key convergence"><span class="cap"><svg viewBox="0 0 128 128" aria-hidden="true"><use class="jd-stone" href="#gem-Iris"/></svg></span></div>
+<div class="key jotl"><span class="cap"><svg viewBox="0 0 96 96" aria-hidden="true"><use id="pp-jmark" href="#mark-rose"/></svg></span></div>
+<div class="key studio"><span class="cap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Citrilith Studio">
+<defs>
+<linearGradient id="studio-face" gradientUnits="userSpaceOnUse" x1="12" y1="37" x2="90" y2="8"><stop stop-color="#e94508"/><stop offset=".45" stop-color="#ff6811"/><stop offset="1" stop-color="#ff8b19"/></linearGradient>
+<linearGradient id="studio-back" gradientUnits="userSpaceOnUse" x1="26" y1="25" x2="72" y2="74"><stop stop-color="#ac2d04"/><stop offset=".29" stop-color="#e94a05"/><stop offset=".61" stop-color="#ff790c"/><stop offset=".94" stop-color="#c94600"/></linearGradient>
+<linearGradient id="studio-base" gradientUnits="userSpaceOnUse" x1="10" y1="87" x2="86" y2="57"><stop stop-color="#ffcf27"/><stop offset=".53" stop-color="#ffac0a"/><stop offset="1" stop-color="#fe7806"/></linearGradient>
+<linearGradient id="studio-leaf" gradientUnits="userSpaceOnUse" x1="10" y1="93" x2="33" y2="77"><stop stop-color="#71b638"/><stop offset="1" stop-color="#a5d84f"/></linearGradient>
+</defs>
+<path fill="url(#studio-back)" d="M10 34Q10 24 21 19L31 29 71 41Q90 46 90 66Q90 76 79 81L69 71 29 59Q10 54 10 34Z"/>
+<path fill="url(#studio-face)" d="M10 34Q10 17 27 13L74 2Q94-2 92 18L91.5 21 28 36Q13 40 14.3 49.25Q10 43 10 34Z"/>
+<path fill="url(#studio-base)" d="M90 66Q90 83 73 87L40.465 94.615Q32.665 96.44 35.185 88.553L39.825 74.031Q40.665 71.402 43.365 70.764L72 64Q87 60 85.7 50.75Q90 57 90 66Z"/>
+<path fill="url(#studio-leaf)" d="M26 98Q6 102 8 82L8.5 79 27.535 74.504Q35.335 72.661 32.815 80.544L28.175 95.06Q27.335 97.688 24.635 98.319Z"/>
+</svg></span></div>
+<div class="key aethervale"><span class="cap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  
+  <path fill="#104d45" d="M2 53 24 7l15 31-5 11-10-21-12 25Z"/>
+  <path fill="#128365" d="m15 36 13 3 6 7 16-32h12L35 61Z"/>
+  <path fill="#104d45" d="m39 1 2.8 8.2L50 12l-8.2 2.8L39 23l-2.8-8.2L28 12l8.2-2.8ZM47 45l6-12 9 20H51Z"/>
+</svg></span></div>
+</div>
+<span class="vents"></span><span class="power"></span>
+</div>
+</div>
+</div>
+<div class="pp-family" role="group" aria-label="Jot file icons in light and dark">
+<div class="pp-labels"><span class="text-small">Jot</span><span class="text-small">JotStyle</span><span class="text-small">JotScript</span></div>
+
+<div class="pp-paper pp-Dark" aria-label="Dark editor icons"><span class="pp-file" aria-label="Jot"><svg viewBox="0 0 96 96" width="96" height="96" aria-hidden="true"><use data-file="Jot-96" href="#file-edge-Jot-96"/></svg><span class="jd-small"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><use data-file="Jot-20" href="#file-edge-Jot-20"/></svg><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><use data-file="Jot-16" href="#file-edge-Jot-16"/></svg></span></span><span class="pp-file" aria-label="JotStyle"><svg viewBox="0 0 96 96" width="96" height="96" aria-hidden="true"><use data-file="JotStyle-96" href="#file-edge-JotStyle-96"/></svg><span class="jd-small"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><use data-file="JotStyle-20" href="#file-edge-JotStyle-20"/></svg><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><use data-file="JotStyle-16" href="#file-edge-JotStyle-16"/></svg></span></span><span class="pp-file" aria-label="JotScript"><svg viewBox="0 0 96 96" width="96" height="96" aria-hidden="true"><use data-file="JotScript-96" href="#file-edge-JotScript-96"/></svg><span class="jd-small"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><use data-file="JotScript-20" href="#file-edge-JotScript-20"/></svg><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><use data-file="JotScript-16" href="#file-edge-JotScript-16"/></svg></span></span></div>
+<div class="pp-paper pp-Light" aria-label="Light editor icons"><span class="pp-file" aria-label="Jot"><svg viewBox="0 0 96 96" width="96" height="96" aria-hidden="true"><use href="#file-light-Jot-96"/></svg><span class="jd-small"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><use href="#file-light-Jot-20"/></svg><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><use href="#file-light-Jot-16"/></svg></span></span><span class="pp-file" aria-label="JotStyle"><svg viewBox="0 0 96 96" width="96" height="96" aria-hidden="true"><use href="#file-light-JotStyle-96"/></svg><span class="jd-small"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><use href="#file-light-JotStyle-20"/></svg><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><use href="#file-light-JotStyle-16"/></svg></span></span><span class="pp-file" aria-label="JotScript"><svg viewBox="0 0 96 96" width="96" height="96" aria-hidden="true"><use href="#file-light-JotScript-96"/></svg><span class="jd-small"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><use href="#file-light-JotScript-20"/></svg><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><use href="#file-light-JotScript-16"/></svg></span></span></div>
+</div>
+</div>
+<div class="sr-only" aria-live="polite" id="jd-desc"></div>
+</div>
+<script>
+(()=>{
+ const root=document.getElementById('iris-jot-files')
+ const mode=root.querySelector('#jd-mode'),gem=root.querySelector('#jd-gem')
+ const radios=[...root.querySelectorAll('[name="jd-tint"]')]
+ function draw(){
+  const key=radios.find(o=>o.checked)?.value||'Periwinkle'
+  root.querySelector('.pp-stage').dataset.tint=key
+  root.querySelectorAll('.jd-stone').forEach(el=>el.setAttribute('href','#gem-'+gem.value))
+  root.querySelectorAll('[data-file]').forEach(el=>el.setAttribute('href','#file-'+mode.value+'-'+el.dataset.file))
+  root.querySelector('#jd-desc').textContent=gem.value+' on '+key+'. '+mode.selectedOptions[0].textContent+' dark icons. Jot red, JotStyle yellow, JotScript teal.'
+  return {key,gem:gem.value,files:mode.value}
+ }
+ function restore(state){
+  const s=state?.modelContent
+  const r=radios.find(el=>el.value===s?.key)||radios[0]
+  radios.forEach(el=>el.checked=el===r)
+  gem.value=['Iris','Opal','Citrus'].includes(s?.gem)?s.gem:'Iris'
+  mode.value=['edge','bright','rich','old'].includes(s?.files)?s.files:'edge'
+  draw()
+ }
+ root.addEventListener('change',()=>{const ui=draw();window.openai?.setWidgetState?.({modelContent:ui,privateContent:null})?.catch(()=>{})})
+ restore(window.openai?.widgetState)
+ window.addEventListener('openai:set_globals',e=>{const g=e.detail?.globals;if(g&&'widgetState' in g)restore(g.widgetState)})
+})()
+</script>
