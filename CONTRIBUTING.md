@@ -1,0 +1,3 @@
+# Contributing
+
+Proposed governance pending enforcement: short-lived branches named type/scope/description (feat, fix, spec, rfc, test, refactor, perf, docs, chore, release, experiment). Use scoped Conventional Commits. Open a PR with rationale, spec impact, tests and compatibility notes. Normative changes require human approval. Main should require PRs, passing CI, resolved conversations, linear history, no force pushes or deletion. Independent language release tags use jot-vX.Y.Z, joss-vX.Y.Z, jots-vX.Y.Z, jd-vX.Y.Z, mjd-vX.Y.Z. Do not publish unapproved releases. CI and branch rules are not yet enforced.
