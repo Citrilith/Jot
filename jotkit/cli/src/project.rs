@@ -270,7 +270,7 @@ impl Project {
         Self::open_source(file, &Inputs::default(), Purpose::Docs)
     }
 
-    pub fn check(file: &Path, data: Option<&Path>) -> Result<Report> {
+    pub fn check(file: &Path, data: Option<&Path>, ux: bool) -> Result<Report> {
         let inputs = Inputs::default();
         if data.is_some() && !file.extension().is_some_and(|ext| ext == "jot") {
             return Err("Use --data with a template screen.".into());
@@ -281,7 +281,8 @@ impl Project {
             inputs.data(file, true)?;
             return Ok(Report::default());
         }
-        let result = Self::open_source(file, &inputs, Purpose::Check)?.compile("check", data)?;
+        let result = Self::open_source(file, &inputs, Purpose::Check)?
+            .compile_options("check", data, false, ux)?;
         Ok(serde_json::from_value(result)?)
     }
 
@@ -469,6 +470,16 @@ impl Project {
         data: Option<&Path>,
         skeletons: bool,
     ) -> Result<Value> {
+        self.compile_options(mode, data, skeletons, false)
+    }
+
+    fn compile_options(
+        &self,
+        mode: &str,
+        data: Option<&Path>,
+        skeletons: bool,
+        ux: bool,
+    ) -> Result<Value> {
         if skeletons && self.profile != "local" {
             return Err(
                 "Use --skeletons with a local JotKit screen containing a resource boundary.".into(),
@@ -478,6 +489,9 @@ impl Project {
             return Err("Use --data with a template project.".into());
         }
         let mut input = self.compiler_input(mode, skeletons)?;
+        if ux {
+            input["ux"] = json!(true);
+        }
         if let Some(data) = data {
             input["data"] = self.inputs.data(data, false)?;
         }

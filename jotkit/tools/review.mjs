@@ -12,13 +12,15 @@ ${requirements}
 Use --inspect to list input types and handler signatures for one screen.
 Supply a JD or JSON template sample with --data. Host code is never run.
 A valid comparison exits 0 even when behavior changes. Check failures exit 1.
-Use --json for the full control inventory and unmatched locations.`
+Use --json for the full control inventory and unmatched locations.
+Use --fail-on-change to fail on edits. Use --require-complete to fail on unmatched sites.`
 
 async function main() {
   let args
   try {
     args = parseArgs({ allowPositionals: true, options: {
       json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      'fail-on-change': { type:'boolean' }, 'require-complete': { type:'boolean' },
       inspect: { type: 'boolean' }, data: { type: 'string' },
       'before-data': { type: 'string' }, 'after-data': { type: 'string' },
     } })
@@ -32,13 +34,13 @@ async function main() {
     return 0
   }
   const split = values['before-data'] !== undefined || values['after-data'] !== undefined
-  if (positionals.length !== (values.inspect ? 1 : 2) ||
+  if ((values.inspect && (values['fail-on-change'] || values['require-complete'])) || positionals.length !== (values.inspect ? 1 : 2) ||
       (split && (values.inspect || values.data !== undefined || !values['before-data'] || !values['after-data']))) {
     console.error(usage)
     return 2
   }
   const jd = positionals.some(file => file.endsWith('.jd'))
-  if (jd && (values.inspect || split || values.data !== undefined ||
+  if (jd && (values['require-complete'] || values.inspect || split || values.data !== undefined ||
       positionals.some(file => !file.endsWith('.jd') || basename(file) === 'jotkit.jd'))) {
     console.error(usage)
     return 2
@@ -52,7 +54,7 @@ async function main() {
     if (jd) {
       const report = tools.reviewDataFiles(...positionals)
       console.log(values.json ? tools.printable(JSON.stringify(report)) : tools.formatDataReview(report))
-      return report.status === 'invalid' ? 1 : 0
+      return report.status === 'invalid' || (values['fail-on-change'] && report.changes.length) ? 1 : 0
     }
     const read = (file, dataFile = values.data) => tools.reviewProjectFile(file, {dataFile})
     if (values.inspect) {
@@ -62,7 +64,9 @@ async function main() {
     }
     const report = tools.compareBehavior(read(positionals[0], values['before-data']), read(positionals[1], values['after-data']))
     console.log(values.json ? tools.printable(JSON.stringify(report)) : tools.formatReview(report))
-    return report.status === 'invalid' ? 1 : 0
+    const changed = report.changes.length > 0 || !!report.rendered?.changes.length
+    return report.status === 'invalid' || (values['fail-on-change'] && changed) ||
+      (values['require-complete'] && report.status === 'partial') ? 1 : 0
   } catch {
     if (jd) {
       console.error('Review unavailable. Check the JD paths and imports.')

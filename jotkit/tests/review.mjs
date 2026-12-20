@@ -312,3 +312,23 @@ test('accepts JD object cycles, redacts errors and refuses mixed input and extra
     assert.equal(run(...args).status,2)
   }
 })
+
+test('lets CI require a complete comparison or deny changes independently', t => {
+  const { root, run, save } = fixture(t)
+  const first=save('first',local), second=save('second',local.replace('Next','More'))
+  const missing=save('unnamed',local.replace('part="step" ',''))
+  assert.equal(run(first,second,'--require-complete').status,0)
+  const renamed=run(first,second,'--fail-on-change','--json')
+  assert.equal(renamed.status,1)
+  assert.equal(JSON.parse(renamed.stdout).changes[0].kind,'label')
+  assert.equal(run(missing,missing,'--fail-on-change').status,0)
+  assert.equal(run(missing,missing,'--require-complete').status,1)
+  assert.equal(run(first,first,'--require-complete','--fail-on-change').status,0)
+  assert.equal(run('--inspect',first,'--fail-on-change').status,2)
+  const a=join(root,'a.jd'), b=join(root,'b.jd')
+  writeFileSync(a,'| 1')
+  writeFileSync(b,'| 2')
+  assert.equal(run(a,b,'--fail-on-change').status,1)
+  assert.equal(run(a,a,'--fail-on-change').status,0)
+  assert.equal(run(a,b,'--require-complete').status,2)
+})

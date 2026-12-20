@@ -2,7 +2,7 @@
  * fixed bundle. Project files and imports cross the boundary as data. */
 import { art } from '../site/icons'
 import { apiMarkdown, apiPage, formatJot, outline } from '../../packages/compiler/src/tooling'
-import { checkModule, compileLocal, compileExample, type ModuleSource } from '../../packages/compiler/src/jotscript'
+import { checkForReview, checkModule, compileLocal, compileExample, type ModuleSource } from '../../packages/compiler/src/jotscript'
 import { parseJotData } from '../../packages/compiler/src/jotdata'
 import { parseProjectManifest, starterManifest } from '../../packages/compiler/src/manifest'
 import { checkStyle, compileToIR, compileTemplate } from '../../packages/compiler/src/v06'
@@ -11,6 +11,8 @@ import { validateSettings } from '../../packages/compiler/src/v06/presentation'
 import { formatDiagnostic } from '../../packages/compiler/src/v05/diagnostics'
 import { dataDiagnostic, fileDiagnostic, manifestDiagnostic } from '../../packages/compiler/src/tooling/check'
 
+import { ScriptDependencies } from '../../packages/compiler/src/tooling/dependencies'
+import { uxAdvice } from '../../packages/compiler/src/tooling/ux'
 import { compareJotData, formatDataReview } from '../../packages/compiler/src/tooling/data-review'
 import { reviewScreen, type Sample } from '../../packages/compiler/src/tooling/review'
 import { compareBehavior } from '../../packages/compiler/src/tooling/behavior'
@@ -84,7 +86,8 @@ function review(entries: ProjectInput[], json: boolean) {
   const failed = report ? report.status === 'invalid' : first.diagnostics.some(d=>d.severity==='error')
   const output = json ? printable(JSON.stringify(report ?? {version:1,...first}))
     : report ? formatReview(report) : formatInspection(first)
-  return JSON.stringify({ok:true, messages:[], failed, output})
+  const changed = !!report && (report.changes.length > 0 || !!report.rendered?.changes.length)
+  return JSON.stringify({ok:true, messages:[], failed, output, changed, partial:report?.status === 'partial'})
 }
 
 function reviewData(entries: { file: string; name: string; source: string }[], json: boolean) {
@@ -95,7 +98,7 @@ function reviewData(entries: { file: string; name: string; source: string }[], j
   }
   const report = compareJotData(side(0),side(1))
   const output = json ? printable(JSON.stringify(report)) : formatDataReview(report)
-  return JSON.stringify({ok:true, messages:[], failed:report.status === 'invalid', output})
+  return JSON.stringify({ok:true, messages:[], failed:report.status === 'invalid', output, changed:report.changes.length > 0})
 }
 
 function compile(input: string) {
@@ -144,10 +147,14 @@ function compile(input: string) {
     const text = deps.length ? JSON.stringify([source, ...deps.map(d => d.source)]) : source
     return name + '-' + jotHash(text).slice(0, 24)
   }
-  const local = (checkOnly: boolean) => compileLocal(source, {
-    skeletons,
-    ...settings, filename: file, hydrationLocations: mode === 'diagnostics', readScript, readService, readView: reader('jot'), schema, bridge:false, checkOnly,
-  })
+  let scripts: ScriptDependencies | undefined
+  const local = (checkOnly: boolean) => {
+    const opts = { ...settings, skeletons, filename: file, hydrationLocations: mode === 'diagnostics', readScript, readService,
+      readView: reader('jot'), schema, bridge:false, checkOnly }
+    return entry.ux && mode === 'check'
+      ? checkForReview(source,opts,(model,linker) => { scripts = new ScriptDependencies(model,file,linker) })
+      : compileLocal(source,opts)
+  }
   if (mode === 'check' && (/\.(?:joss|jotstyle|jots)$/.test(file) || file === manifest)) {
     const diagnostics = file === manifest ? [] : file.endsWith('.jots')
       ? checkModule(source, { filename:file, readScript, readService })
@@ -172,6 +179,9 @@ function compile(input: string) {
     ? (mode === 'check' && data === undefined ? compileTemplate(source, options) : compileToIR(source, { ...options, data }))
     : mode === 'preview' && config == null ? compileExample(source, settings)
     : local(mode === 'check')
+  if (entry.ux && mode === 'check' && !result.diagnostics.some(d => d.severity === 'error')) {
+    result.diagnostics.push(...uxAdvice(source,scripts))
+  }
   // The standalone interpreter has no module loader. Confirm imports against
   // the real project before telling someone to edit a path that may be valid.
   if (mode === 'preview' && profile === 'local' && config == null) {

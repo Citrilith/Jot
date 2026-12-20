@@ -3,7 +3,7 @@
 import type { ScriptModel } from '../jotscript/model'
 import type { ScriptLinker } from '../jotscript/modules'
 import { parseDisplay, type Declaration, type StoreDecl } from '../jotscript/syntax'
-import type { Type } from '../jotscript/types'
+import { type Type, describe, equal } from '../jotscript/types'
 import type { Literal } from '../v05/ast'
 import type { Span } from '../v05/diagnostics'
 
@@ -50,6 +50,7 @@ export class ScriptDependencies {
   private symbols = new Map<ScriptModel, Map<string, Definition>>()
   private originals = new Map<Declaration, Definition>()
   readonly services: ServiceUse[] = []
+  private readErrors = new Map<ServiceUse,Type>()
 
   constructor(private root: ScriptModel, file: string, linker: ScriptLinker) {
     this.register(root, file)
@@ -72,6 +73,7 @@ export class ScriptDependencies {
         const spec = service.operations.get(operation)!
         info.service = { operation: service.module + '.' + operation, effect: spec.effect, lifetime: service.lifetime, resource }
         this.services.push(info.service)
+        if (spec.effect === 'read') this.readErrors.set(info.service,spec.result.error)
         contract = [info.service, spec.params.map(shape), shape(spec.result)]
         if (spec.effect === 'write') writes.add(resource)
       }
@@ -94,6 +96,25 @@ export class ScriptDependencies {
     if (!external || external.kind === 'service') return
     if (external.kind === 'store') return field ? this.symbols.get(external.model)?.get(field) : undefined
     return this.originals.get(external.declaration)
+  }
+
+  /** Resource errors use the same module-local type identities as catch. */
+  readFailures(inputs: string[]) {
+    if (!this.readErrors.size || !inputs.length) return []
+    const result = []
+    for (const {info} of this.trace('',inputs).dependencies.values()) {
+      if (!info.service) continue
+      const type = this.readErrors.get(info.service)
+      if (!type) continue
+      const name = describe(type)
+      const matches = (caught: string) => {
+        if (typeof type === 'string') return type === caught
+        const record = this.root.types.records.get(caught)
+        return !!record && equal(record,type)
+      }
+      result.push({resource:info.service.resource,name,matches})
+    }
+    return result
   }
 
   trace(target: string, inputs: string[]) {

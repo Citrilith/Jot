@@ -18,7 +18,7 @@
         <~
       < card
     ~> loading:
-      > text: Loading notifications… <
+      > text [aria.live=polite]: Loading notifications… <
     ~> refreshing:
       > text: Checking notifications… <
     ~> catch (error: ApiError):
@@ -35,14 +35,14 @@
           <~
         < card
       ~> loading:
-        > text: Loading activity… <
+        > text [aria.live=polite]: Loading activity… <
       ~> catch (error: ApiError):
         > text [aria.live=polite]: $error.message <
         > button [on.press=@resource.retry]: Retry activity <
       <~
     <~
   ~> loading:
-    > text: Loading profile… <
+    > text [aria.live=polite]: Loading profile… <
   ~> refreshing:
     > text: Updating profile… <
   ~> catch (error: ApiError):

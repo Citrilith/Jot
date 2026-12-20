@@ -942,3 +942,109 @@ fn formatter_refuses_to_replace_linked_source() {
     assert_eq!(w.read("source.jot"), original);
     assert_eq!(w.read("other.jot"), original);
 }
+
+#[test]
+fn ux_checks_follow_reads_across_boundaries_and_keep_author_policy_opt_in() {
+    let w = Work::new();
+    w.write(
+        "jotkit.json",
+        include_str!("../../tests/resources/jotkit.json"),
+    );
+    w.write("api.json", include_str!("../../tests/resources/api.json"));
+    w.write("feed.jots", include_str!("../../tests/resources/feed.jots"));
+    let source = r#">> script:
+  import { account } from "./feed.jots"
+  import { ApiError } from "app/api"
+  derive greeting = "Hello " + account.displayName
+<< script
+>> document:
+  ~> boundary:
+    ~> boundary:
+      > heading.1: &greeting <
+    <~
+  ~> loading:
+    > text [aria.live=polite]: Loading… <
+    > flex [aria.hidden=true data.skeleton="square"]:
+    < flex
+  ~> catch (issue: ApiError):
+    > button [on.press=@resource.retry]: Retry <
+  <~
+<< document"#;
+    let check = |source: &str, expected: &[&str]| {
+        w.write("main.jot", source);
+        let ordinary = w.run(&["check", "--json"], true);
+        assert_eq!(String::from_utf8(ordinary.stdout).unwrap().trim(), "[]");
+        let advice = w.run(&["check", "--ux", "--json"], true);
+        let strict = w.run(
+            &["check", "--ux", "--deny-warnings", "--json"],
+            expected.is_empty(),
+        );
+        assert_eq!(advice.stdout, strict.stdout);
+        let rows: Vec<Value> = serde_json::from_slice(&strict.stdout).unwrap();
+        assert_eq!(
+            rows.iter()
+                .map(|d| d["code"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert!(rows.iter().all(|d| d["severity"] == "warning"
+            && d["hint"].is_string()
+            && d["line"].as_u64().unwrap() > 0));
+    };
+    check(source, &[]);
+    check(
+        &source.replace("issue: ApiError", "issue: String"),
+        &["ux-resource-catch"],
+    );
+    check(
+        &source.replace("[aria.live=polite]", ""),
+        &["ux-loading-status"],
+    );
+    check(&source.replace("square", "sqaure"), &["ux-skeleton-hint"]);
+    check(
+        &source.replace("aria.hidden=true ", ""),
+        &["ux-skeleton-hidden"],
+    );
+    check(&source.replace("    > button [on.press=@resource.retry]: Retry <",
+        "    > flex [aria.hidden=true]:\n      > button [on.press=@resource.retry]: Retry <\n    < flex"), &["ux-hidden-control"]);
+    check(
+        &source.replace("Loading…", "&account.user.name"),
+        &["ux-resource-boundary"],
+    );
+    check(
+        &source
+            .replace(
+                "      > heading.1: &greeting <",
+                "      > heading.1: &greeting <\n      > text: &account.user.id <",
+            )
+            .replace("issue: ApiError", "issue: String"),
+        &["ux-resource-catch"],
+    );
+    let text = w.run(&["check", "--ux", "--deny-warnings"], false);
+    let err = String::from_utf8(text.stderr).unwrap();
+    assert!(
+        err.contains("ux-resource-catch") && err.contains("ApiError") && !err.contains("Checked")
+    );
+}
+
+#[test]
+fn hidden_controls_in_templates_get_advice_only_after_a_successful_check() {
+    let w = Work::new();
+    w.write(
+        "jotkit.jd",
+        ">> jotkit\n  edition: \"0.6\"\n  profile: template\n",
+    );
+    let source=">> document:\n  > flex [aria.hidden=true]:\n    > button [on.press=@cancel]: Cancel <\n  < flex\n<< document";
+    w.write("main.jot", source);
+    let report = w.run(&["check", "--ux", "--json"], true);
+    let rows: Vec<Value> = serde_json::from_slice(&report.stdout).unwrap();
+    assert!(rows.iter().any(|d| d["code"] == "ux-hidden-control"));
+    assert!(rows.iter().any(|d| d["code"] == "unknown-action"));
+    w.write("main.jot", &source.replace("on.press=@cancel", "on.press="));
+    let invalid = w.run(&["check", "--ux", "--json"], false);
+    let rows: Vec<Value> = serde_json::from_slice(&invalid.stdout).unwrap();
+    assert!(rows.iter().any(|d| d["severity"] == "error"));
+    assert!(!rows
+        .iter()
+        .any(|d| d["code"].as_str().unwrap().starts_with("ux-")));
+}

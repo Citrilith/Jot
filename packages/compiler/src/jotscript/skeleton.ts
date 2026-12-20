@@ -2,7 +2,7 @@ import type { IRNode, IRValue } from '../v05/ir'
 
 /** A layout hint only. Never evaluate an expression to choose a loading shape. */
 type Expansion = { children: IRNode[]; repeat?: boolean }
-const hints = new Set(['title','line','caption','avatar','media','square','control','field'])
+export const skeletonHints: ReadonlySet<string> = new Set(['title','line','caption','avatar','media','square','control','field'])
 const layout = new Set(['gap','gap-col','gap-row','pad','dir','wrap','align','justify','grow','cols','rows','radius'])
 
 function fixed(value: IRValue): boolean {
@@ -56,7 +56,7 @@ export function skeleton(nodes: IRNode[], expand: (n: IRNode) => Expansion | und
         continue
       }
       const hint = n.data?.skeleton
-      if (typeof hint === 'string' && hints.has(hint)) {
+      if (typeof hint === 'string' && skeletonHints.has(hint)) {
         out.push(shape(hint))
         continue
       }

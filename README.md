@@ -55,6 +55,8 @@ jot build --target web --release
 
 Use `jot review old/main.jot new/main.jot` to [compare two saved revisions](jotkit/tools/REVIEW.md). A review reports changes and any controls it cannot match. `jot check --json` returns diagnostics for a script or a build pipeline.
 
+Try `jot check --ux` to catch hidden controls and review [loading and recovery](jotkit/host/LOADING.md). Add `--deny-warnings` when a build needs to stop on warnings. `jot review before.jd after.jd` can also identify references that now select different data.
+
 ## Build the Jot command
 
 Use Git, [stable Rust with rustup](https://rustup.rs/) and [Bun](https://bun.sh/) for the one-time source build. The commands below use a POSIX shell. They put the new executable first for this terminal session.

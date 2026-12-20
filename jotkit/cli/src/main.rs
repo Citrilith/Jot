@@ -28,7 +28,7 @@ const HELP: &str = r#"Jot 0.6 preview
     Controls: accordion, breadcrumbs, carousel, dialog, disclosure, drag,
               drawer, pagination, popover, tabs, toast, tooltip
   jot fmt file.jot [--check | --write]
-  jot check [project|file.jot|module.jots|sheet.joss|data.jd] [--data input.json|input.jd] [--json]
+  jot check [project|file.jot|module.jots|sheet.joss|data.jd] [--data input.json|input.jd] [--ux] [--deny-warnings] [--json]
   jot inspect [project|file.jot] [--data input.jd] [--json]
   jot review before/main.jot after/main.jot [--data input.jd | --before-data a.jd --after-data b.jd] [--json]
   jot review before.jd after.jd [--json]
@@ -40,6 +40,8 @@ const HELP: &str = r#"Jot 0.6 preview
   jot serve <file.html|file.jot> [--port 4173] [--data input.json|input.jd]
 
 New projects use jotkit.jd. Existing jotkit.json files still work. Keep one per directory.
+Use check --ux on a screen to review loading, recovery and hidden controls.
+Use check --deny-warnings to fail a check when warnings remain.
 Use check --json for an array of diagnostics on stdout. Errors exit with status 1.
 Run jot docs for an offline reference, Markdown and JSON in build/docs.
 A project uses main.jot. Omit the folder to work in the current project.
@@ -53,6 +55,7 @@ Use --target html for static HTML with no script or Wasm. Local screens run
 once on the build machine and must not need live model interactions.
 Use --images assets.json with --prerender, --target html or --target auto for srcset and sizes.
 Use --diagnostics with --prerender to map hydration errors to Jot locations.
+Use review --fail-on-change to flag edits. Use --require-complete to flag unmatched sites.
 Use --skeletons with a local web, wasm, native or rust build to preview
 automatic loading layouts. An explicit loading branch takes precedence.
 Use --container for breakpoints relative to a local HTML screen's width.
@@ -69,6 +72,8 @@ Use the same port to revisit local saves. Use Ctrl+C to stop.
 struct Options {
     command: String,
     json: bool,
+    ux: bool,
+    deny_warnings: bool,
     file: PathBuf,
     target: String,
     data: Option<PathBuf>,
@@ -107,6 +112,7 @@ impl Options {
         let mut prerender = false;
         let mut diagnostics = false;
         let mut skeletons = false;
+        let (mut ux, mut deny_warnings) = (false, false);
         let mut images = None;
         let mut field_scope = None;
         let (mut props, mut page_meta) = (None, None);
@@ -122,6 +128,8 @@ impl Options {
             };
             match arg.as_str() {
                 "--json" if command == "check" => json = true,
+                "--ux" if command == "check" => ux = true,
+                "--deny-warnings" if command == "check" => deny_warnings = true,
                 "--example" if command == "new" => example = Some(value()?),
                 "--port" if server => port = Some(value()?.parse::<u16>()?),
                 "--target" | "-t" if build => target = Some(value()?),
@@ -188,7 +196,8 @@ impl Options {
             && (prerender || !matches!(target.as_str(), "web" | "wasm" | "rust" | "native"))
         {
             return Err(
-                "Use --skeletons with --target web, wasm, rust or native without --prerender."
+                "Use review --fail-on-change to flag edits. Use --require-complete to flag unmatched sites.
+Use --skeletons with --target web, wasm, rust or native without --prerender."
                     .into(),
             );
         }
@@ -265,9 +274,14 @@ impl Options {
         if file.extension().is_some_and(|s| s == "html") && command != "serve" {
             return Err("Use jot serve for a self-contained HTML file.".into());
         }
+        if ux && !file.extension().is_some_and(|s| s == "jot") {
+            return Err("Use --ux with a .jot screen or its project folder.".into());
+        }
         Ok(Self {
             command,
             json,
+            ux,
+            deny_warnings,
             file,
             target,
             data,
@@ -473,9 +487,16 @@ fn run() -> Result<()> {
             .block_on(server::run(opts)),
         _ => {
             if opts.command == "check" {
-                let checked = Project::check(&opts.file, opts.data.as_deref());
+                let checked = Project::check(&opts.file, opts.data.as_deref(), opts.ux);
+                let warnings_denied = opts.deny_warnings
+                    && checked.as_ref().is_ok_and(|report| {
+                        report
+                            .diagnostics
+                            .iter()
+                            .any(|d| d["severity"] == "warning")
+                    });
                 if opts.json {
-                    let failed = checked.is_err();
+                    let failed = checked.is_err() || warnings_denied;
                     let report =
                         checked.unwrap_or_else(|e| project::Report::failure(&opts.file, e));
                     println!("{}", serde_json::to_string(&report.diagnostics)?);
@@ -486,6 +507,11 @@ fn run() -> Result<()> {
                     let report = checked?;
                     if !report.messages.is_empty() {
                         eprintln!("{report}");
+                    }
+                    if warnings_denied {
+                        return Err(
+                            "Warnings remain. Fix them or run without --deny-warnings.".into()
+                        );
                     }
                     println!("Checked {}.", opts.file.display());
                 }

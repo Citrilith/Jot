@@ -9,13 +9,17 @@ jot review before.jd after.jd [--json]
 JD compares data and references before projection. Use jot check for a manifest.
 A directory selects main.jot. Use local or template screens in Jot 0.6.
 Templates accept JD or JSON samples. The two revisions can use separate projects.
-Reports show changes and unmatched sites. A review with changes succeeds.
+Reports show changes and unmatched sites. A review with changes succeeds by default.
+Use --fail-on-change to fail on any reported change, including a wording edit.
+Use --require-complete to fail on unmatched controls in screen reviews.
 A failed check exits 1. Invalid usage exits 2."#;
 
 #[derive(Default)]
 struct Review {
     files: Vec<PathBuf>,
     json: bool,
+    fail_on_change: bool,
+    require_complete: bool,
     common: Option<PathBuf>,
     before: Option<PathBuf>,
     after: Option<PathBuf>,
@@ -29,6 +33,14 @@ impl Review {
             let dest = match arg.as_str() {
                 "--json" => {
                     result.json = true;
+                    continue;
+                }
+                "--fail-on-change" if !inspect => {
+                    result.fail_on_change = true;
+                    continue;
+                }
+                "--require-complete" if !inspect => {
+                    result.require_complete = true;
                     continue;
                 }
                 "--data" => &mut result.common,
@@ -66,6 +78,9 @@ impl Review {
             if path.symlink_metadata().is_ok_and(|m| m.is_dir()) {
                 path.push("main.jot");
             }
+        }
+        if result.require_complete && result.data_review() {
+            return None;
         }
         if result.data_review()
             && (inspect
@@ -121,7 +136,10 @@ pub fn run(inspect: bool, args: Vec<String>) -> Result<()> {
         "{}",
         result["output"].as_str().ok_or("Missing review output.")?
     );
-    if result["failed"] == true {
+    if result["failed"] == true
+        || (opts.fail_on_change && result["changed"] == true)
+        || (opts.require_complete && result["partial"] == true)
+    {
         std::process::exit(1)
     }
     Ok(())

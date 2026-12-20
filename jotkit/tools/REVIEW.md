@@ -108,6 +108,21 @@ The report uses file names, one-based lines and slot numbers. It omits keys, lab
 
 The command exits `0` for valid comparisons, including edits and unmatched sites. It exits `1` for a failed check or unreadable project and `2` for invalid usage. A failed source check reports diagnostic codes and locations. Use the regular project checker for full messages. Setup and file errors go to standard error.
 
+## Choose a policy for a build check
+
+A review is informational by default. Both of these switches are opt-in.
+
+```sh
+jot review before/ after/ --require-complete
+jot review baseline.jd candidate.jd --fail-on-change
+jot review before/ after/ --require-complete --fail-on-change --json
+```
+
+- `--require-complete` returns status 1 when screen events cannot be paired reliably, including in supplied samples. Give ambiguous controls stable, distinct parts or IDs. Skip this switch for JD.
+- `--fail-on-change` returns status 1 for any reported change. This includes copy, order and additions. Use this for a deliberately frozen baseline. Inspect the comparison to judge whether a change is intended.
+
+Flags affect the exit status. The JSON report still distinguishes invalid input, an incomplete screen comparison and valid changes. An unchanged review is not a substitute for an interaction test.
+
 ## Use from Node
 
 Maintainers can still run `node jotkit/tools/review.mjs before.jot after.jot` or `node jotkit/tools/review.mjs --inspect main.jot` after building the `jotlang` workspace. Both front ends use the same comparison and formatting functions.

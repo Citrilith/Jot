@@ -55,3 +55,23 @@ The generated status is a single polite English message per waiting boundary. Th
 - A same-key refresh preserves confirmed content and drafts. A failed refresh leaves the previous content available with a recovery path.
 - A different identity never borrows the previous user's content. Leave a waiting screen, return and deliver the old reply.
 - Check keyboard navigation and the actual accessibility tree on the target. Compare the loading and loaded sizes at real viewport widths. Dynamic text, list length and platform fonts can change the layout.
+
+## Check the experience before running it
+
+```sh
+jot check --ux
+jot check main.jot --ux --deny-warnings --json
+```
+
+The standalone checker runs these optional checks after a successful source check. Each warning includes a source range and a suggested fix. Ordinary checks keep the same acceptance rules. `--deny-warnings` makes all warnings fail the check, including warnings from the standard compiler.
+
+| Warning | What to check |
+| --- | --- |
+| `ux-resource-boundary` | A resource read relies on the generic root fallback. A boundary can restrict the wait to one section. |
+| `ux-resource-catch` | No enclosing catch matches the declared service error. Import its type and provide a recovery. A parent can handle failed child reads. |
+| `ux-loading-status` | A custom loading branch needs a short, visible live announcement alongside the hidden shapes. |
+| `ux-skeleton-hint` | The hint is dynamic or unrecognized. Use a static shape from the list above. |
+| `ux-skeleton-hidden` | An empty custom shape lacks `aria.hidden=true`. |
+| `ux-hidden-control` | An ancestor hides an interactive child from assistive technology. Hide decorative content only. |
+
+The checks inspect the entry markup, including reads behind derived values. They consider possible paths, including branches that may never run. A fallback uses its parent’s error handling. Service writes, actual screen reader announcements, visibility controlled by styles, host behavior and imported child layouts need independent testing. No loader or action runs during a check.
