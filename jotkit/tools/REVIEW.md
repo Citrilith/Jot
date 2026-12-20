@@ -1,0 +1,72 @@
+# Review a change to a Jot screen
+
+The experimental reviewer compares the event bindings of two saved Jot 0.6 screens. It can catch a button that still says **Undo** but now asks to clear the mix. Both actions can be valid and take the same arguments. The reviewer shows where to look. An interaction test can then check the result.
+
+## Try it
+
+Start in the repository root with Node.js 24. If the compiler dependencies are already installed, skip the install step.
+
+```sh
+npm ci --workspace jotlang --ignore-scripts
+npm run build --workspace jotlang
+```
+
+Create a scratch folder outside the repository with the following `jotkit.jd`.
+
+```text
+>> jotkit
+  edition: "0.6"
+  profile: local
+  strict: true
+```
+
+Save this as `before.jot` next to the manifest.
+
+```jot
+>> script:
+  state volume = 1
+  state previous = 2
+  state prompt = false
+  action undo() { volume = previous }
+  action confirm() { prompt = true }
+<< script
+>> document:
+  > button [part="undo" on.press=@undo]: Undo <
+<< document
+```
+
+Copy it to `after.jot`, changing only `on.press=@undo` to `on.press=@confirm`. From the repository root, substitute the paths to your files.
+
+```sh
+node jotkit/tools/review.mjs ../mixer/before.jot ../mixer/after.jot
+node jotkit/tools/review.mjs ../mixer/before.jot ../mixer/after.jot --json
+```
+
+Expect **Action changed** for one matched site. The first action may write `volume`. The new action may write `prompt`. Try moving the button or changing only the wording. A moved line produces no change, and a wording edit produces **Label changed**.
+
+For an existing project, use two complete checkouts. Each file uses its own project settings, imports and nearest `jotkit.jd` or `jotkit.json`. Use the `local` or `template` profile. The tool reads saved source and never launches either app.
+
+## Read the report
+
+- **Location** points to the event value. Lines and columns start at one. A control with two handlers contributes two sites.
+- **Matching** uses the element, event and scoped identity. Give each control a stable `id`, `data.testid` or `part`. Keys preserve their source type. A loop represents a source pattern, so two buttons with the same role in that loop need distinct identities. A new identity can produce a removal and an addition. Labels, targets, line numbers and generated runtime handles never break a tie.
+- **Changes** distinguish actions, argument sources and types, labels, bindings, direct action implementations, additions and removals. Bindings include conditions, disabled state, explicit accessible names and controlled inputs. `$event` marks an implicit typed payload. Declared parameter types describe what the handler expects.
+- **Effects** list direct assignments in the selected local action, including conditional ones. Host effects are unknown. Check helper calls, imported components, store actions, services, live values and repeated instances separately. A matching result alone cannot establish that the interaction is correct.
+- **Privacy** matters even for a local report. It includes authored labels, identifiers, file names, numeric and Boolean constants, and symbolic references. String arguments, expression bodies and method bodies stay out of the report. No live data is supplied. Check the contents before sharing.
+
+The command exits `0` for valid comparisons, including edits and unmatched sites. It exits `1` for a failed check or unreadable project and `2` for invalid usage. A failed source check reports diagnostic codes and locations. Use the regular project checker for full messages. Setup and file errors go to standard error.
+
+## Use from Node
+
+```js
+import { compareBehavior, reviewProjectFile } from 'jotlang/project'
+
+const before = reviewProjectFile('../mixer/before.jot')
+const after = reviewProjectFile('../mixer/after.jot')
+const report = compareBehavior(before, after)
+console.log(report.status, report.matched, report.changes, report.unmatched)
+```
+
+Version 1 of the developer report uses `invalid` when diagnostics block comparison, `partial` when sites lack an identity or have ambiguous matches, and `compared` otherwise. Inspect `changes` and `unmatched` separately. JSON is for reading the result. Compare the original in-memory snapshots because serialized reports omit private comparison data.
+
+Run `npm test --workspace jotlang` and `node --test jotkit/tests/review.mjs` to check the implementation. This is a checkout tool. It leaves the Jot language, published document format and native CLI unchanged.
