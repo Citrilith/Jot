@@ -10,6 +10,7 @@ import * as current from './v06'
 import { type StyleSettings, validateSettings } from './v06/presentation'
 import { servicePaths } from './jotscript/services'
 import { checkModule, compileLocal, type ModuleOptions } from './jotscript'
+import { collectControls, type BehaviorSnapshot } from './tooling/behavior'
 
 export type Edition = '0.5' | '0.6'
 export interface Overrides {
@@ -244,4 +245,33 @@ export function compileProjectFile(path: string, options: ProjectOptions = {}): 
       code: error instanceof JotDataError ? 'jd-' + error.code : 'invalid-config', message: error.message,
     }] }
   }
+}
+
+export { compareBehavior, type BehaviorReport, type BehaviorSnapshot, type BehaviorChange, type Control } from './tooling/behavior'
+
+/** Review a saved 0.6 entry point using its own project boundary. Never load runtime data. */
+export function reviewProjectFile(path: string): BehaviorSnapshot {
+  path = resolve(path)
+  const project = resolveProject(path)
+  if (project.edition !== '0.6' || project.profile === 'document' || !path.endsWith('.jot')) {
+    throw new ProjectError(path, 'Review requires a Jot 0.6 local or template screen.')
+  }
+  const file = basename(path)
+  const profile = project.profile
+  const source = readTextFile(path)
+  const settings = projectSettings(path, project)
+  const modules = scriptSettings(path, project)
+  const result = profile === 'local'
+    ? compileLocal(source, { ...settings, ...modules, checkOnly: true })
+    : current.compileTemplate(source, {
+        ...settings, strict: project.strict, profile,
+        style: project.style, readStyle: modules.readStyle,
+        readModule: name => readDeclaration(project, path, name),
+      })
+  const diagnostics = result.diagnostics.map(({file: other, code, severity, line, column, endLine, endColumn}) => ({
+    file: other ? basename(other) : file, code, severity, line, column, endLine, endColumn,
+  }))
+  const controls = diagnostics.some(d => d.severity === 'error') ? [] :
+    collectControls(source, file, profile, result.actions)
+  return {profile, controls, diagnostics}
 }

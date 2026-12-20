@@ -1,0 +1,174 @@
+import { strict as assert } from 'node:assert'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const tool = fileURLToPath(new URL('../tools/review.mjs', import.meta.url))
+const local = `>> script:
+  state position = 0
+  action advance() { position += 1 }
+  action rewind() { position = 0 }
+<< script
+>> document:
+  > button [part="step" on.press=@advance]: Next <
+<< document
+`
+const template = `>> props:
+  track: Int
+<< props
+>> actions:
+  play(id: Int)
+  queue(id: Int)
+<< actions
+>> document:
+  > button [data.testid="track" on.press=@play(&track)]: Listen <
+<< document
+`
+
+function fixture(t, profile = 'local') {
+  const root = mkdtempSync(join(tmpdir(), 'Jot private workspace '))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const save = (side, source) => {
+    const dir = join(root, side)
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'jotkit.jd'), `>> jotkit\n  edition: "0.6"\n  profile: ${profile}\n  strict: true\n`)
+    const file = join(dir, 'main.jot')
+    writeFileSync(file, source)
+    return file
+  }
+  const run = (...args) => {
+    const result = spawnSync(process.execPath, [tool, ...args], { cwd: root, encoding: 'utf8', timeout: 10000 })
+    assert.ifError(result.error)
+    assert(!result.stdout.includes(root) && !result.stderr.includes(root))
+    assert.doesNotMatch(result.stdout + result.stderr, /[\x1b\x9b\u202e]/)
+    return result
+  }
+  return { root, save, run }
+}
+
+test('reports a same-signature action change with locations and possible writes', t => {
+  const { save, run } = fixture(t)
+  const before = save('before', local)
+  const after = save('after', '\n' + local.replace('@advance', '@rewind'))
+  const text = run(before, after)
+  assert.equal(text.status, 0, text.stderr)
+  assert.match(text.stdout, /Action changed/)
+  assert.match(text.stdout, /Before.*main\.jot:7:\d+.*Next.*on\.press → @advance\(\).*may write position/)
+  assert.match(text.stdout, /After.*main\.jot:8:\d+.*Next.*on\.press → @rewind\(\)/)
+  const json = run(before, after, '--json')
+  assert.equal(json.status, 0, json.stderr)
+  assert.equal(json.stderr, '')
+  const report = JSON.parse(json.stdout)
+  assert.equal(report.version, 1)
+  const changed = report.changes.find(c => c.kind === 'action')
+  assert.equal(changed.before.target, 'advance')
+  assert.equal(changed.after.target, 'rewind')
+})
+
+test('ignores moved lines and points to the declaration when only the action body changes', t => {
+  const { save, run } = fixture(t)
+  const a = save('a', local)
+  const moved = run(a, save('b', '\n' + local))
+  assert.equal(moved.status, 0, moved.stderr)
+  assert.match(moved.stdout, /No changes among matched controls/)
+  const changed = run(a, save('c', local.replace('+= 1', '+= 2')))
+  assert.equal(changed.status, 0, changed.stderr)
+  assert.match(changed.stdout, /Implementation changed/)
+  assert.match(changed.stdout, /declared at main\.jot:3:\d+/)
+  assert.doesNotMatch(changed.stdout, /\+=|Action changed/)
+})
+
+test('shows declared argument sources and marks external effects as unknown', t => {
+  const { save, run } = fixture(t, 'template')
+  const r = run(save('a', template), save('b', template.replace('@play', '@queue')))
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /@play\(&track: Int\).*effects unknown/)
+  assert.match(r.stdout, /@queue\(&track: Int\).*effects unknown/)
+})
+
+test('detects changed string arguments without disclosing either literal', t => {
+  const { save, run } = fixture(t, 'template')
+  const source = template.replace('id: Int', 'id: String').replace('@play(&track)', '@play("private-old")')
+  const a = save('a', source)
+  const b = save('b', source.replace('private-old', 'private-new'))
+  const text = run(a, b)
+  const json = run(a, b, '--json')
+  assert.equal(text.status, 0, text.stderr)
+  assert.equal(json.status, 0, json.stderr)
+  assert.match(text.stdout, /Arguments changed/)
+  assert.match(text.stdout, /details hidden/)
+  assert.doesNotMatch(text.stdout + text.stderr + json.stdout + json.stderr, /private-(old|new)/)
+  const [change] = JSON.parse(json.stdout).changes
+  assert.equal(change.kind, 'arguments')
+  assert.deepEqual(change.before.arguments, [{ source: '<literal>', type: 'String' }])
+  assert.deepEqual(change.before.arguments, change.after.arguments)
+})
+
+test('identifies a changed disabled condition even when the references stay the same', t => {
+  const { save, run } = fixture(t)
+  const source = local.replace('@advance]', '@advance disabled={&position == 0}]')
+  const r = run(save('a', source), save('b', source.replace('== 0', '== 1')))
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /Binding changed/)
+  assert.match(r.stdout, /disabled=\{&position\}/)
+  assert.match(r.stdout, /Expression details hidden/)
+})
+
+test('separates copy edits from action changes and renders terminal controls safely', t => {
+  const { save, run } = fixture(t)
+  const a = save('a', local)
+  const b = save('b', local.replace('Next', 'Forward\u202e now'))
+  const r = run(a, b)
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /Label changed/)
+  assert.doesNotMatch(r.stdout, /Action changed/)
+  const json = run(a, b, '--json')
+  assert.equal(JSON.parse(json.stdout).changes[0].after.label, 'Forward\u202e now')
+})
+
+test('reports unidentified control sites instead of guessing a match', t => {
+  const { save, run } = fixture(t)
+  const anonymous = local.replace('part="step" ', '')
+  const r = run(save('a', anonymous), save('b', anonymous.replace('@advance', '@rewind')))
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /Unmatched event sites/)
+  assert.match(r.stdout, /2 unidentified/)
+  assert.doesNotMatch(r.stdout, /Action changed|No changes/)
+})
+
+test('unsupported project settings explain the required edition and profiles', t => {
+  const { save, run } = fixture(t, 'document')
+  const r = run(save('a', local), save('b', local))
+  assert.equal(r.status, 1)
+  assert.equal(r.stdout, '')
+  assert.match(r.stderr, /0\.6.*local or template/)
+})
+
+test('diagnostics block a comparison and avoid exposing rejected source or internal paths', t => {
+  const { root, save, run } = fixture(t)
+  const a = save('a', local)
+  const b = save('b', local.replace('@advance', '@unavailable("private-token")'))
+  const invalid = run(a, b, '--json')
+  assert.equal(invalid.status, 1)
+  assert.doesNotMatch(invalid.stdout + invalid.stderr, /private-token/)
+  const report = JSON.parse(invalid.stdout)
+  assert.deepEqual(report.changes, [])
+  assert(report.after.diagnostics.some(d => d.code === 'unknown-action'))
+  const text = run(a, b)
+  assert.equal(text.status, 1)
+  assert.match(text.stdout, /Review unavailable/)
+  assert.doesNotMatch(text.stdout, /No changes|private-token/)
+  const missing = run(a, join(root, 'missing.jot'))
+  assert.equal(missing.status, 1)
+  assert.match(missing.stdout + missing.stderr, /Review unavailable/)
+})
+
+test('help and usage errors do not attempt a comparison', t => {
+  const { run } = fixture(t)
+  assert.equal(run('--help').status, 0)
+  assert.equal(run('one.jot').status, 2)
+  assert.equal(run('one.jot', 'two.jot', '--invalid').status, 2)
+})
