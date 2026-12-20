@@ -53,7 +53,7 @@ state step = 2
 Change `state step = 2` to `state step = 5`. Repeat the build command and reload the page. One edit changes both what the button says and what it does.
 
 ```jot
-> button.primary [on.press=@add(&step)]: Add &step <
+> button.primary [part="increase" on.press=@add(&step)]: Add &step <
 ```
 
 `&step` reads a value. `@add` calls an action that changes `count`. The derived value `doubled` updates automatically. After one click you should see **5** and **Double is 10**. Run `jot test` again to see which step the edit affected. Update `tests/counter.test.jd` with the new label, count, double and restored count when the change is intentional.

@@ -10,6 +10,12 @@ jot test
 
 The counter starter includes [a ten-step test](../tests/scenarios/counter.test.jd). Change `state step = 2` to `state step = 5` and repeat the test. Step 3 can no longer find **Add 2**. If five is intentional, change the test to press **Add 5**, expect **5** after the press and restore, and expect **Double is 10**.
 
+## Test repeated actions
+
+Run `jot new shop --example market` and look at `shop/tests/market.test.jd`. The test selects the **+** button in the second row by key and checks that the first quantity stays put. To reproduce a valid but incorrect edit, change `@adjust($item.id, 1)` to `@adjust(1, 1)`. Both arguments are still integers. `jot check shop` can accept this. `jot test shop` fails at the third step. A selector can identify the correct row while its displayed value is wrong.
+
+The `pairs` starter distinguishes cancelling a selection from clearing the board. Its test makes a match, starts another one and presses **Undo**. The first match should remain. Use `jot review` on two copies to see which control changed and `jot test` to check the actual outcome.
+
 ## Write a test
 
 Save each case as a [JotData](../../spec/JOTDATA.md) object in `tests/*.test.jd` beside the entry screen. The only top-level field is `steps`. Files run in filename order, each with a fresh model. One failed step stops its case. Other cases still run.

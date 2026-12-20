@@ -13,8 +13,8 @@
   > heading.1: &count <
   > text: Double is &doubled <
   > flex [dir=row gap=sm]:
-    > button [on.press=@add(-1)]: −1 <
-    > button.primary [on.press=@add(&step)]: Add &step <
-    > button.ghost [on.press=@reset disabled={&count == 0}]: Reset <
+    > button [part="decrease" on.press=@add(-1)]: −1 <
+    > button.primary [part="increase" on.press=@add(&step)]: Add &step <
+    > button.ghost [part="reset" on.press=@reset disabled={&count == 0}]: Reset <
   < flex
 << document

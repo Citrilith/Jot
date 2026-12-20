@@ -39,8 +39,8 @@
       > TaskRow [task=$task on.toggle=@toggle($event.id)]: <
     <~
   < card
-  > form [on.submit=@add]:
+  > form [part="new-item" on.submit=@add]:
     !> field [name="task" label="New item" bind=&draft]
-    > button.primary [on.press=@form.submit disabled={!&canAdd}]: Add item <
+    > button.primary [part="add-item" on.press=@form.submit disabled={!&canAdd}]: Add item <
   < form
 << document

@@ -164,9 +164,24 @@ fn control(frame: &Value, step: &Value, op: &str) -> Result<Option<Value>> {
     }
     let hit = match hits.as_slice() {
         [] => {
+            // Explain a failed assertion without printing the actual display
+            // text or guessing which control should receive an interaction.
+            if op == "expect"
+                && step.get("text").is_some()
+                && SELECTORS
+                    .iter()
+                    .any(|&k| k != "text" && step.get(k).is_some())
+            {
+                let mut selector = step.clone();
+                selector.as_object_mut().unwrap().remove("text");
+                search(&frame["view"], &selector, &Value::Null, false, &mut hits);
+                if hits.len() == 1 {
+                    return Err("One element matched the other selectors, but its displayed text differs. Check the text expected at this step.".into());
+                }
+            }
             return Err(
                 "No matching element in this frame. Check its text, part or row key.".into(),
-            )
+            );
         }
         [hit] => hit,
         _ => return Err("Several elements matched. Add a distinct part or row key.".into()),
@@ -299,6 +314,24 @@ pub(super) async fn perform(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_mismatch_explains_an_identified_row_without_disclosing_values_or_retargeting() {
+        let frame = json!({"view":{"children":[
+            {"tag":"button","attrs":{"part":"choice","key":2},"content":["private output"],"on":{"press":{"event":1}}},
+            {"tag":"button","attrs":{"part":"choice","key":3},"content":["secret"]}
+        ]}});
+        let mut step = json!({"part":"choice","key":2,"text":"sensitive input"});
+        let msg = control(&frame, &step, "expect").unwrap_err().to_string();
+        assert!(msg.contains("displayed text differs"));
+        assert!(!msg.contains("private") && !msg.contains("sensitive"));
+        assert!(control(&frame, &step, "press").is_err());
+        step.as_object_mut().unwrap().remove("key");
+        assert!(!control(&frame, &step, "expect")
+            .unwrap_err()
+            .to_string()
+            .contains("displayed text differs"));
+    }
 
     #[test]
     fn uses_live_handles_and_typed_row_keys_instead_of_guessing_among_duplicate_labels() {

@@ -2,6 +2,18 @@
 
 The experimental reviewer compares the event bindings of two saved Jot 0.6 screens. It can catch a button that still says **Undo** but now asks to clear the mix. Both actions can be valid and take the same arguments. The reviewer shows where to look. An interaction test can then check the result.
 
+## Compare two generated projects
+
+```sh
+jot new original --example pairs
+jot new edited --example pairs
+jot review original edited --require-complete
+```
+
+Find the **Undo** button in `edited/main.jot` and change just its action from `@undo` to `@restart`. Keep `part="undo"` in place. Repeat the comparison and then run `jot test edited` with Cargo installed. The reviewer can identify the change even though both actions take zero arguments. The [test](../cli/TESTING.md#test-repeated-actions) demonstrates why it matters.
+
+The generated entry screens give controls stable names and row keys. A complete match covers the declared event sites in that screen. Keep tests for derived totals, external services and nested behavior that a binding comparison does not prove.
+
 ## Try it
 
 Use the [standalone Jot command](../../README.md#build-the-jot-command). The review commands work without Node or Cargo and never start the application.

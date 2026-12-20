@@ -176,3 +176,57 @@ fn setup_flags_are_scriptable_and_unambiguous() {
     assert!(w.read("my-app/main.jot").contains("My App"));
     assert_ne!(w.read("my-app/jotkit.jd"), w.read("x/jotkit.jd"));
 }
+
+#[test]
+fn entry_controls_have_stable_names_and_count_changes_in_the_saved_starters() {
+    let w = Work::new();
+    let list = String::from_utf8(w.run(&["new", "--list"], true).stdout).unwrap();
+    for (id, flag) in list
+        .lines()
+        .map(|s| (s, "--example"))
+        .chain(["app", "components", "blank"].map(|s| (s, "--template")))
+    {
+        w.run(&["new", id, flag, id], true);
+        let out = w.run(
+            &[
+                "review",
+                id,
+                id,
+                "--require-complete",
+                "--fail-on-change",
+                "--json",
+            ],
+            true,
+        );
+        let review: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(review["status"], "compared", "{id}");
+        assert_eq!(review["unmatched"], json!([]), "{id}");
+    }
+    for (example, from, to, change) in [
+        (
+            "pairs",
+            "on.press=@undo disabled",
+            "on.press=@restart disabled",
+            "action",
+        ),
+        (
+            "market",
+            "@adjust($item.id, 1)",
+            "@adjust(1, 1)",
+            "arguments",
+        ),
+    ] {
+        let changed = format!("changed-{example}");
+        w.run(&["new", &changed, "--example", example], true);
+        let file = format!("{changed}/main.jot");
+        w.write(&file, &w.read(&file).replace(from, to));
+        w.run(&["check", &changed], true);
+        let report = w.run(
+            &["review", example, &changed, "--json", "--fail-on-change"],
+            false,
+        );
+        let diff: Value = serde_json::from_slice(&report.stdout).unwrap();
+        assert_eq!(diff["status"], "compared");
+        assert_eq!(diff["changes"][0]["kind"], change);
+    }
+}
