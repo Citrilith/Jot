@@ -1,0 +1,10 @@
+% Draft §2.2: inline tags and the Markdown shortcuts flow inside text.
+>> document:
+  > text:
+    Plain, **strong**, _emphasis_, `code`, /> badge.warning: Beta </ and
+    /> code: npm i jotlang </ on one paragraph. Lines join with one space.
+  <
+  > text: Read the #'docs'[url="https://example.com/docs"] or /> link [url="/help"]: get help </. <
+  > text: A line /> break: </ break and a /> time [value="2026-04-18"]: date </. <
+  > heading.3: Order /> badge.success: Paid </ <
+<< document

@@ -1,0 +1,31 @@
+[
+  {
+    "code": "unresolved-reference",
+    "severity": "error",
+    "message": "`&user.fristName` is not in the data.",
+    "line": 3,
+    "column": 17,
+    "endLine": 3,
+    "endColumn": 32,
+    "hint": "Did you mean `firstName`?"
+  },
+  {
+    "code": "unresolved-reference",
+    "severity": "error",
+    "message": "`&cart.items.0.title` is not in the data: `&cart.items` is an empty list.",
+    "line": 4,
+    "column": 11,
+    "endLine": 4,
+    "endColumn": 30,
+    "hint": "Lists take a number (`.0`) or `.length`."
+  },
+  {
+    "code": "unresolved-reference",
+    "severity": "error",
+    "message": "`&hero.url` cannot be read: `&hero` is null.",
+    "line": 5,
+    "column": 17,
+    "endLine": 5,
+    "endColumn": 26
+  }
+]

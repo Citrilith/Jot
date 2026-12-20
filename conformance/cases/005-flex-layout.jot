@@ -1,0 +1,25 @@
+% flex behaviour checked by the renderer tests: grow, justify, responsive direction and wrap.
+>> document:
+  > flex [dir=row gap=md data.testid="row"]:
+    > card [grow=1 data.testid="g1"]: One <
+    > card [grow=2 data.testid="g2"]: Two <
+    > button [data.testid="btn"]: Fixed <
+  <
+  > flex [dir=row justify=between data.testid="between"]:
+    > button [data.testid="left"]: Left <
+    > button [data.testid="right"]: Right <
+  <
+  > flex [dir=col dir^desktop=row gap=sm data.testid="resp"]:
+    > card [data.testid="r1"]: First <
+    > card [data.testid="r2"]: Second <
+  <
+  > flex [dir=row wrap=true gap=sm data.testid="wrap"]:
+    > button [data.testid="w1"]: Alpha <
+    > button: Bravo <
+    > button: Charlie <
+    > button: Delta <
+    > button: Echo <
+    > button: Foxtrot <
+    > button [data.testid="w7"]: Golf <
+  <
+<< document

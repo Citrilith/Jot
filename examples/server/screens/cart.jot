@@ -1,0 +1,35 @@
+% The cart, with checkout.
+>> meta [title="Your cart"]
+>> document:
+  > heading.2: Your cart <
+  ~ if (&cart.count == 0):
+    > text: Your cart is empty. <
+    > button.primary [on.press=@back data.testid="continue"]: Continue shopping <
+  ~ else:
+    > card.bordered [gap=md]:
+      ~ for (&cart.items as $item):
+        > flex [dir=row justify=between align=center gap=sm]:
+          > text: **$item.name** × $item.qty <
+          > flex [dir=row align=center gap=sm]:
+            > text: $item.lineLabel <
+            > button.ghost [on.press=@post("/cart/remove", $item.id) aria.label=$item.removeLabel]: Remove <
+          <
+        <
+      ~<
+      !> divider
+      > flex [dir=row justify=between]:
+        > text: **Total** <
+        > text: **&cart.totalLabel** <
+      <
+    <
+    > card.flat [pad=lg gap=sm]:
+      > heading.4: Checkout <
+      > form [on.submit=@post("/checkout")]:
+        !> field [type=text name="name" label="Name" required=true]
+        !> field [type=email name="email" label="Email" value=&shopper.email required=true]
+        !> field [type=checkbox name="gift" label="This is a gift"]
+        > button.primary [type=submit data.testid="pay"]: Pay &cart.totalLabel <
+      <
+    <
+  ~<
+<< document

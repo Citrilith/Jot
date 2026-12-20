@@ -1,0 +1,60 @@
+>> script [type=jot]:
+  type Product = { id: Int, name: String, cents: Int, count: Int }
+
+  state products: Product[] = [
+    { id: 1, name: "Sourdough", cents: 650, count: 1 },
+    { id: 2, name: "Apples", cents: 200, count: 1 },
+    { id: 3, name: "Honey", cents: 800, count: 0 }
+  ]
+
+  %% All prices are in cents. The delivery threshold is in cents too.
+  let freeAt = 2000
+  derive basket = products.filter(p => p.count > 0)
+  derive quantity = basket.reduce((sum, p) => sum + p.count, 0)
+  derive subtotal = basket.reduce((sum, p) => sum + p.cents * p.count, 0)
+  derive delivery = if subtotal == 0 || subtotal >= freeAt { 0 } else { 300 }
+  derive progress = if subtotal > freeAt { freeAt } else { subtotal }
+
+  fn price(cents: Int) -> String {
+    let whole = div(cents, 100) catch 0
+    let rest = rem(cents, 100) catch 0
+    let dot = if rest < 10 { ".0" } else { "." }
+    "$" + toString(whole) + dot + toString(rest)
+  }
+
+  type Row = { id: Int, name: String, unit: String, count: Int }
+  derive rows: Row[] = products.map(p => ({ id: p.id, name: p.name, unit: price(p.cents), count: p.count }))
+  derive fee = if subtotal == 0 { "—" } else if delivery == 0 { "Free" } else { price(delivery) }
+  derive quantityLabel = toString(quantity)
+  derive total = price(subtotal + delivery)
+  derive left = price(freeAt - progress)
+
+  action adjust(id: Int, delta: Int) {
+    products = products.map(p => if p.id == id { { ...p, count: p.count + delta } } else { p })
+  }
+<< script
+
+>> document:
+  > heading.1: Market basket <
+  > section [part="delivery"]:
+    ~ if (&subtotal >= &freeAt):
+      > text [aria.live=polite]: Free delivery unlocked <
+    ~ else:
+      > text [aria.live=polite]: &left to free delivery <
+    ~<
+    !> progress [value=&progress max=&freeAt aria.label="Free delivery"]
+  < section
+  ~ for (&rows as $item):
+    > flex [dir=row align=center gap=xs part="product"]:
+      > text [grow=1]: /> strong: $item.name </ /> span: $item.unit each </ <
+      > button [size=sm aria.label={"Remove " + $item.name} disabled={$item.count == 0} on.press=@adjust($item.id, -1)]: − <
+      > text [part="quantity"]: $item.count <
+      > button [size=sm aria.label={"Add " + $item.name} disabled={$item.count == 9} on.press=@adjust($item.id, 1)]: + <
+    < flex
+  ~<
+  > section [part="receipt"]:
+    > text: Subtotal /> strong: {price(&subtotal)} </ <
+    > text: Delivery /> strong: &fee </ <
+    > text.lead [aria.live=polite]: Total · {if &quantity == 1 { "1 item" } else { &quantityLabel + " items" }} /> strong: &total </ <
+  < section
+<< document

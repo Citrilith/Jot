@@ -1,0 +1,12 @@
+% D38: built-in actions check their arguments and destinations.
+>> document:
+  > button [on.press=@navigate]: No path <
+  > button [on.press=@navigate("products")]: Relative <
+  > button [on.press=@navigate("https://evil.example/")]: Other host <
+  > button [on.press=@navigate("//evil.example/x")]: Scheme-relative <
+  > button [on.press=@back(1)]: Back with argument <
+  > button [on.press=@open("javascript:alert(1)")]: Script URL <
+  > button [on.press=@open("/relative")]: Relative open <
+  > button [on.press=@post]: Post nowhere <
+  > button [on.press=@post(42)]: Post to a number <
+<< document

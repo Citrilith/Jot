@@ -1,0 +1,12 @@
+[
+  {
+    "code": "unknown-breakpoint",
+    "severity": "error",
+    "message": "Unknown breakpoint `mobile`.",
+    "line": 3,
+    "column": 30,
+    "endLine": 3,
+    "endColumn": 36,
+    "hint": "The base value is the mobile value; there is no `mobile` breakpoint (D5)."
+  }
+]

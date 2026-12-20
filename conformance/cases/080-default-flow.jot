@@ -1,0 +1,8 @@
+% Draft §7.1: containers stack children vertically.
+>> document:
+  > section:
+    > heading.2: Title <
+    > text: Body text <
+    > button: Action <
+  <
+<< document

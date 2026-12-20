@@ -1,0 +1,56 @@
+{
+  "name": "JotScript",
+  "scopeName": "source.jotscript",
+  "patterns": [
+    { "name": "comment.block.jotscript", "begin": "%\\{", "end": "\\}%|%\\}" },
+    {
+      "name": "comment.line.documentation.jotscript",
+      "begin": "^\\s*%%",
+      "end": "$",
+      "patterns": [{ "name": "storage.type.documentation.jotscript", "match": "@(?:param|field|prop|returns?|example|deprecated)\\b" }]
+    },
+    { "name": "comment.line.jotscript", "match": "(?://|%).*$" },
+    {
+      "name": "string.quoted.double.jotscript",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        { "name": "constant.character.escape.jotscript", "match": "\\\\(?:u[0-9A-Fa-f]{4}|.)" }
+      ]
+    },
+    {
+      "match": "\\b(action|event|fn)\\s+([a-zA-Z_]\\w*(?:\\.[a-zA-Z_]\\w*)*)",
+      "captures": {
+        "1": { "name": "storage.type.function.jotscript" },
+        "2": { "name": "entity.name.function.jotscript" }
+      }
+    },
+    {
+      "match": "\\b(state|derive|let)\\s+([a-zA-Z_]\\w*)",
+      "captures": {
+        "1": { "name": "storage.type.jotscript" },
+        "2": { "name": "variable.other.definition.jotscript" }
+      }
+    },
+    {
+      "match": "\\b(type)\\s+([a-zA-Z_]\\w*)",
+      "captures": {
+        "1": { "name": "storage.type.jotscript" },
+        "2": { "name": "entity.name.type.jotscript" }
+      }
+    },
+    { "name": "storage.modifier.jotscript", "match": "@(?:app|screen|session)\\b" },
+    { "name": "keyword.control.jotscript", "match": "\\b(if|else|try|catch|return|export|import|from|declare|async|await)\\b" },
+    { "name": "storage.type.jotscript", "match": "\\b(let|state|derive|type|action|event|store|resource|fn)\\b" },
+    { "name": "constant.language.jotscript", "match": "\\b(true|false|null)\\b" },
+    { "name": "support.function.jotscript", "match": "\\b(Ok|Err|Some|div|rem|toString)(?=\\s*\\()" },
+    { "name": "support.type.jotscript", "match": "\\b(Int|Float|String|Bool|Unit|List|Tuple|Option|Result|Validation)\\b" },
+    { "name": "constant.numeric.jotscript", "match": "\\b[0-9]+(?:\\.[0-9]+)?\\b" },
+    { "name": "entity.name.type.jotscript", "match": "\\b[A-Z]\\w*\\b" },
+    { "name": "entity.name.function.jotscript", "match": "\\b[A-Za-z_]\\w*(?=\\s*\\()" },
+    { "name": "variable.other.property.jotscript", "match": "(?<=\\.)[A-Za-z_]\\w*" },
+    { "name": "variable.other.readwrite.jotscript", "match": "\\b[A-Za-z_]\\w*" },
+    { "name": "keyword.operator.jotscript", "match": "=>|->|\\?\\?|\\?\\.|\\.\\.\\.|&&|\\|\\||[+*/\\-!=<>]=?|\\?" },
+    { "name": "punctuation.separator.jotscript", "match": "[:,;.]" }
+  ]
+}

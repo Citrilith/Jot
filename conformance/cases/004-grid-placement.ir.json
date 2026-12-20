@@ -1,0 +1,112 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "grid",
+      "variant": "fixed",
+      "attrs": {
+        "cols": [
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          }
+        ],
+        "gap": "sm"
+      },
+      "data": {
+        "testid": "grid"
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "attrs": {
+            "col": {
+              "start": 2,
+              "end": 4
+            }
+          },
+          "data": {
+            "testid": "wide"
+          },
+          "content": [
+            "Columns 2 to 4"
+          ]
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "data": {
+            "testid": "auto1"
+          },
+          "content": [
+            "Auto"
+          ]
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "attrs": {
+            "span": 2
+          },
+          "data": {
+            "testid": "span2"
+          },
+          "content": [
+            "Span 2"
+          ]
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "attrs": {
+            "span": "full"
+          },
+          "data": {
+            "testid": "full"
+          },
+          "content": [
+            "Full row"
+          ]
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "attrs": {
+            "col": {
+              "start": 4,
+              "end": 4
+            },
+            "row": {
+              "start": 1,
+              "end": 1
+            }
+          },
+          "data": {
+            "testid": "pinned"
+          },
+          "content": [
+            "Pinned (placed first)"
+          ]
+        }
+      ]
+    }
+  ]
+}

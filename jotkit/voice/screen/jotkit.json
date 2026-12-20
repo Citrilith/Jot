@@ -1,0 +1,6 @@
+{
+  "edition": "0.6",
+  "profile": "local",
+  "strict": true,
+  "appId": "jot-voice-surface-v1"
+}

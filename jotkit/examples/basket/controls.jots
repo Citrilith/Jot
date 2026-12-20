@@ -1,0 +1,1 @@
+export type Adjustment = { amount: Int, label: String, disabled: Bool }

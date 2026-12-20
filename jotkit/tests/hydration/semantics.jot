@@ -1,0 +1,25 @@
+>> script:
+  state shown = false
+  action toggle() { shown = !shown }
+<< script
+
+>> document:
+  > nav [aria.label="Books"]:
+    > link [url="#guide" aria.current=page]: Field guide <
+  < nav
+  > main [id="guide" aria.labelledby="title" aria.describedby="summary"]:
+    > heading.1 [id="title"]: Field guide <
+    > text [id="summary"]: Choose a region. <
+    !> image [src="/coast.webp" alt="Coastal forest" width=480px height=320px loading=lazy decoding=async fetchPriority=low]
+    > button [on.press=@toggle aria.expanded=&shown aria.controls="panel" aria.describedby="summary"]: Details <
+    ~> if (&shown):
+      > section [id="panel" aria.labelledby="title" aria.busy=false aria.live=polite aria.atomic=true]:
+        > text: Coast <
+      < section
+    <~
+    > form:
+      !> field [name="query" type=search label="Search" aria.describedby="summary" help="Type a title"]
+      !> field [name="region" label="Region" type=radio options="Coast | Hills" value="Hills" aria.labelledby="title"]
+    < form
+  < main
+<< document

@@ -1,0 +1,22 @@
+[
+  {
+    "code": "unclosed-fence",
+    "severity": "error",
+    "message": "The fenced code block is not closed with ```` ``` ````.",
+    "line": 4,
+    "column": 5,
+    "endLine": 4,
+    "endColumn": 10,
+    "hint": "Add ```` ``` ```` on its own line after the code."
+  },
+  {
+    "code": "unknown-tag",
+    "severity": "error",
+    "message": "Unknown tag `buton`.",
+    "line": 7,
+    "column": 5,
+    "endLine": 7,
+    "endColumn": 10,
+    "hint": "Did you mean `button`?"
+  }
+]

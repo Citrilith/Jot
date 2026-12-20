@@ -1,0 +1,752 @@
+import Foundation
+import Observation
+
+/// The bridge preserves Booleans, numbers and strings as distinct JSON scalars.
+enum JotValue: Codable, Equatable, Sendable {
+    case null
+    case bool(Bool)
+    case int(Int)
+    case decimal(Double)
+    case string(String)
+    case array([JotValue])
+    case object([String: JotValue])
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() {
+            self = .null
+        } else if let b = try? c.decode(Bool.self) {
+            self = .bool(b)
+        } else if let i = try? c.decode(Int.self) {
+            self = .int(i)
+        } else if let n = try? c.decode(Double.self) {
+            self = .decimal(n)
+        } else if let s = try? c.decode(String.self) {
+            self = .string(s)
+        } else if let a = try? c.decode([JotValue].self) {
+            self = .array(a)
+        } else {
+            self = .object(try c.decode([String: JotValue].self))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .null: try c.encodeNil()
+        case .bool(let b): try c.encode(b)
+        case .int(let i): try c.encode(i)
+        case .decimal(let n): try c.encode(n)
+        case .string(let s): try c.encode(s)
+        case .array(let a): try c.encode(a)
+        case .object(let o): try c.encode(o)
+        }
+    }
+
+    var number: Double? {
+        switch self {
+        case .int(let n): Double(n)
+        case .decimal(let n): n
+        default: nil
+        }
+    }
+    var integer: Int? {
+        if case .int(let i) = self { return i }
+        return nil
+    }
+    var values: [JotValue] {
+        if case .array(let a) = self { return a }
+        return []
+    }
+    var object: [String: JotValue] {
+        if case .object(let o) = self { return o }
+        return [:]
+    }
+    subscript(key: String) -> JotValue { object[key] ?? .null }
+
+    var text: String {
+        switch self {
+        case .int(let n): String(n)
+        case .decimal(let n): String(n)
+        case .bool(let b): String(b)
+        case .string(let s): s
+        default: ""
+        }
+    }
+
+    var issue: String? {
+        guard self != .null else { return nil }
+        if self["code"] == .string("reconcile") { return "Check the latest data before trying again." }
+        if self["code"] == .string("write-busy") { return "A save is already in progress." }
+        let detail = self["detail"]
+        if case .string(let s) = detail, !s.isEmpty { return s }
+        if case .string(let s) = detail["message"], !s.isEmpty { return s }
+        if self["code"] == .string("action-failed") { return "This action failed." }
+        return self["code"] == .string("custom") ? "Check this value." : self["code"].text
+    }
+}
+
+enum JotFailure: LocalizedError {
+    case incompatibleABI, unavailable, invalidResponse
+    var errorDescription: String? {
+        switch self {
+        case .incompatibleABI: "This app needs a compatible JotKit runtime."
+        case .unavailable: "JotKit could not send this request."
+        case .invalidResponse: "JotKit returned an incompatible view."
+        }
+    }
+}
+
+/// A handle stays on the main actor. Copy both buffers before another call can invalidate them.
+@MainActor
+final class JotModel {
+    private let handle: UInt32
+
+    init() throws {
+        guard jot_abi() == JOTKIT_ABI else { throw JotFailure.incompatibleABI }
+        handle = jot_open()
+        guard handle != 0 else { throw JotFailure.unavailable }
+    }
+
+    deinit { jot_close(handle) }
+
+    func send(_ op: String, _ arguments: [String: JotValue] = [:]) throws -> JotValue {
+        var input = arguments
+        input["op"] = .string(op)
+        let bytes = try JSONEncoder().encode(input)
+        guard let size = UInt32(exactly: bytes.count), let dest = jot_prepare(handle, size) else {
+            throw JotFailure.unavailable
+        }
+        bytes.copyBytes(to: dest, count: bytes.count)
+        guard let reply = jot_send(handle) else { throw JotFailure.unavailable }
+        let data = Data(bytes: reply, count: Int(jot_size(handle)))
+        return try JSONDecoder().decode(JotValue.self, from: data)
+    }
+}
+
+/// A stable path is independent of transient field and event indices. UTF-8 keys stay
+/// distinct even if Swift would treat two Unicode spellings as equivalent strings.
+struct JotNode: Identifiable {
+    let id: String
+    let raw: JotValue
+    let revision: Int
+    let form: Int?
+    let disabled: Bool
+    let children: [JotNode]
+
+    var tag: String { raw["tag"].text }
+    var variant: String { raw["variant"].text }
+    var attrs: JotValue { raw["attrs"] }
+    var aria: JotValue { raw["aria"] }
+    var field: Int? { raw["field"].integer }
+    var drag: Int? { raw["drag"]["id"].integer }
+    var drop: Int? { raw["drop"]["id"].integer }
+    var pager: Int? { raw["pager"].integer }
+    var dismiss: Int? { raw["on"]["dismiss"]["event"].integer }
+    var items: [JotNode] { children.filter { $0.tag != "slot" } }
+    func slot(_ name: String) -> JotNode? { children.first { $0.tag == "slot" && $0.variant == name } }
+    var event: Int? { raw["on"]["press"]["event"].integer }
+    var label: String {
+        [aria["label"], attrs["label"], attrs["name"]].map(\.text).first { !$0.isEmpty } ?? text
+    }
+    var text: String { Self.inlineText(raw) }
+
+    private static func inlineText(_ n: JotValue) -> String {
+        if case .string(let s) = n { return s }
+        return n["content"].values.map(Self.inlineText).joined()
+    }
+
+    init(
+        _ raw: JotValue, revision: Int, path: String = "", index: Int = 0,
+        owner: Int? = nil, blocked: Bool = false
+    ) {
+        let attrs = raw["attrs"]
+        let part =
+            switch attrs["key"] {
+            case .int(let key): "n\(key)"
+            case .string(let key):
+                "s" + Data(key.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
+            default: "i\(index)"
+            }
+        let kind = raw["tag"].text
+        let fieldName = kind == "field" ? ":" + attrs["type"].text + ":" + attrs["name"].text : ""
+        let id = path + "/" + part + ":" + kind + fieldName
+        let form = raw["form"].integer ?? owner
+        let disabled = blocked || attrs["disabled"] == .bool(true)
+        self.id = id
+        self.raw = raw
+        self.revision = revision
+        self.form = form
+        self.disabled = disabled
+        let items = raw["children"] == .null ? raw["content"] : raw["children"]
+        children = items.values.enumerated().map { i, child in
+            JotNode(child, revision: revision, path: id, index: i, owner: form, blocked: disabled)
+        }
+    }
+
+    func first(_ match: (JotNode) -> Bool) -> JotNode? {
+        if match(self) { return self }
+        for child in children {
+            if let found = child.first(match) { return found }
+        }
+        return nil
+    }
+
+    func destinations(for source: JotNode) -> [JotNode] {
+        let kind = source.raw["drag"]["kind"]
+        var result: [JotNode] = []
+        func collect(_ item: JotNode) {
+            guard !item.disabled, item.id != source.id else { return }
+            if item.drop != nil && item.raw["drop"]["kind"] == kind && !source.id.hasPrefix(item.id + "/") {
+                result.append(item)
+            }
+            for child in item.items { collect(child) }
+        }
+        collect(self)
+        return result
+    }
+
+    func effective(width: CGFloat) -> JotValue { raw.effective(width: width) }
+}
+
+extension JotValue {
+    func effective(width: CGFloat) -> JotValue {
+        var result = self["attrs"].object
+        for (key, overrides) in self["responsive"].object {
+            for item in overrides.values {
+                if let min = item["min"].number, CGFloat(min) <= width { result[key] = item["value"] }
+            }
+        }
+        return .object(result)
+    }
+}
+
+// A native drag carries only an instance nonce and a frame handle.
+// The typed application payload never enters the system pasteboard.
+struct JotMove: Codable, Equatable, Sendable {
+    let owner: UUID
+    let revision: Int
+    let source: Int
+}
+
+/// A service request is scoped to this session handle and operation.
+struct JotServiceCall<Reply: Sendable>: Identifiable, Sendable {
+    let id: String
+    let resource: String
+    let method: String
+    let arguments: [JotValue]
+    fileprivate let owner: UUID
+
+    fileprivate init(_ item: JotValue, owner: UUID) {
+        id = item["request"].text
+        resource = item["resource"].text
+        method = item["method"].text
+        arguments = item["args"].values
+        self.owner = owner
+    }
+}
+
+typealias JotRead = JotServiceCall<JotReply>
+typealias JotWrite = JotServiceCall<JotWriteReply>
+
+enum JotReply: Sendable {
+    case value(JotValue)
+    case error(JotValue)
+}
+
+enum JotWriteReply: Sendable {
+    case value(JotValue)
+    case error(JotValue)
+    case uncertain
+}
+
+/// Map declared methods to trusted app services. Return typed errors for
+/// ordinary failures. Throwing reports an unexpected adapter failure.
+typealias JotLoader = @MainActor (JotRead) async throws -> JotReply
+typealias JotWriter = @MainActor (JotWrite) async throws -> JotWriteReply
+
+/// A standalone screen and a group both have exactly one owner of service work.
+/// Keep transport identity separate from screen-local drag and field bindings.
+@MainActor @Observable
+fileprivate final class JotOperations {
+    private let owner = UUID()
+    private let loader: JotLoader?
+    private let writer: JotWriter?
+    @ObservationIgnored private var writeTasks: [String: Task<Void, Never>] = [:]
+    private(set) var pendingWrites: [JotWrite] = []
+    @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
+    private(set) var pendingReads: [JotRead] = []
+    private var failures = Set<String>()
+    var loadFailed: Bool { !failures.isEmpty }
+    @ObservationIgnored var dispatch: ((String, [String: JotValue]) -> Bool)?
+
+    init(_ loader: JotLoader?, _ writer: JotWriter?) {
+        self.loader = loader
+        self.writer = writer
+    }
+
+    func sync(_ frame: JotValue) {
+        syncReads(frame)
+        syncWrites(frame)
+    }
+
+    private func apply(_ op: String, _ arguments: [String: JotValue]) -> Bool {
+        dispatch?(op, arguments) ?? false
+    }
+
+    deinit {
+        for task in tasks.values { task.cancel() }
+        for task in writeTasks.values { task.cancel() }
+    }
+
+    private func syncReads(_ frame: JotValue) {
+        if frame["reads"] == .null && pendingReads.isEmpty { return }
+        pendingReads = frame["reads"].values.map { JotRead($0, owner: owner) }
+        let live = Set(pendingReads.map(\.id))
+        failures.formIntersection(live)
+        for id in Array(tasks.keys) where !live.contains(id) {
+            tasks.removeValue(forKey: id)?.cancel()
+        }
+        startReads()
+    }
+
+    private func startReads() {
+        guard let loader else { return }
+        for read in pendingReads where tasks[read.id] == nil {
+            tasks[read.id] = Task { [weak self] in
+                guard !Task.isCancelled else { return }
+                do {
+                    let result = try await loader(read)
+                    guard !Task.isCancelled, let self else { return }
+                    if !self.complete(read, with: result) { self.failures.insert(read.id) }
+                } catch {
+                    if !Task.isCancelled { self?.failures.insert(read.id) }
+                }
+            }
+        }
+    }
+
+    private func syncWrites(_ frame: JotValue) {
+        if frame["writes"] == .null && pendingWrites.isEmpty { return }
+        pendingWrites = frame["writes"].values.map { JotWrite($0, owner: owner) }
+        let live = Set(pendingWrites.map(\.id))
+        for id in Array(writeTasks.keys) where !live.contains(id) {
+            writeTasks.removeValue(forKey: id)?.cancel()
+        }
+        guard let writer else { return }
+        for write in pendingWrites where writeTasks[write.id] == nil {
+            writeTasks[write.id] = Task { [weak self] in
+                guard !Task.isCancelled else { return }
+                let result: JotWriteReply
+                do { result = try await writer(write) }
+                catch { result = .uncertain }
+                guard !Task.isCancelled, let self else { return }
+                if !self.complete(write, with: result) {
+                    // The service might have committed even if we cannot
+                    // validate its response. Never issue a duplicate write.
+                    self.complete(write, with: .uncertain)
+                }
+            }
+        }
+    }
+
+    @discardableResult
+    func complete(_ write: JotWrite, with result: JotWriteReply) -> Bool {
+        guard write.owner == owner, pendingWrites.contains(where: { $0.id == write.id }) else { return false }
+        let request = JotValue.string(write.id)
+        switch result {
+        case .value(let value): return apply("confirm", ["request": request, "value": value])
+        case .error(let error): return apply("decline", ["request": request, "error": error])
+        case .uncertain: return apply("uncertain", ["request": request])
+        }
+    }
+
+    func retryLoads() {
+        guard loadFailed else { return }
+        for id in failures { tasks.removeValue(forKey: id)?.cancel() }
+        failures.removeAll()
+        startReads()
+    }
+
+    @discardableResult
+    func complete(_ read: JotRead, with result: JotReply) -> Bool {
+        guard read.owner == owner, pendingReads.contains(where: { $0.id == read.id }) else { return false }
+        let request = JotValue.string(read.id)
+        switch result {
+        case .value(let value): return apply("resolve", ["request": request, "value": value])
+        case .error(let error): return apply("reject", ["request": request, "error": error])
+        }
+    }
+}
+
+@MainActor @Observable
+final class JotSession {
+    private let model: JotModel?
+    private var saveFile: URL?
+    fileprivate let owner = UUID()
+    private let onEffect: ((JotValue) -> Void)?
+    private let ownServices: JotOperations?
+    private let key: String?
+    @ObservationIgnored fileprivate weak var group: JotSessionGroup?
+    private var services: JotOperations? { ownServices ?? group?.services }
+    private(set) var root: JotNode
+    private(set) var message: String?
+    private(set) var storageNotice: String?
+    private(set) var focusRequest: String?
+    private(set) var sessionActive: Bool?
+
+    init(saveFile: URL? = nil, upgrade: ((JotValue) -> JotValue)? = nil,
+         load: JotLoader? = nil, write: JotWriter? = nil, onEffect: ((JotValue) -> Void)? = nil) throws {
+        let model = try JotModel()
+        self.model = model
+        self.saveFile = saveFile
+        self.onEffect = onEffect
+        key = nil
+        let operations = JotOperations(load, write)
+        ownServices = operations
+        var initial = try model.send("view")
+        root = try Self.decode(initial, owner: owner)
+        if case .bool(let active) = initial["session"]["active"] {
+            sessionActive = active
+            self.saveFile = nil
+            if saveFile != nil { storageNotice = "This account screen uses in-memory storage." }
+        } else if let saveFile, FileManager.default.fileExists(atPath: saveFile.path) {
+            do {
+                let snapshot = try JSONDecoder().decode(JotValue.self, from: Data(contentsOf: saveFile))
+                let restored = try model.send("restore", ["saved": upgrade?(snapshot) ?? snapshot])
+                root = try Self.decode(restored, owner: owner)
+                initial = restored
+            } catch {
+                self.saveFile = nil
+                storageNotice = "Couldn’t restore your last session. The saved file is unchanged. New edits stay in memory."
+            }
+        }
+        operations.dispatch = { [weak self] in self?.apply($0, $1) ?? false }
+        operations.sync(initial)
+    }
+
+    fileprivate init(_ page: JotValue, key: String) throws {
+        self.key = key
+        model = nil
+        ownServices = nil
+        onEffect = nil
+        root = try Self.decode(page, owner: owner)
+        if case .bool(let active) = page["session"]["active"] { sessionActive = active }
+    }
+
+    var pendingReads: [JotRead] { services?.pendingReads ?? [] }
+    var pendingWrites: [JotWrite] { services?.pendingWrites ?? [] }
+    var loadFailed: Bool { services?.loadFailed ?? false }
+
+    func retryLoads() { services?.retryLoads() }
+
+    @discardableResult
+    func complete(_ read: JotRead, with result: JotReply) -> Bool {
+        services?.complete(read, with: result) ?? false
+    }
+
+    @discardableResult
+    func complete(_ write: JotWrite, with result: JotWriteReply) -> Bool {
+        services?.complete(write, with: result) ?? false
+    }
+
+    @discardableResult
+    func refresh(_ resource: String) -> Bool {
+        apply("refresh", ["resource": .string(resource)])
+    }
+
+    fileprivate static func decode(_ reply: JotValue, owner: UUID) throws -> JotNode {
+        guard reply["ok"] == .bool(true) || reply["error"]["code"] == .string("validation")
+            || reply["error"]["code"] == .string("session-start-failed"),
+            let revision = reply["revision"].integer, reply["view"]["jotl"] == .string("0.6"),
+            case .array = reply["view"]["children"]
+        else { throw JotFailure.invalidResponse }
+        // Retired SwiftUI bindings must never resolve to an editor in the next account.
+        // Two windows can have equal keys, generations and event revisions.
+        let screen = "/screen/" + owner.uuidString
+        let prefix = reply["session"]["generation"].integer.map { "/session/\($0)" } ?? ""
+        return JotNode(reply["view"], revision: revision, path: screen + prefix)
+    }
+
+    private func save(to url: URL) {
+        guard let model else { return }
+        do {
+            let reply = try model.send("save")
+            guard reply["ok"] == .bool(true) else { throw JotFailure.invalidResponse }
+            let data = try JSONEncoder().encode(reply["saved"])
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            storageNotice = nil
+        } catch {
+            saveFile = nil
+            storageNotice = "Couldn’t save on this device. Changes stay in memory."
+        }
+    }
+
+    @discardableResult
+    private func apply(_ op: String, _ args: [String: JotValue]) -> Bool {
+        do {
+            if let key { return group?.send(key: key, op: op, args: args) ?? false }
+            guard let model else { return false }
+            let revision = root.revision
+            var request = args
+            let replyToRead = op == "resolve" || op == "reject"
+            let replyToWrite = op == "confirm" || op == "decline" || op == "uncertain"
+            if !replyToRead && !replyToWrite { request["revision"] = .int(revision) }
+            let reply = try model.send(op, request)
+            let ok = reply["ok"] == .bool(true)
+            focusRequest = nil
+            let locked = reply["error"]["code"] == .string("session-start-failed")
+            guard ok || locked || reply["error"]["code"] == .string("validation") else {
+                if !replyToRead && !replyToWrite { message = reply["error"].issue }
+                return false
+            }
+            let updated = try Self.decode(reply, owner: owner)
+            ownServices?.sync(reply)
+            receive(reply, root: updated, op: op)
+            if ok, !replyToRead, pendingWrites.isEmpty, op != "refresh", op != "props", revision != root.revision, let saveFile {
+                save(to: saveFile)
+            }
+            effect(reply, using: onEffect)
+            return ok
+        } catch {
+            message = error.localizedDescription
+            return false
+        }
+    }
+
+    fileprivate func fail(_ reason: String?) {
+        focusRequest = nil
+        message = reason
+    }
+
+    fileprivate func receive(_ reply: JotValue, root: JotNode, op: String) {
+        self.root = root
+        focusRequest = nil
+        if case .bool(let active) = reply["session"]["active"] { sessionActive = active }
+        if reply["error"]["code"] == .string("session-start-failed") {
+            message = reply["error"].issue
+            return
+        }
+        let hidden = reply["error"]["detail"].values.filter { $0["field"] == .null }
+        if let issue = reply["actionError"].issue {
+            message = issue
+        } else if !hidden.isEmpty {
+            message = hidden.map {
+                $0["name"].text + " — " + ($0["error"].issue ?? "Check this value.")
+            }.joined(separator: " ")
+        } else if ["edit", "press", "submit", "page", "drop", "session"].contains(op) {
+            message = nil
+        }
+        if let field = reply["focus"].integer { focusRequest = root.first { $0.field == field }?.id }
+    }
+
+    fileprivate func effect(_ reply: JotValue, using handle: ((JotValue) -> Void)?) {
+        guard reply["effect"] != .null else { return }
+        if let handle { handle(reply["effect"]) }
+        else { message = "This action needs a host adapter." }
+    }
+
+    /// Use the revision captured at the start of a delayed operation.
+    @discardableResult
+    func replaceProps(_ values: [String: JotValue], revision: Int? = nil) -> Bool {
+        if let revision, revision != root.revision { return false }
+        return apply("props", ["values": .object(values)])
+    }
+
+    /// The authenticated host owns this signal. A new active session replaces the previous one.
+    @discardableResult
+    func changeSession(active: Bool) -> Bool {
+        apply("session", ["active": .bool(active)])
+    }
+
+    @discardableResult
+    func press(_ node: JotNode) -> Bool {
+        guard node.revision == root.revision, !node.disabled, let event = node.event,
+            root.first({ $0.id == node.id })?.event == event
+        else { return false }
+        return apply("press", ["event": .int(event)])
+    }
+
+    func transfer(_ node: JotNode) -> JotMove? {
+        guard root.revision == node.revision, !node.disabled, let source = node.drag,
+              root.first({ $0.id == node.id })?.drag == source else { return nil }
+        return JotMove(owner: owner, revision: root.revision, source: source)
+    }
+
+    @discardableResult
+    func drop(_ move: JotMove, onto destination: JotNode) -> Bool {
+        guard move.owner == owner, move.revision == root.revision, destination.revision == root.revision,
+              let target = destination.drop, !destination.disabled,
+              let source = root.first({ $0.drag == move.source }), !source.disabled,
+              root.destinations(for: source).contains(where: { $0.id == destination.id && $0.drop == target })
+        else { return false }
+        return apply("drop", ["source": .int(move.source), "target": .int(target)])
+    }
+
+    @discardableResult
+    func page(_ node: JotNode, to page: Int) -> Bool {
+        guard node.revision == root.revision, !node.disabled, let pager = node.pager,
+              let count = node.attrs["pages"].integer, page > 0, page <= count,
+              root.first({ $0.id == node.id })?.pager == pager else { return false }
+        return apply("page", ["pager": .int(pager), "page": .int(page)])
+    }
+
+    @discardableResult
+    func dismissToast(_ node: JotNode) -> Bool {
+        guard node.tag == "toast", !node.disabled, node.revision == root.revision,
+              let current = root.first({ $0.id == node.id }), current.dismiss == node.dismiss
+        else { return false }
+        guard let event = current.dismiss else { return true }
+        return apply("press", ["event": .int(event)])
+    }
+
+    /// Resolve by path on every edit. A binding can receive several keystrokes before the
+    /// next SwiftUI update. A previously used numeric handle might now belong to another row.
+    @discardableResult
+    func edit(_ id: String, value: JotValue, fromTextField: Bool = false) -> Bool {
+        guard let n = root.first({ $0.id == id }), let field = n.field, !n.disabled,
+            n.attrs["readonly"] != .bool(true)
+        else { return false }
+        // SwiftUI can echo the last committed value on focus, marking text and
+        // resigning the field. Compare against the live row, even before a redraw.
+        if fromTextField {
+            let previous = n.attrs["value"]
+            if case .string(let text) = value {
+                if previous.text.utf8.elementsEqual(text.utf8) { return true }
+            } else if previous == value { return true }
+        }
+        return apply("edit", ["field": .int(field), "value": value])
+    }
+
+    func focus(_ id: String, active: Bool) {
+        guard let n = root.first({ $0.id == id }), let field = n.field, !n.disabled,
+            !active || n.raw["on"]["focus"] != .null
+        else { return }
+        apply(active ? "focus" : "blur", ["field": .int(field)])
+    }
+
+    func submit(from id: String) {
+        guard let n = root.first({ $0.id == id }), !n.disabled, let form = n.form else { return }
+        apply("submit", ["form": .int(form)])
+    }
+}
+
+/// Hold one group for the lifetime of the authenticated workspace. A screen
+/// borrows its group weakly. Logging out invalidates every retained binding.
+@MainActor @Observable
+final class JotSessionGroup {
+    private let model: JotModel
+    fileprivate let services: JotOperations
+    private let onEffect: ((String, JotValue) -> Void)?
+    let screens: [String: JotSession]
+    private(set) var sessionActive: Bool
+    private(set) var revision: Int
+    private(set) var message: String?
+
+    init(load: JotLoader? = nil, write: JotWriter? = nil,
+         onEffect: ((String, JotValue) -> Void)? = nil) throws {
+        let model = try JotModel()
+        let initial = try model.send("view")
+        let (revision, active, pages) = try Self.decode(initial)
+        guard initial["ok"] == .bool(true) else { throw JotFailure.invalidResponse }
+        self.model = model
+        self.revision = revision
+        self.sessionActive = active
+        self.onEffect = onEffect
+        services = JotOperations(load, write)
+        var children: [String: JotSession] = [:]
+        for (key, page) in pages { children[key] = try JotSession(page, key: key) }
+        screens = children
+        for screen in screens.values { screen.group = self }
+        services.dispatch = { [weak self] in self?.perform($0, $1) ?? false }
+        services.sync(initial)
+    }
+
+    subscript(key: String) -> JotSession? { screens[key] }
+
+    var pendingReads: [JotRead] { services.pendingReads }
+    var pendingWrites: [JotWrite] { services.pendingWrites }
+    var loadFailed: Bool { services.loadFailed }
+
+    func retryLoads() { services.retryLoads() }
+
+    @discardableResult
+    func complete(_ read: JotRead, with result: JotReply) -> Bool {
+        services.complete(read, with: result)
+    }
+
+    @discardableResult
+    func complete(_ write: JotWrite, with result: JotWriteReply) -> Bool {
+        services.complete(write, with: result)
+    }
+
+    @discardableResult
+    func changeSession(active: Bool) -> Bool {
+        perform("session", ["active": .bool(active), "revision": .int(revision)])
+    }
+
+    fileprivate func send(key: String, op: String, args: [String: JotValue]) -> Bool {
+        guard let screen = screens[key] else { return false }
+        if op == "session" { return changeSession(active: args["active"] == .bool(true)) }
+        var request = args
+        request["op"] = .string(op)
+        request["revision"] = .int(screen.root.revision)
+        return perform("screen", ["screen": .string(key), "message": .object(request)], target: key, action: op)
+    }
+
+    private static func decode(_ frame: JotValue) throws -> (Int, Bool, [String: JotValue]) {
+        guard let revision = frame["revision"].integer, case .bool(let active) = frame["session"]["active"],
+              case .array = frame["reads"], case .array = frame["writes"],
+              case .object(let pages) = frame["screens"], !pages.isEmpty,
+              pages.values.allSatisfy({ $0["session"]["active"] == .bool(active) })
+        else { throw JotFailure.invalidResponse }
+        return (revision, active, pages)
+    }
+
+    private func perform(_ op: String, _ args: [String: JotValue], target: String? = nil,
+                         action: String = "view") -> Bool {
+        do {
+            let frame = try model.send(op, args)
+            let (revision, active, pages) = try Self.decode(frame)
+            let ok = frame["ok"] == .bool(true)
+            guard ok || (!active && frame["error"]["code"] == .string("session-start-failed")) else {
+                if let target { screens[target]?.fail(frame["error"].issue) }
+                if op == "session" { message = frame["error"].issue }
+                return false
+            }
+            // Validate every page before touching published state. There is
+            // no suspension or host callback between the first and last view.
+            guard pages.keys.count == screens.count else { throw JotFailure.invalidResponse }
+            var updates: [(String, JotSession, JotValue, JotNode, String)] = []
+            for (key, page) in pages {
+                guard let screen = screens[key] else { throw JotFailure.invalidResponse }
+                let root = try JotSession.decode(page, owner: screen.owner)
+                if target == key || op == "session" || root.revision != screen.root.revision ||
+                    root.id != screen.root.id || page["actionError"] != .null ||
+                    page["error"] != .null || page["effect"] != .null {
+                    let event = op == "session" ? op : target == key ? action : "view"
+                    updates.append((key, screen, page, root, event))
+                }
+            }
+            self.revision = revision
+            sessionActive = active
+            message = frame["error"].issue
+            for (_, screen, page, root, action) in updates {
+                screen.receive(page, root: root, op: action)
+                if !ok { screen.fail(message) }
+            }
+            services.sync(frame)
+            for (key, screen, page, _, _) in updates where page["effect"] != .null {
+                screen.effect(page, using: onEffect.map { handler in { handler(key, $0) } })
+            }
+            if let target { return ok && pages[target]?["ok"] == .bool(true) }
+            return ok
+        } catch {
+            message = error.localizedDescription
+            if let target { screens[target]?.fail(message) }
+            return false
+        }
+    }
+}

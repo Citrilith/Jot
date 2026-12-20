@@ -1,0 +1,20 @@
+{
+  "name": "tree-sitter-jotl",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tree-sitter grammar for JOTL v0.5, used by the Zed extension.",
+  "license": "MIT",
+  "files": [
+    "grammar.js",
+    "tree-sitter.json",
+    "src/",
+    "queries/"
+  ],
+  "scripts": {
+    "generate": "tree-sitter generate --abi 14",
+    "test": "tree-sitter test && node test/parse-files.mjs && node test/zed-queries.mjs"
+  },
+  "devDependencies": {
+    "tree-sitter-cli": "0.25.10"
+  }
+}

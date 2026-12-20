@@ -1,0 +1,31 @@
+>> script [type=jot]:
+  type Choice = { value: Int, label: String }
+  type Preferences = { code: String, size: String, player: Int, seats: Int }
+  let people: Choice[] = [{ value: 7, label: "Ada" }, { value: 10, label: "Ben" }]
+  state code = ""
+  state player = 7
+  state count = 0
+  state result = ""
+
+  action changed(newCode: String) { count = newCode.length }
+  action save(input: Preferences) {
+    let parts = [input.code, input.size, toString(input.player), toString(input.seats)]
+    result = parts.join(" / ")
+  }
+<< script
+
+>> document:
+  > heading.1: Preferences <
+  > form [on.submit=@save validateOn=blur]:
+    !> field [name="code" label="Code" bind=&code on.input=@changed required pattern="[A-Z]{2}" help="Two capital letters" validateOn=input]
+    > text: Characters in last edit &count <
+    !> field [name="size" type=select label="Size" options="Small | Medium | Large" value="Medium"]
+    !> field [name="player" type=radio label="Player" options=&people bind=&player]
+    !> field [name="seats" type=number label="Seats" required min=1 max=6 step=1 value=2 validateOn=submit]
+    > flex [dir=row gap=sm]:
+      > button.primary [on.press=@form.submit]: Save <
+      > button [on.press=@form.reset]: Reset <
+    < flex
+  < form
+  > text [aria.live=polite]: &result <
+<< document

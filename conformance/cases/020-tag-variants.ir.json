@@ -1,0 +1,38 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "button",
+      "variant": "secondary",
+      "content": [
+        "Default"
+      ]
+    },
+    {
+      "tag": "button",
+      "variant": "primary",
+      "content": [
+        "Primary"
+      ]
+    },
+    {
+      "tag": "heading",
+      "variant": "2",
+      "content": [
+        "Second level"
+      ]
+    },
+    {
+      "tag": "heading",
+      "variant": "1",
+      "content": [
+        "First level by default"
+      ]
+    }
+  ]
+}

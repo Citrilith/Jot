@@ -1,0 +1,42 @@
+[
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`many` is not a track.",
+    "line": 3,
+    "column": 16,
+    "endLine": 3,
+    "endColumn": 28,
+    "hint": "Tracks are `fixed SIZE`, `fixed MIN->MAX`, `flex`, `flex N`, `flex MIN->MAX`, `auto` or `auto max SIZE`, separated by `|`, with an optional `..N` repeat."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`16` is not a spacing value.",
+    "line": 3,
+    "column": 33,
+    "endLine": 3,
+    "endColumn": 44,
+    "hint": "Use `none`, `xs`, `sm`, `md`, `lg`, `xl`, `xxl` or a length such as `12px`."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`disabled` is `true` or `false`.",
+    "line": 4,
+    "column": 22,
+    "endLine": 4,
+    "endColumn": 32,
+    "hint": "Write `disabled` alone for true."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`alt` cannot be a list.",
+    "line": 5,
+    "column": 31,
+    "endLine": 5,
+    "endColumn": 41,
+    "hint": "Reference a text, number or true/false value from the data."
+  }
+]

@@ -1,0 +1,73 @@
+/* The lesson, editor and preview share a bench. On small screens the
+   lesson stays with either Code or Preview. */
+#site>.jot-screen [data-part=hero] button[data-part=project-link] {
+  display:inline; font:inherit; color:var(--accent-ink); letter-spacing:inherit; font-weight:650;
+  text-decoration:underline; text-decoration-color:var(--filter-border); text-underline-offset:3px; border-radius:3px
+}
+#site [data-part=tutorial] {
+  container-type:inline-size; background:var(--panel); border-bottom:1px solid var(--line);
+  padding:14px clamp(15px,1.65vw,25px) 12px;
+}
+#site [data-part=lesson-heading],#site [data-part=learning-actions] { gap:8px; flex-wrap:wrap }
+#site>.jot-screen [data-part=tutorial] button { font-size:13px; min-height:34px; padding-inline:10px; font-weight:650; color:var(--sub); gap:6px }
+#site>.jot-screen [data-part=tutorial] button[data-part=lesson-toggle] {
+  margin:0 auto 0 -6px; padding-inline:6px; font-weight:710; font-size:16px; letter-spacing:-.03em; color:var(--fg);
+  gap:9px; white-space:normal; text-align:left
+}
+#site [data-part=lesson-count] { display:inline-block; font:650 12px/1.2 var(--mono); letter-spacing:-.02em; color:var(--accent-ink); white-space:nowrap }
+#site [data-part=tutorial] button::after,#site [data-part=tutorial] button::before { width:15px; height:15px }
+#site [data-part=lesson-toggle]::after { content:""; --icon:var(--i-angle); color:var(--sub); transform:rotate(90deg) }
+#site [data-part=lesson-toggle][aria-expanded=true]::after { transform:rotate(-90deg) }
+#site [data-part=steps] { padding:4px; border-radius:12px; box-shadow:var(--press); background:var(--bg); gap:2px }
+#site>.jot-screen [data-part=steps] button { min-height:30px; padding-inline:12px }
+#site>.jot-screen [data-part=steps] button[aria-pressed=true] { background:var(--filter); color:var(--gold); border:1px solid var(--filter-border); box-shadow:var(--filter-shadow) }
+#site [data-part=tutorial] p,#site [data-part=tutorial] .outcome:not(:empty) { margin-block:9px 0; font-size:14px; color:var(--sub); letter-spacing:-.008em; line-height:1.5; text-wrap:pretty; overflow-wrap:anywhere }
+#site [data-part=tutorial] [data-part=answer] { padding:9px 12px; border-left:3px solid var(--accent-ink); background:var(--wash); border-radius:4px; color:var(--fg); font:500 13px/1.5 var(--mono) }
+#site [data-part=tutorial] .outcome[data-result=ok] { color:var(--tok-string); font-weight:640 }
+#site [data-part=tutorial] .outcome[data-result=retry] { color:var(--error) }
+#site [data-part=learning-actions] { margin-top:10px }
+#site>.jot-screen [data-part=learning-actions] button[data-part=find] { color:var(--accent-ink); margin-right:auto; margin-left:-8px }
+#site [data-part=find]::before { content:""; --icon:var(--i-code) }
+#site [data-part=advance]::after,#site [data-part=graduate]::after { content:""; --icon:var(--i-angle) }
+#site[data-sample=launch] [data-part=graduate]::after { --icon:var(--i-download) }
+#site>.jot-screen [data-part=learning-actions] :is(button[data-part=verify],button[data-part=graduate],button[data-part=advance]) {
+  border:1px solid var(--cta-border); background:var(--cta); box-shadow:var(--filter-shadow);
+  color:var(--gold); font-weight:680; padding-inline:13px
+}
+#site>.jot-screen [data-part=learning-actions] :is(button[data-part=verify],button[data-part=graduate],button[data-part=advance]):hover { background:var(--cta-hover) }
+#site:not([data-solved=true])>.jot-screen [data-part=learning-actions] button[data-part=graduate],
+#site[data-solved=true]>.jot-screen [data-part=learning-actions] button[data-part=verify] { display:none }
+#site .completion { display:flex; gap:12px; align-items:center; color:var(--sub); font:560 13px/1.4 var(--sans) }
+#site .pips { display:flex; gap:5px }
+#site .pips i { width:18px; height:6px; border-radius:5px; background:var(--line) }
+#site .pips i.current { border:1px solid var(--accent-ink); background:var(--accent-wash) }
+#site .pips i.passed { background:var(--tok-string) }
+#site [data-part=examples] [data-passed]::before { --icon:var(--i-check); color:var(--tok-string) }
+
+@media(min-width:781px) {
+  #site [data-part=bench] { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto minmax(338px,1fr); min-height:calc(var(--height) + var(--toolbar) + 64px) }
+  #site [data-part=tutorial] { grid-area:1/1; border-right:1px solid var(--line) }
+  #site [data-part=code-pane] { grid-area:2/1; height:auto; min-height:0; grid-template-rows:var(--toolbar) minmax(0,1fr) auto }
+  #site [data-part=preview-pane] { grid-area:1/2/3/3; min-height:0; height:auto }
+}
+@media(max-width:780px) {
+  #site [data-part=tutorial] { padding-block:11px 13px }
+  #site [data-part=mode] { scroll-margin-top:10px }
+  #site [data-part=tutorial] button { min-height:38px }
+  #site [data-part=hint] { justify-content:center!important }
+}
+@container(max-width:477px) {
+  #site [data-part=steps] { width:100% }
+  #site>.jot-screen [data-part=steps] button { flex:1; min-height:32px }
+  #site [data-part=lesson-heading] { gap:4px }
+  #site [data-part=learning-actions] { gap:3px }
+  #site>.jot-screen [data-part=learning-actions] button[data-part] { padding-inline:8px; font-size:13px }
+  #site>.jot-screen [data-part=lesson-heading] button[data-part=lesson-toggle] { width:calc(100% + 12px); max-width:none; justify-content:flex-start; padding-right:0 }
+  #site [data-part=lesson-toggle]::after { margin-left:auto }
+  #site [data-part=lesson-heading]:has(button[aria-expanded=false]) [data-part=steps] { display:none }
+}
+@container (max-width:324px) {
+  #site [data-part=find]::before { display:none!important }
+  #site>.jot-screen [data-part=learning-actions] button[data-part] { font-size:12px; padding-inline:6px }
+  #site>.jot-screen [data-part=lesson-heading] button[data-part=lesson-toggle] { font-size:15px }
+}

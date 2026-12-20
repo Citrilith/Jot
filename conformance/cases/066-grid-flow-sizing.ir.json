@@ -1,0 +1,142 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "grid",
+      "variant": "flow",
+      "attrs": {
+        "cols": {
+          "mode": "fit",
+          "min": 250
+        }
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "as many 250px-wide items as fit"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "grid",
+      "variant": "flow",
+      "attrs": {
+        "cols": {
+          "mode": "fit",
+          "min": 250,
+          "max": 400
+        }
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "with a maximum item size"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "grid",
+      "variant": "flow",
+      "attrs": {
+        "cols": {
+          "mode": "fit",
+          "min": 250,
+          "maxCount": 4
+        }
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "with a maximum count per row"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "grid",
+      "variant": "flow",
+      "attrs": {
+        "cols": {
+          "mode": "count",
+          "max": 4
+        }
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "exactly 4 per row, collapsing when too narrow"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "grid",
+      "variant": "flow",
+      "attrs": {
+        "cols": {
+          "mode": "count",
+          "max": 4,
+          "min": 250
+        },
+        "rows": {
+          "mode": "fixed",
+          "size": 120
+        }
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "prefer 4, min 250px"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

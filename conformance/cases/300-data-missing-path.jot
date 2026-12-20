@@ -1,0 +1,6 @@
+% D33: a path that is not in the data is an error with the closest key as a hint.
+>> document:
+  > text: Hello &user.fristName. <
+  > text: &cart.items.0.title <
+  !> image [src=&hero.url alt="Hero"]
+<< document

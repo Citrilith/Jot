@@ -1,0 +1,4 @@
+{
+  "links": [{ "path": "/ok", "label": "Fine" }, { "path": "https://evil.example/", "label": "Elsewhere" }],
+  "help": "javascript:alert(1)"
+}

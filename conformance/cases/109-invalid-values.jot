@@ -1,0 +1,17 @@
+% Values are checked against each attribute's grammar.
+>> document:
+  > flex [dir=diagonal gap=huge]:
+    > text: bad enum and space token <
+  <
+  > grid.fixed [cols="fixed" fill=sideways]:
+    > text: bad track and fill <
+  <
+  > carousel [interval=5]:
+    > card: duration needs a unit <
+  <
+  > button [size=xl on.press="go" data.ref=&cart.total]: Bad size, action and data <
+  !> field [bind="name"]
+  > grid [cols=1 cols^50em=2]:
+    > text: breakpoints are px only <
+  <
+<< document

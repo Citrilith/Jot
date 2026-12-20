@@ -1,0 +1,18 @@
+>> document:
+  > section [part="layout"]:
+    > flex [part="defaults"]:
+      > heading.2: Reading room <
+      > text: Two collections <
+    < flex
+    > flex [part="row" dir=col dir^tablet=row gap=8px gap^tablet=16px gap^desktop=24px pad=8px pad^tablet=16px align^tablet=center justify^tablet=between wrap^desktop=true]:
+      > text [fontSize=14px fontSize^tablet=18px]: Forest <
+      > text: Coast <
+      > button [part="action"]: Browse <
+    < flex
+    > grid.flow [part="covers" cols="fit 160px" rows="fixed 44px" gap=8px]:
+      > text: Alder <
+      > text: Fir <
+      > text: Willow <
+    < grid
+  < section
+<< document

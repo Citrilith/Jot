@@ -1,0 +1,9 @@
+{
+  "items": [{ "title": "Canvas tote" }, { "title": "Linen apron" }, { "title": "Wool throw" }],
+  "groups": [
+    { "name": "Bags", "tags": ["new", "sale"] },
+    { "name": "Kitchen", "tags": [] }
+  ],
+  "empty": [],
+  "missing": null
+}

@@ -1,0 +1,33 @@
+% A product page: /products/:id.
+>> meta [title=&product.name]
+>> document:
+  > grid.fixed [cols="flex" cols^tablet="flex | flex" gap=lg]:
+    !> image [src=&product.image alt=&product.name ratio="4:3"]
+    > section [gap=md]:
+      > flex [dir=row align=center gap=sm]:
+        > heading.2: &product.name <
+        ~ if (&product.badge == "new"):
+          > text: /> badge.success: New </ <
+        ~ else if (&product.badge == "low"):
+          > text: /> badge.warning: Low stock </ <
+        ~<
+      <
+      > text.lead: **&product.priceLabel** <
+      > text: &product.description <
+      > list:
+        ~ for (&product.details as $d):
+          - $d
+        ~<
+      <
+      > flex [dir=row gap=sm]:
+        ~ if (&product.soldOut):
+          > button [disabled=true]: Sold out <
+        ~ else:
+          > button.primary [on.press=@post("/cart/add", &product.id) aria.label=&product.addLabel data.testid="add"]: Add to cart <
+        ~<
+        > button [on.press=@navigate("/cart") data.testid="view-cart"]: View cart (&cart.count) <
+        > button.ghost [on.press=@back data.testid="back"]: Back to the shop <
+      <
+    <
+  <
+<< document

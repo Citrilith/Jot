@@ -1,0 +1,10 @@
+% D34: `$` names exist only inside their loop; a loop cannot reuse an outer name.
+>> document:
+  > text: $product.name <
+  ~ for (&products as $product):
+    ~ for ($product.tags as $product):
+      > text: $product <
+    ~<
+  ~<
+  > button [on.press=@post("/cart/add", $product.id)]: Add <
+<< document

@@ -1,0 +1,12 @@
+/build/
+/server/target/
+/offline/target/
+/.env
+/*.local
+*.key
+*.pem
+*.cer
+*.p12
+*.mobileprovision
+Pairing.json
+Live.json

@@ -1,0 +1,57 @@
+{
+  "name": "jotlang-server",
+  "version": "0.6.0",
+  "description": "Serve JOTL screens to apps: renders .jot templates with per-request data into JOTL IR, with caching, version negotiation and built-in action helpers.",
+  "keywords": [
+    "jotlang",
+    "jotl",
+    "server-driven-ui",
+    "flutter",
+    "ir"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --outfile=dist/index.js --external:jotlang && tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Citrilith/Jot.git",
+    "directory": "packages/server"
+  },
+  "homepage": "https://github.com/Citrilith/Jot#readme",
+  "bugs": {
+    "url": "https://github.com/Citrilith/Jot/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "jotlang": "^0.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

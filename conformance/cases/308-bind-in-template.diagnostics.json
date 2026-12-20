@@ -1,0 +1,12 @@
+[
+  {
+    "code": "not-yet-supported",
+    "severity": "error",
+    "message": "`bind` is not supported when rendering with data.",
+    "line": 3,
+    "column": 32,
+    "endLine": 3,
+    "endColumn": 36,
+    "hint": "Set the initial value with `value=&path`; a form posts its field values with `@post` (D39)."
+  }
+]

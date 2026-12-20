@@ -1,0 +1,12 @@
+% D33: attribute values from data; strings become numbers, lengths or names where the attribute needs one; null omits the attribute.
+>> document:
+  > grid [cols=&layout.columns gap=&layout.gap pad=&layout.pad]:
+    ~ for (&products as $p):
+      > card [data.testid=$p.id]:
+        !> image [src=$p.image alt=$p.name]
+        > button.primary [disabled=$p.soldOut aria.label=$p.label]: Add <
+      <
+    ~<
+  <
+  !> field [type=text name="q" value=&query placeholder=&placeholder]
+<< document

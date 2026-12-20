@@ -1,0 +1,13 @@
+%% Request an increment of the given size.
+>> props:
+  step: Int
+<< props
+
+>> script [type=jot]:
+  %% Pass the chosen step back to the parent.
+  event change(by: Int)
+<< script
+
+>> document:
+  > button.primary [on.press=@change(&step)]: Add &step <
+<< document

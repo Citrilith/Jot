@@ -1,0 +1,21 @@
+% A collection: /collections/:id.
+>> meta [title=&collection.name]
+>> document:
+  > heading.2: &collection.name <
+  > text.muted: &collection.countLabel <
+  ~ if (&products.length == 0):
+    > text: Nothing here yet — new pieces arrive every week. <
+  ~ else:
+    > grid.flow [cols=1 cols^tablet=2 cols^desktop=4 gap=md]:
+      ~ for (&products as $p):
+        > card.bordered [pad=none gap=none on.press=@navigate($p.path)]:
+          !> image [src=$p.image alt=$p.name ratio="4:3"]
+          > [pad=md gap=sm]:
+            > heading.5: $p.name <
+            > text: **$p.priceLabel** <
+          <
+        <
+      ~<
+    <
+  ~<
+<< document

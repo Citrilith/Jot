@@ -1,0 +1,14 @@
+% Draft §4.5: card variants and the neutral bare tag.
+>> document:
+  > card: Elevated by default <
+  > card.bordered [pad=lg]:
+    > text: Bordered <
+  <
+  > card.flat:
+    > text: Flat <
+  <
+  > [gap=sm]:
+    > text: Bare <
+    > text: wrapper <
+  <
+<< document

@@ -1,0 +1,21 @@
+@session
+export store account {
+  state error: String = ""
+  state draft: String = ""
+  state editor: Int = 0
+
+  action resetDraft(confirmed: String) {
+    draft = confirmed
+    error = ""
+    editor += 1
+  }
+
+  action edit(value: String) {
+    draft = value
+    error = ""
+  }
+
+  action reject(message: String) {
+    error = message
+  }
+}

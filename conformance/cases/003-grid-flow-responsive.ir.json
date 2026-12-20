@@ -1,0 +1,108 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "grid",
+      "variant": "flow",
+      "attrs": {
+        "cols": {
+          "mode": "count",
+          "max": 1
+        },
+        "gap": "md"
+      },
+      "responsive": {
+        "cols": [
+          {
+            "min": 640,
+            "value": {
+              "mode": "count",
+              "max": 2
+            }
+          },
+          {
+            "min": 1024,
+            "value": {
+              "mode": "count",
+              "max": 4
+            }
+          }
+        ]
+      },
+      "data": {
+        "testid": "grid"
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "c1"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Short"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "c2"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "A longer card whose text wraps onto several lines when the column is narrow, so the row it sits in must take its height."
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "c3"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Short"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "c4"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Short"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "title": "Jot news",
+  "updates": [
+    "This page was rendered locally by the Jot server.",
+    "Edit news/data.json, then refresh the browser."
+  ]
+}

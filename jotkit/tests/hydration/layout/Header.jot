@@ -1,0 +1,20 @@
+>> props:
+  title: String
+<< props
+>> script:
+  state expanded = false
+  action toggle() { expanded = !expanded }
+<< script
+>> document:
+  > header:
+    > heading.1: &title <
+    > link [url="/guides"]: All guides <
+    > button [part="menu" aria.expanded=&expanded on.press=@toggle]: {if &expanded { "Close" } else { "Menu" }} <
+    ~> if (&expanded):
+      > nav [aria.label="Sections"]:
+        > link [url="/guides"]: Guides <
+        > link [url="/authors"]: Authors <
+      < nav
+    <~
+  < header
+<< document

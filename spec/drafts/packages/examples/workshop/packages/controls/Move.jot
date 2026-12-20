@@ -1,0 +1,16 @@
+%% A reusable button. The parent owns the score.
+>> props:
+  score: Score
+<< props
+
+>> script [type=jot]:
+  import { Score } from "points"
+  import { increment } from "./step.jots"
+
+  %% Request a move without writing to the caller's state.
+  event change(by: Int)
+<< script
+
+>> document:
+  > button [on.press=@change(&increment)]: Add a move to &score.moves <
+<< document

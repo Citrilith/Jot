@@ -1,0 +1,13 @@
+% Draft §3.1: the bare tag name is the default variant.
+>> document:
+  > button:           % default button (secondary)
+    Default
+  <
+  > button.primary:   % primary variant
+    Primary
+  <
+  > heading.2:        % h2 variant (default is h1)
+    Second level
+  <
+  > heading: First level by default <
+<< document

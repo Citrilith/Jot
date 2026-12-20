@@ -1,0 +1,12 @@
+% Draft §7.4 verbatim: slide, card.hero and a block avatar are illustrative, not vocabulary (D10).
+>> document:
+  > carousel.snap [gap=md]:
+    > card.hero: ... <
+  <
+  > carousel.slideshow [auto interval=5s controls indicators]:
+    > slide: ... <
+  <
+  > carousel [gap=sm]:
+    > avatar: @user1 <
+  <
+<< document

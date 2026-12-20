@@ -1,0 +1,7 @@
+% codeblock is written as a fence; code is inline only (D16).
+>> document:
+  > codeblock:
+    let x = 1
+  <
+  > code: x <
+<< document

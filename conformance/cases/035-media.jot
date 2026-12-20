@@ -1,0 +1,9 @@
+% Draft §4.7: image, icon, avatar, badge and time.
+>> document:
+  !> image [src="tote.jpg" alt="Canvas tote" ratio="4:3" fit=contain]
+  !> image [url="banner.png" alt="Banner" ratio=2.5]
+  !> image [src="logo.png" alt="Logo" width=120px height=40px]
+  > text: /> icon [name="star"]: </ 4.8 from /> avatar [name="Ada"]: </ Ada <
+  > text: /> badge: Neutral </ /> badge.info: Info </ /> badge.success: OK </ /> badge.warning: Low </ /> badge.danger: Out </ <
+  > text: Updated /> time [value="2026-04-18T09:30:00Z"]: this morning </ <
+<< document

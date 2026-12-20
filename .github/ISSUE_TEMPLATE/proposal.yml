@@ -1,0 +1,44 @@
+name: Suggest a change
+description: Propose a feature, a language rule or an improvement to JotKit.
+labels: ["enhancement","proposal","triage"]
+body:
+  - type: markdown
+    attributes:
+      value: "This is a public report. Use sample data and omit secrets. [Report security issues privately](https://github.com/Citrilith/Jot/security/advisories/new)."
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which area is involved?
+      options:
+        - Jot markup
+        - JotScript
+        - Joss
+        - JotData
+        - JotKit and hosts
+        - CLI and packages
+        - Editor tools
+        - Documentation
+        - Other or unsure
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: "What are you trying to do?"
+      description: "Describe one use case and what makes it difficult today."
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: "What should change?"
+      description: "A small before and after example is helpful."
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: "Alternatives and compatibility"
+      description: "Which apps, platforms or language editions could be affected? It is fine to be unsure."
+    validations:
+      required: false

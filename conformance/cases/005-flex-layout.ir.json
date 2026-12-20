@@ -1,0 +1,222 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "flex",
+      "attrs": {
+        "dir": "row",
+        "gap": "md"
+      },
+      "data": {
+        "testid": "row"
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "attrs": {
+            "grow": 1
+          },
+          "data": {
+            "testid": "g1"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "One"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "attrs": {
+            "grow": 2
+          },
+          "data": {
+            "testid": "g2"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Two"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "button",
+          "variant": "secondary",
+          "data": {
+            "testid": "btn"
+          },
+          "content": [
+            "Fixed"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "flex",
+      "attrs": {
+        "dir": "row",
+        "justify": "between"
+      },
+      "data": {
+        "testid": "between"
+      },
+      "children": [
+        {
+          "tag": "button",
+          "variant": "secondary",
+          "data": {
+            "testid": "left"
+          },
+          "content": [
+            "Left"
+          ]
+        },
+        {
+          "tag": "button",
+          "variant": "secondary",
+          "data": {
+            "testid": "right"
+          },
+          "content": [
+            "Right"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "flex",
+      "attrs": {
+        "dir": "col",
+        "gap": "sm"
+      },
+      "responsive": {
+        "dir": [
+          {
+            "min": 1024,
+            "value": "row"
+          }
+        ]
+      },
+      "data": {
+        "testid": "resp"
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "r1"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "First"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "r2"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Second"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "flex",
+      "attrs": {
+        "dir": "row",
+        "wrap": true,
+        "gap": "sm"
+      },
+      "data": {
+        "testid": "wrap"
+      },
+      "children": [
+        {
+          "tag": "button",
+          "variant": "secondary",
+          "data": {
+            "testid": "w1"
+          },
+          "content": [
+            "Alpha"
+          ]
+        },
+        {
+          "tag": "button",
+          "variant": "secondary",
+          "content": [
+            "Bravo"
+          ]
+        },
+        {
+          "tag": "button",
+          "variant": "secondary",
+          "content": [
+            "Charlie"
+          ]
+        },
+        {
+          "tag": "button",
+          "variant": "secondary",
+          "content": [
+            "Delta"
+          ]
+        },
+        {
+          "tag": "button",
+          "variant": "secondary",
+          "content": [
+            "Echo"
+          ]
+        },
+        {
+          "tag": "button",
+          "variant": "secondary",
+          "content": [
+            "Foxtrot"
+          ]
+        },
+        {
+          "tag": "button",
+          "variant": "secondary",
+          "data": {
+            "testid": "w7"
+          },
+          "content": [
+            "Golf"
+          ]
+        }
+      ]
+    }
+  ]
+}

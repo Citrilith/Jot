@@ -1,0 +1,62 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "section",
+      "attrs": {
+        "pad": "md"
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "50% off, and 100% literal in running text"
+          ]
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "Real content on the next line."
+          ]
+        },
+        {
+          "tag": "flex",
+          "attrs": {
+            "dir": "row",
+            "gap": "sm"
+          },
+          "children": [
+            {
+              "tag": "button",
+              "variant": "secondary",
+              "content": [
+                "One"
+              ]
+            },
+            {
+              "tag": "button",
+              "variant": "secondary",
+              "content": [
+                "Two"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "body",
+      "content": [
+        "Escaped % sign"
+      ]
+    }
+  ]
+}

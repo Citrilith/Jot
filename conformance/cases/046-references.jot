@@ -1,0 +1,9 @@
+% Draft §5.5: & references, @ handlers and {expr} are kept unresolved (D22); D19 literals stay text.
+>> document:
+  > card [class=&cardStyle]:
+    > text: &user.name <
+  <
+  > button [on.press=@increment]: +1 <
+  > text: Hello &user.firstName, you have {count + 1} items. <
+  > text: R&D, ada@example.com and $48 are plain text. <
+<< document

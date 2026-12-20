@@ -1,0 +1,25 @@
+% Draft §4.4: buttons, block links, forms and fields.
+>> document:
+  > flex [dir=row gap=sm wrap=true]:
+    > button: Secondary <
+    > button.primary [size=lg]: Primary <
+    > button.ghost [size=sm]: Ghost <
+    > button.danger [disabled=true]: Danger <
+  <
+  > link [url="/products/tote"]:
+    > card.bordered:
+      > heading.4: Canvas tote <
+    <
+  <
+  > form [on.submit=@subscribe gap=md]:
+    !> field [type=email name="email" label="Email" placeholder="you@example.com" required=true]
+    !> field [type=password name="password" label="Password"]
+    !> field [type=number name="qty" label="Quantity" min=1 max=10 step=1 value=1]
+    !> field [type=textarea name="notes" label="Notes" rows=4]
+    !> field [type=select name="size" label="Size" options="Small | Medium | Large"]
+    !> field [type=radio name="ship" label="Shipping" options="Standard | Express"]
+    !> field [type=checkbox name="terms" label="I agree" help="Required to continue"]
+    !> field [type=date name="when" label="Delivery date"]
+    > button.primary [type=submit]: Subscribe <
+  <
+<< document

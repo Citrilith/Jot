@@ -1,0 +1,22 @@
+[package]
+name = "jot-play"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Bounded interpreter for editable Jot examples"
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jotkit = { path = "../runtime" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+strip = true
+lto = true

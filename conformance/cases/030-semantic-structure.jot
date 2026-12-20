@@ -1,0 +1,27 @@
+% Draft §4.1: semantic containers flow their children vertically.
+>> document:
+  > header:
+    > nav:
+      > brand: Lumen <
+      > links [gap=md]:
+        - #'Shop'[url="/shop"]
+        - #'About'[url="/about"]
+      <
+    <
+  <
+  > main:
+    > article:
+      > heading.1: Article <
+      > text: Body. <
+    <
+    > aside:
+      > text.muted: Related <
+    <
+    > section:
+      > text: Section <
+    <
+  <
+  > footer:
+    > text.caption: © 2026 Lumen <
+  <
+<< document

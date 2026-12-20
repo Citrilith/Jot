@@ -1,0 +1,12 @@
+% D33: values from data are text, never markup, in content, attributes and action arguments.
+>> document:
+  > text: &evil.markup <
+  > text: &evil.markdown <
+  > text: &evil.reference <
+  > button [aria.label=&evil.markup on.press=@post("/x", &evil.markup)]: &evil.closer <
+  > list:
+    ~ for (&evil.list as $line):
+      - $line
+    ~<
+  <
+<< document

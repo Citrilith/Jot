@@ -1,0 +1,151 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "grid",
+      "variant": "fixed",
+      "attrs": {
+        "cols": [
+          {
+            "kind": "fixed",
+            "size": 120
+          },
+          {
+            "kind": "fixed",
+            "size": 120
+          },
+          {
+            "kind": "fixed",
+            "size": 120
+          },
+          {
+            "kind": "fixed",
+            "size": 120
+          },
+          {
+            "kind": "fixed",
+            "size": 120
+          }
+        ]
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "five 120px columns"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "grid",
+      "variant": "fixed",
+      "attrs": {
+        "cols": [
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          }
+        ]
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "three equal flex columns"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "grid",
+      "variant": "fixed",
+      "attrs": {
+        "cols": [
+          {
+            "kind": "fixed",
+            "min": 100,
+            "max": 500
+          },
+          {
+            "kind": "fixed",
+            "min": 100,
+            "max": 500
+          },
+          {
+            "kind": "fixed",
+            "min": 100,
+            "max": 500
+          },
+          {
+            "kind": "fixed",
+            "min": 100,
+            "max": 500
+          },
+          {
+            "kind": "fixed",
+            "min": 100,
+            "max": 500
+          }
+        ]
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "five bounded tracks"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "grid",
+      "variant": "fixed",
+      "attrs": {
+        "cols": [
+          {
+            "kind": "fixed",
+            "size": 60
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "fixed",
+            "size": 60
+          }
+        ]
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "mixed"
+          ]
+        }
+      ]
+    }
+  ]
+}

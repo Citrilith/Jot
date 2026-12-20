@@ -1,0 +1,261 @@
+>> script [type=jot]:
+  state example = "water"
+  state device = "phone"
+  state tab = "preview"
+  state dark = false
+  state menuOpen = false
+  state expanded = false
+  state sourceOpen = false
+  state intent = ""
+  state serial = 0
+
+  type Lesson = { title: String, number: String, learn: String, trace: String, challenge: String, hint: String, next: String }
+
+  let water: Lesson = {
+    title: "State and actions", number: "01",
+    learn: "Press Add a glass. The glasses variable remembers the new count between taps. Try Undo to take one away.",
+    trace: "The button calls @drink. The action updates glasses, then the document reads &glasses to redraw the gauge.",
+    challenge: "Change the daily goal to 10. The label, gauge and limit should all follow the same value.",
+    hint: "Change let goal = 8 to let goal = 10. Leave the starting count at 5.",
+    next: "market"
+  }
+  let market: Lesson = {
+    title: "Lists and derived totals", number: "02",
+    learn: "Add a bag of apples. Each row has an id. The adjust action uses map to replace just the matching product.",
+    trace: "filter keeps products in the basket. reduce adds their line prices. The delivery fee and total update from that subtotal.",
+    challenge: "Make delivery free at $10. Starting from $8.50, add one $2 bag of apples. The new total should be $10.50.",
+    hint: "Prices use cents. Set freeAt to 1000. Keep the $3 delivery fee for smaller baskets.",
+    next: "registration"
+  }
+  let registration: Lesson = {
+    title: "Forms and validation", number: "03",
+    learn: "Try an invalid email, then use hello@example.org. Choose Continue and go back. The persist attribute keeps the email.",
+    trace: "The team name has a custom validator. Returning Err keeps the draft and shows a message. A normal return means success.",
+    challenge: "Reject team names containing a slash. North/West should fail. North should still finish the form.",
+    hint: "Inside username, add if value.contains(\"/\") { return Err(\"Remove the slash.\") }",
+    next: "pairs"
+  }
+  let pairs: Lesson = {
+    title: "Rules for controls", number: "04",
+    learn: "Choose 6 and 4. A successful match adds a move to the list. The number of remaining pairs is calculated from that list.",
+    trace: "Undo is disabled when nothing is selected and no moves exist. The same rule can guard another control.",
+    challenge: "Disable Restart until a pair has been matched. Selecting just one tile should leave Restart disabled.",
+    hint: "Add disabled={&moves.length == 0} to the Restart button, inside its square brackets.",
+    next: "launch"
+  }
+  let launch: Lesson = {
+    title: "One rule across screens", number: "05",
+    learn: "Drag “Polish the board” to Done, or tap its grip and choose Done. Check Maya’s progress in Team, then open Activity and undo.",
+    trace: "The score function adds up credit for each task. Both the launch bar and team totals use score. Edit a task to try another estimate.",
+    challenge: "Give high-priority tasks double credit. The board should start at 12 of 28 points, and Maya should have 5 of 12.",
+    hint: "Replace task.points in the credit function with if task.urgent { task.points * 2 } else { task.points }.",
+    next: "water"
+  }
+
+  state step = 0
+  state lessonOpen = true
+  state hintOpen = false
+  derive topic = if example == "water" { water }
+    else if example == "market" { market }
+    else if example == "registration" { registration }
+    else if example == "pairs" { pairs }
+    else { launch }
+  derive instruction = if step == 0 { topic.learn } else if step == 1 { topic.trace } else { topic.challenge }
+
+  action choose(sample: String) {
+    example = sample
+    step = 0
+    hintOpen = false
+    lessonOpen = true
+  }
+
+  action project() {
+    example = "launch"
+    step = 0
+    hintOpen = false
+    lessonOpen = true
+    tab = "preview"
+    intent = "project"
+    serial += 1
+  }
+
+  action explain(index: Int) {
+    step = index
+    lessonOpen = true
+    hintOpen = false
+  }
+  action foldLesson() { lessonOpen = !lessonOpen }
+  action hint() { hintOpen = !hintOpen }
+  action resize(size: String) { device = size }
+  action switchTab(name: String) { tab = name }
+  action menu() { menuOpen = !menuOpen }
+  action theme() { dark = !dark }
+  action enlarge() { expanded = !expanded }
+  action source() { sourceOpen = !sourceOpen }
+
+  action request(command: String) {
+    intent = command
+    serial += 1
+  }
+<< script
+
+>> document:
+  > header [part="mast"]:
+    > nav [part="navigation" aria.label="Main"]:
+      > button [part="brand" on.press=@nav.push("/top") aria.label="Jot home"]: Jot <
+      > text [part="edition"]: 0.6 <
+      > flex [part="jump" dir=row]:
+        > button [on.press=@nav.push("/playground")]: Playground <
+        > button [part="components" on.press=@nav.push("/components")]: Components <
+        > button [on.press=@nav.push("/guide")]: Quick guide <
+        > button [on.press=@nav.push("/mobile")]: Mobile <
+      < flex
+      > button [part="menu" aria.label="Navigation" aria.expanded=&menuOpen on.press=@menu]: <
+      > button [part="theme" on.press=@theme aria.label="Dark theme" aria.pressed=&dark]: <
+      > button [part="get" on.press=@nav.push("/start")]: Get Jot <
+    < nav
+  < header
+  > main [part="page"]:
+    > section [part="hero"]:
+      > heading.1: One file. /> span [part="accent"]: Every screen. </ <
+      > text: Learn Jot with five hands-on lessons, from a water tracker to a /> button.link [part="project-link" on.press=@project]: launch board </. <
+      > flex [part="keypad"]:
+        > flex [part="keys" dir=row aria.label="Explore the Jot family"]:
+          > button [part="jot-key" aria.label="Find the Jot document" on.press=@request("document")]: /> span [part="cap"]: </ <
+          > button [part="script-key" aria.label="Find the JotScript logic" on.press=@request("script")]: /> span [part="cap"]: </ <
+          > button [part="style-key" aria.label="Find a styling hook" on.press=@request("style")]: /> span [part="cap"]: </ <
+        < flex
+      < flex
+    < section
+
+    > section [part="playground" aria.label="Interactive lessons"]:
+      > flex [part="examples" dir=row]:
+        > button [part="water-tab" on.press=@choose("water") aria.pressed={&example == "water"}]: Water tracker <
+        > button [part="market-tab" on.press=@choose("market") aria.pressed={&example == "market"}]: Basket <
+        > button [part="registration-tab" on.press=@choose("registration") aria.pressed={&example == "registration"}]: Sign up <
+        > button [part="pairs-tab" on.press=@choose("pairs") aria.pressed={&example == "pairs"}]: Make ten <
+        > button [part="launch-tab" on.press=@choose("launch") aria.pressed={&example == "launch"}]: Launch board <
+      < flex
+      > flex [part="mode" dir=row]:
+        > button [part="mode-code" on.press=@switchTab("code") aria.pressed={&tab == "code"}]: Code <
+        > button [part="mode-preview" on.press=@switchTab("preview") aria.pressed={&tab == "preview"}]: Preview <
+      < flex
+      > section [part="bench"]:
+        > section [part="tutorial" aria.label="Guided lesson"]:
+          > flex [dir=row part="lesson-heading" wrap=true]:
+            > button.ghost [part="lesson-toggle" aria.expanded=&lessonOpen on.press=@foldLesson]: /> span [part="lesson-count"]: &topic.number / 05 </ &topic.title <
+            > flex [dir=row part="steps" aria.label="Lesson steps"]:
+              > button [part="learn" aria.pressed={&step == 0} on.press=@explain(0)]: Learn <
+              > button [part="trace" aria.pressed={&step == 1} on.press=@explain(1)]: Trace <
+              > button [part="challenge" aria.pressed={&step == 2} on.press=@explain(2)]: Try it <
+            < flex
+          < flex
+          ~ if (&lessonOpen):
+            > text [part="instruction" aria.live=polite]: &instruction <
+            ~ if (&step == 2 && &hintOpen):
+              > text [part="answer"]: &topic.hint <
+            ~<
+            ~ if (&step == 2):
+              > flex [part="exercise-result"]: <
+            ~<
+            > flex [part="learning-actions" dir=row wrap=true]:
+              > button.ghost [part="find" on.press=@request("lesson")]: Find code <
+              ~ if (&step == 2):
+                > button.ghost [part="solution" aria.expanded=&hintOpen on.press=@hint]: {if &hintOpen { "Hide hint" } else { "Hint" }} <
+                > button.primary [part="verify" on.press=@request("verify")]: Check change <
+                ~ if (&example == "launch"):
+                  > button.primary [part="graduate" on.press=@request("web")]: Save app <
+                ~ else:
+                  > button.primary [part="graduate" on.press=@choose(&topic.next)]: Next lesson <
+                ~<
+              ~ else:
+                > button.ghost [part="advance" on.press=@explain({&step + 1})]: {if &step == 0 { "Next step" } else { "Try it" }} <
+              ~<
+            < flex
+          ~<
+        < section
+        > section [part="code-pane" aria.label="Source editor"]:
+          > flex [dir=row part="toolbar"]:
+            > text [part="filename"]: {&example + ".jot"} <
+            > button [part="reset" on.press=@request("reset") aria.label="Reset source"]: <
+            > button [part="copy" on.press=@request("copy") aria.label="Copy source"]: <
+            > button [part="download" on.press=@request("download") aria.label="Download Jot file"]: <
+            > button [part="run" on.press=@request("run")]: Run <
+          < flex
+          > flex [part="editor"]: <
+          > flex [part="feedback"]: <
+        < section
+        > section [part="preview-pane" aria.label="Running example"]:
+          > flex [dir=row part="toolbar"]:
+            > text [part="live"]: Live preview <
+            > flex [dir=row part="devices"]:
+              > button [part="phone" on.press=@resize("phone") aria.pressed={&device == "phone"} aria.label="Phone"]: <
+              > button [part="tablet" on.press=@resize("tablet") aria.pressed={&device == "tablet"} aria.label="Tablet"]: <
+              > button [part="desktop" on.press=@resize("desktop") aria.pressed={&device == "desktop"} aria.label="Desktop"]: <
+            < flex
+            > button [part="expand" on.press=@enlarge aria.label="Full screen" aria.pressed=&expanded]: <
+          < flex
+          > flex [part="stage"]: <
+        < section
+      < section
+      > flex [dir=row part="hint"]:
+        > flex [part="course-status"]: <
+        > text [part="offline"]: Runs offline in your browser <
+      < flex
+    < section
+
+    > section [part="guide"]:
+      > text [part="eyebrow"]: Quick guide <
+      > heading.2: How a Jot file works. <
+      > section [part="columns"]:
+        > article:
+          > text [part="step"]: 01 <
+          > heading.3: Describe your screen <
+          > text: The document lays out your screen. Read a value with an ampersand and connect a button to an action with an at sign. <
+          > flex [part="syntax"]: <
+        < article
+        > article:
+          > text [part="step"]: 02 <
+          > heading.3: Add behavior <
+          > text: JotScript lives in the same file. A tap calls an action, which changes state and updates the screen. <
+          > text [part="sample"]: {"action drink() { glasses += 1 }"} <
+        < article
+        > article:
+          > text [part="step"]: 03 <
+          > heading.3: Style a part <
+          > text: A named part gives your theme a hook. The water tracker’s theme turns its fraction into a gauge. <
+          > text [part="sample"]: part="water" <
+        < article
+      < section
+      > button [part="show-source" on.press=@source aria.expanded=&sourceOpen]: {if &sourceOpen { "Close website source" } else { "See this website’s Jot source" }} <
+      ~ if (&sourceOpen):
+        > flex [part="site-source"]: <
+      ~<
+    < section
+
+    > section [part="mobile"]:
+      > article [part="mobile-copy"]:
+        > text [part="eyebrow"]: Mobile <
+        > heading.2: Take it with you. <
+        > text: This phone shares the live preview’s state. Try a tap here, or download your example as a single HTML file to open in a mobile browser. <
+        > button [part="save-web" on.press=@request("web")]: Download web app <
+        > text [part="fine"]: Your download includes the edited source and starts with fresh state. Form entries stay here. <
+      < article
+      > flex [part="showcase"]: <
+    < section
+
+    > section [part="start"]:
+      > article:
+        > text [part="eyebrow"]: Jot 0.6 preview <
+        > heading.2: Start a project. <
+        > text: The Jot command checks a file and serves a single-screen preview locally. Full app builds use Rust and Cargo. <
+        > flex [part="kit"]: <
+      < article
+      > flex [part="terminal"]: <
+    < section
+  < main
+  > footer [part="footer"]:
+    > text: Built with Jot and JotKit · Citrilith Luma <
+    > button [part="back" on.press=@nav.push("/top")]: Back to top <
+  < footer
+<< document

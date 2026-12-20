@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#e8eef4">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'">
+<title>JotKit · <!-- TITLE --></title>
+<style>
+/* THEME */
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--light);font:16px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+main{max-width:1080px;padding:0 clamp(16px,4vw,44px) 38px;margin:auto}
+header,.brand,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:20px 0;border-bottom:1px solid var(--stroke)}
+.brand{font-size:23px;font-weight:760;letter-spacing:-.05em;gap:6px}
+.brand::before{content:"";height:32px;width:26px;background:var(--jot-logo) center/contain no-repeat}
+header small{font-weight:550;color:var(--muted);text-align:right}
+h1,h2,h3,p{margin:0}
+.intro{padding:28px 0 24px}
+.intro h1{font-size:clamp(30px,4vw,44px);letter-spacing:-.055em;line-height:1.1}
+.intro p{margin-top:9px;color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:clamp(22px,5vw,52px)}
+.layout>*{min-width:0}
+#profile{padding:clamp(18px,3vw,30px);background:var(--raised);border:1px solid var(--rim);border-radius:24px;box-shadow:var(--shadow)}
+.peer{margin-top:18px;padding:0 clamp(18px,3vw,30px);min-width:0}
+.peer+.peer{border-top:1px solid var(--stroke);padding-top:15px}
+.peer .jot-screen{gap:9px;margin-top:6px}
+.peer .jot-screen h1{font-size:22px}
+.peer .jot-screen h1,#mount .jot-screen h1{overflow-wrap:anywhere}
+.cap{font-weight:670;color:var(--muted);font-size:13px;letter-spacing:.01em}
+#mount{margin-top:16px}
+#mount .jot-screen{gap:14px}
+#mount .jot-screen h1{font-size:32px}
+#mount .jot-screen h2{font-size:18px}
+#mount [data-jot=card]{padding:17px 19px;background:var(--control-surface);border:1px solid var(--stroke);border-radius:15px;box-shadow:none}
+#mount .jot-screen [aria-live=polite]{color:var(--danger-ink)}
+.panel h2{font-size:23px;letter-spacing:-.04em}
+.panel .row{margin-bottom:10px}
+.panel button,details button{font:650 14px/1.28 var(--sans);min-height:44px;cursor:pointer;touch-action:manipulation;color:var(--light);background:var(--raised);border:1px solid var(--control-border);border-radius:12px;padding:9px 10px}
+.panel button.primary,.panel button[aria-pressed=true],details button[aria-pressed=true]{background:var(--cta);border-color:var(--cta-border);color:var(--gold)}
+.panel button:enabled:hover,details button:hover{background:var(--filter)}
+.panel button:disabled{opacity:.58;cursor:default}
+.panel button:focus-visible,summary:focus-visible,details button:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+#switch.plain,#logout{color:var(--gold);font-size:14px;border:0;background:none;padding-inline:3px}
+.counts{display:grid;grid-template-columns:1fr 1.26fr 1fr;border-block:1px solid var(--stroke);margin:0 0 18px;padding:13px 0}
+.counts>div{display:flex;flex-direction:column;align-items:center}
+.counts>div+div{border-left:1px solid var(--stroke)}
+.counts dt{font-size:clamp(12px,2vw,14px);color:var(--muted)}
+.counts dd{margin:0;font-size:25px;font-weight:690;font-variant-numeric:tabular-nums}
+.buttons{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#report{font-size:15px;margin:16px 0 18px;padding:12px 15px;background:var(--accent-bg);color:var(--light);border-radius:13px}
+.help{font-size:14px;color:var(--muted);margin:10px 0}
+.help strong{color:var(--light)}
+.subhead{font-size:15px;font-weight:670;margin:6px 0 10px}
+#release{width:100%;margin-top:10px}
+#mount .jot-error:not(:empty){color:var(--danger-ink);font-size:15px;margin-top:16px}
+summary{cursor:pointer;font-size:16px;font-weight:650;padding:15px 0;color:var(--gold)}
+details{margin-top:24px;border-top:1px solid var(--stroke)}
+#files{display:flex;gap:7px;flex-wrap:wrap}
+pre{padding:18px;border-radius:14px;background:var(--well);font:14px/1.6 ui-monospace,monospace;overflow:auto;max-height:65vh}
+[hidden]{display:none!important}
+@media(max-width:730px){header{padding:14px 0}.intro{padding:19px 0}.intro p{font-size:15px}.layout{grid-template-columns:1fr}#profile{padding:18px}#mount .jot-screen{gap:11px}#mount [data-jot=card]{padding:13px 15px}.panel .row{margin:0 0 6px}}
+@media(max-width:365px){.counts dt{font-size:11px}.panel h2{font-size:20px}.panel button{font-size:13px}}
+</style>
+</head>
+<body>
+<main>
+  <header><span class="brand">JotKit</span><small>Offline demo · Simulated API</small></header>
+  <!-- PANEL -->
+  <details>
+    <summary>View Jot, JotScript and the service contract</summary>
+    <div id="files"></div>
+    <pre tabindex="0"><code id="source"></code></pre>
+  </details>
+</main>
+<script type="module">
+/* HOST */
+async function startLab() {
+  const el = id => document.getElementById(id)
+  const sources = /* SOURCE */
+  for (const [name, code] of Object.entries(sources)) {
+    const button = document.createElement('button')
+    button.textContent = name
+    button.onclick = () => {
+      for (const b of el('files').children) b.setAttribute('aria-pressed', String(b === button))
+      el('source').textContent = code
+      el('source').parentElement.scrollTop = 0
+    }
+    el('files').append(button)
+  }
+  el('files').firstElementChild.click()
+  const data = /* BYTES */
+  const send = await openModel(Uint8Array.from(atob(data), c => c.charCodeAt(0)))
+  /* SERVICE */
+}
+systemTheme()
+startLab().catch(() => {
+  document.getElementById('report').textContent = 'The model could not start. Open this file in a browser with WebAssembly.'
+})
+</script>
+</body>
+</html>

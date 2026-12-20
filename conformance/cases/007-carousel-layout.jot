@@ -1,0 +1,23 @@
+% carousel behaviour checked by the renderer tests: item width, gap, snapping, slideshow and content sizing (D10).
+>> document:
+  > carousel.snap [gap=md item-width=200px data.testid="snap"]:
+    > card [data.testid="s1"]: One <
+    > card [data.testid="s2"]: Two <
+    > card [data.testid="s3"]: Three <
+    > card [data.testid="s4"]: Four <
+    > card [data.testid="s5"]: Five <
+    > card [data.testid="s6"]: Six <
+    > card [data.testid="s7"]: Seven <
+  <
+  > carousel.slideshow [controls indicators data.testid="show"]:
+    > card [data.testid="slide1"]: Slide one <
+    > card [data.testid="slide2"]:
+      > text: Slide two is taller <
+      > text: It has two paragraphs <
+    <
+  <
+  > carousel [gap=sm data.testid="free"]:
+    > card [data.testid="f1"]: Short <
+    > card [data.testid="f2"]: A much longer card title that is wide enough to be capped <
+  <
+<< document

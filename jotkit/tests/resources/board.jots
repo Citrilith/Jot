@@ -1,0 +1,7 @@
+export type Player = { id: Int, name: String, score: Int }
+export type Board = {
+  round: Int,
+  players: Player[],
+  winner: Player?,
+  replay: (Int, Player)?
+}

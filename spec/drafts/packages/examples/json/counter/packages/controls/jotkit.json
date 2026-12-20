@@ -1,0 +1,12 @@
+{
+  "edition": "0.6",
+  "profile": "local",
+  "strict": true,
+  "package": {
+    "name": "controls",
+    "version": "0.1.0"
+  },
+  "exports": {
+    ".": "./Controls.jot"
+  }
+}

@@ -1,0 +1,36 @@
+name: Ask a question
+description: Get help with a Jot app or the development tools.
+labels: ["question","triage"]
+body:
+  - type: markdown
+    attributes:
+      value: "This is a public report. Use sample data and omit secrets. [Report security issues privately](https://github.com/Citrilith/Jot/security/advisories/new)."
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which area is involved?
+      options:
+        - Jot markup
+        - JotScript
+        - Joss
+        - JotData
+        - JotKit and hosts
+        - CLI and packages
+        - Editor tools
+        - Documentation
+        - Other or unsure
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: "What would you like to build or understand?"
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: "What have you tried?"
+      description: "Include a short example and relevant versions if you have them."
+    validations:
+      required: false

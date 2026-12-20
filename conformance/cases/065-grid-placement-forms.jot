@@ -1,0 +1,14 @@
+% Draft §6.1 item placement: col=N, col=N->M, row=N, row=N->M, area.
+>> document:
+  > grid.fixed [cols=3 rows=3 areas="
+      a a b
+      c . b
+      c d d
+    "]:
+    > text [area=a]: area a <
+    > text [col=3 row=2->3]: rows 2 to 3 <
+    > text [col=1->2 row=3]: columns 1 to 2 <
+    > text [row=1]: row 1 <
+    > text [col=2]: column 2 <
+  <
+<< document

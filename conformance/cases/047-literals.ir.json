@@ -1,0 +1,32 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "button",
+      "variant": "secondary",
+      "data": {
+        "double": "say \"hi\"",
+        "single": "it's",
+        "bracket": "a ] b",
+        "num": 29.99,
+        "int": 100,
+        "yes": true
+      },
+      "content": [
+        "Literals"
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "body",
+      "content": [
+        "A literal > sigil, a literal % sign, 50% off and a trailing <"
+      ]
+    }
+  ]
+}

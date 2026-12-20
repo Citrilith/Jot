@@ -1,0 +1,22 @@
+% D34: loops, the index variable, nested loops, empty and null lists.
+>> document:
+  > list:
+    ~ for (&items as $item, $i):
+      - {$i}. $item.title
+    ~<
+  <
+  ~ for (&groups as $group):
+    > heading.3: $group.name <
+    > flex:
+      ~ for ($group.tags as $tag):
+        > text: /> badge: $tag </ <
+      ~<
+    <
+  ~<
+  ~ for (&empty as $x):
+    > text: never shown <
+  ~<
+  ~ for (&missing as $x):
+    > text: never shown <
+  ~<
+<< document

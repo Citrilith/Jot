@@ -1,0 +1,8 @@
+% Draft §6.2: place= is deferred (D8e).
+>> document:
+  > grid.flow [cols=3]:
+    > card: One <
+    > card [place=2]: Two <
+    > card [place="3>left"]: Three <
+  <
+<< document

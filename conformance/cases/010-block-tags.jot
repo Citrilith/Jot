@@ -1,0 +1,14 @@
+% Draft §2.1: block tags hold text, nested tags or both; a closer may name the tag and variant.
+>> document:
+  > section [id="intro"]:
+    Text placed directly in a container becomes a paragraph.
+    > heading.2: Nested heading <
+  <
+  > grid.fixed [cols="flex | flex"]:
+    > text: Left <
+    > text: Right <
+  < grid.fixed
+  > card:
+    > text: Closed by name <
+  < card
+<< document

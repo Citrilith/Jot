@@ -1,0 +1,18 @@
+>> script:
+  state following = false
+  derive hint = if following { "Unfollow to stop future updates. Your saved walks stay put." } else { "Get new trail notes in your feed. You can unfollow at any time." }
+  action toggle() { following = !following }
+<< script
+
+>> document:
+  > card.flat [part="cove"]:
+    > heading.2: Opal Cove <
+    > text: {if &following { "You’ll see new walk notes." } else { "Get updates about this trail." }} <
+  < card
+  > button.primary [class="accent" tooltip=&hint tooltip.title="Trail updates" tooltip.placement=top tooltip.delay=300ms tooltip.help part.help="accent" part.tooltip="bubble" aria.pressed=&following on.press=@toggle]: {if &following { "Following Opal Cove" } else { "Follow Opal Cove" }} <
+<< document
+
+>> style:
+  .accent [radius=md]
+  .bubble [radius=md]
+<< style

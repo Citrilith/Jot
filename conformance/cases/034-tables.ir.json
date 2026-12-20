@@ -1,0 +1,95 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "table",
+      "children": [
+        {
+          "tag": "headers",
+          "children": [
+            {
+              "tag": "item",
+              "content": [
+                "Name"
+              ]
+            },
+            {
+              "tag": "item",
+              "content": [
+                "Price"
+              ]
+            },
+            {
+              "tag": "item",
+              "content": [
+                "Stock"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "entry",
+          "children": [
+            {
+              "tag": "item",
+              "content": [
+                "Canvas tote"
+              ]
+            },
+            {
+              "tag": "item",
+              "content": [
+                {
+                  "tag": "strong",
+                  "content": [
+                    "$48"
+                  ]
+                }
+              ]
+            },
+            {
+              "tag": "item",
+              "content": [
+                "12"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "entry",
+          "children": [
+            {
+              "tag": "item",
+              "content": [
+                "Linen shirt"
+              ]
+            },
+            {
+              "tag": "item",
+              "content": [
+                "$72"
+              ]
+            },
+            {
+              "tag": "item",
+              "content": [
+                {
+                  "tag": "badge",
+                  "variant": "danger",
+                  "content": [
+                    "Sold out"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

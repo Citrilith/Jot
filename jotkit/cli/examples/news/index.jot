@@ -1,0 +1,15 @@
+>> props:
+  title: String
+  updates: String[]
+<< props
+
+>> document:
+  > heading.1: &title <
+  ~ if (&updates.length > 0):
+    ~ for (&updates as $update, $index):
+      > text [key=$index]: $update <
+    ~<
+  ~ else:
+    > text: No updates yet. <
+  ~<
+<< document

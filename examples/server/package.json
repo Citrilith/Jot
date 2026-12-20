@@ -1,0 +1,10 @@
+{
+  "name": "jotlang-example-server",
+  "private": true,
+  "type": "module",
+  "description": "Example JOTL server for the Lumen storefront: screens rendered with live data for the Flutter example app.",
+  "scripts": {
+    "start": "node server.mjs",
+    "e2e": "node e2e.mjs"
+  }
+}

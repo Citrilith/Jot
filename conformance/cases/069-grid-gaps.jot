@@ -1,0 +1,12 @@
+% Draft §6.4: gap, gap-row and gap-col, as tokens or lengths.
+>> document:
+  > grid [cols=2 gap=md]:
+    > text: uniform <
+  <
+  > grid [cols=2 gap-row=lg gap-col=8px]:
+    > text: per axis <
+  <
+  > grid.flow [cols=2 gap=1.5rem]:
+    > text: rem converts to px <
+  <
+<< document

@@ -1,0 +1,153 @@
+% Lumen — the G1 storefront screen.
+% Compile: npx jotlang compile examples/storefront/storefront.jot --target ir
+>> meta [title="Lumen — Shop"]
+>> document:
+  > header [gap=sm]:
+    > flex [dir=row justify=between align=center gap=md]:
+      > brand: Lumen <
+      > flex [dir=row align=center gap=sm]:
+        > button.ghost [on.press=@openSearch aria.label="Search" data.testid="search"]: /> icon [name="search"]: </ <
+        > button.primary [on.press=@openCart data.testid="cart"]: /> icon [name="cart"]: </ Cart (2) <
+      <
+    <
+    > nav:
+      > links [gap=lg]:
+        - #'New in'[url="/new"]
+        - #'Bags'[url="/bags"]
+        - #'Knitwear'[url="/knitwear"]
+        - #'Home'[url="/home"]
+        - #'Sale'[url="/sale"]
+      <
+    <
+  < header
+
+  % Hero: the image sets the size; the copy is pinned to its lower left.
+  > stack [pad=md data.testid="hero"]:
+    !> image [src="hero-autumn.jpg" alt="Wool throws and a canvas tote on a bench" ratio="4:5" ratio^tablet="16:9" ratio^desktop="21:9"]
+    > card.elevated [pin=bottom-left pad=lg gap=sm]:
+      > heading.2: The autumn edit <
+      > text.lead: Warm layers, made to last. <
+      > flex [dir=row gap=sm]:
+        > button.primary [on.press=@shop("autumn") data.testid="shop-autumn"]: Shop the edit <
+      <
+    <
+  <
+
+  > section [gap=sm]:
+    > heading.3: Shop by collection <
+    > carousel.snap [gap=md item-width=240px data.testid="collections"]:
+      > card.flat [pad=none gap=none on.press=@collection("bags")]:
+        !> image [src="bags.jpg" alt="Bags" ratio="4:3"]
+        > [pad=md]:
+          > heading.5: Bags <
+          > text.muted: 24 styles <
+        <
+      <
+      > card.flat [pad=none gap=none on.press=@collection("knitwear")]:
+        !> image [src="knitwear.jpg" alt="Knitwear" ratio="4:3"]
+        > [pad=md]:
+          > heading.5: Knitwear <
+          > text.muted: 18 styles <
+        <
+      <
+      > card.flat [pad=none gap=none on.press=@collection("ceramics")]:
+        !> image [src="ceramics.jpg" alt="Ceramics" ratio="4:3"]
+        > [pad=md]:
+          > heading.5: Ceramics <
+          > text.muted: 31 pieces <
+        <
+      <
+      > card.flat [pad=none gap=none on.press=@collection("linen")]:
+        !> image [src="linen.jpg" alt="Linen" ratio="4:3"]
+        > [pad=md]:
+          > heading.5: Linen <
+          > text.muted: 12 styles <
+        <
+      <
+      > card.flat [pad=none gap=none on.press=@collection("candles")]:
+        !> image [src="candles.jpg" alt="Candles" ratio="4:3"]
+        > [pad=md]:
+          > heading.5: Candles <
+          > text.muted: 9 scents <
+        <
+      <
+    < carousel.snap
+  <
+
+  > section [gap=md]:
+    > flex [dir=row justify=between align=center]:
+      > heading.3: New this week <
+      > text: #'View all'[url="/new"] <
+    <
+    > grid.flow [cols=1 cols^tablet=2 cols^desktop=4 gap=md data.testid="products"]:
+      > card.bordered [pad=none gap=none data.testid="p1"]:
+        !> image [src="tote.jpg" alt="Canvas tote" ratio="4:3"]
+        > [pad=md gap=sm]:
+          > flex [dir=row justify=between align=center gap=sm]:
+            > heading.5: Canvas tote <
+            > text: /> badge.success: New </ <
+          <
+          > text: **$48** <
+          > text.muted: Waxed cotton with leather straps. <
+          > button.primary [on.press=@addToCart("tote") aria.label="Add Canvas tote to cart"]: Add to cart <
+        <
+      <
+      > card.bordered [pad=none gap=none data.testid="p2"]:
+        !> image [src="throw.jpg" alt="Wool throw" ratio="4:3"]
+        > [pad=md gap=sm]:
+          > flex [dir=row justify=between align=center gap=sm]:
+            > heading.5: Wool throw <
+            > text: /> badge.warning: Low stock </ <
+          <
+          > text: **$120** <
+          > text.muted: Lambswool, woven in Wales. <
+          > button.primary [on.press=@addToCart("throw") aria.label="Add Wool throw to cart"]: Add to cart <
+        <
+      <
+      > card.bordered [pad=none gap=none data.testid="p3"]:
+        !> image [src="mug.jpg" alt="Stoneware mug" ratio="4:3"]
+        > [pad=md gap=sm]:
+          > heading.5: Stoneware mug <
+          > text: **$22** <
+          > text.muted: Hand-glazed, 350 ml. <
+          > button.primary [on.press=@addToCart("mug") aria.label="Add Stoneware mug to cart"]: Add to cart <
+        <
+      <
+      > card.bordered [pad=none gap=none data.testid="p4"]:
+        !> image [src="shirt.jpg" alt="Linen shirt" ratio="4:3"]
+        > [pad=md gap=sm]:
+          > flex [dir=row justify=between align=center gap=sm]:
+            > heading.5: Linen shirt <
+            > text: /> badge.danger: Sold out </ <
+          <
+          > text: **$72** <
+          > text.muted: Garment-dyed European linen. <
+          > button [disabled=true aria.label="Linen shirt is sold out"]: Notify me <
+        <
+      <
+    <
+  <
+
+  > card.flat [pad=lg gap=sm]:
+    > heading.4: Get 10% off your first order <
+    > text.muted: One email a month. No spam, unsubscribe any time. <
+    > form [on.submit=@subscribe]:
+      > flex [dir=col dir^tablet=row align=start align^tablet=center gap=sm]:
+        !> field [type=email name="email" label="Email" placeholder="you@example.com" required=true grow=1]
+        > button.primary [type=submit]: Subscribe <
+      <
+    <
+  <
+
+  > footer [gap=sm]:
+    !> divider
+    > flex [dir=col dir^tablet=row justify=between gap=sm]:
+      > text.caption: © 2026 Lumen Goods <
+      > links [gap=md]:
+        - #'Shipping'[url="/shipping"]
+        - #'Returns'[url="/returns"]
+        - #'Contact'[url="/contact"]
+      <
+    <
+  <
+<< document

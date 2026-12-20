@@ -1,0 +1,25 @@
+import { price } from "./money.jots"
+
+export type Product = { id: Int, title: String, cents: Int, count: Int }
+export let limit = 9
+
+export fn pantry() -> Product[] {
+  [
+    { id: 1, title: "Sourdough", cents: 650, count: 1 },
+    { id: 2, title: "Apple", cents: 105, count: 2 },
+    { id: 3, title: "Honey", cents: 800, count: 0 }
+  ]
+}
+
+fn clamp(n: Int) -> Int {
+  if n > limit { limit } else if n < 0 { 0 } else { n }
+}
+
+export fn adjust(products: Product[], id: Int, amount: Int) -> Product[] {
+  products.map(p => if p.id == id { { ...p, count: clamp(p.count + amount) } } else { p })
+}
+
+export fn subtotal(products: Product[]) -> String {
+  let total = products.reduce((sum, p) => sum + p.count * p.cents, 0)
+  price(total)
+}

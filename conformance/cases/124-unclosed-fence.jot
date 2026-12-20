@@ -1,0 +1,8 @@
+% An unclosed fence ends at the first line indented less than the fence, so later errors are still found.
+>> document:
+  > section:
+    ```js
+    const neverClosed = true
+  <
+  > buton: still checked <
+<< document

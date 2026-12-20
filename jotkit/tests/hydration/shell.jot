@@ -1,0 +1,15 @@
+>> props:
+  title: String
+  page: String
+  scale: Int
+<< props
+>> script:
+  import Header from "./layout/Header.jot"
+  import Marker from "./layout/Marker.jot"
+<< script
+>> document:
+  > Header [title=&title]: <
+  > main:
+    > Marker [key=&page factor=&scale]: <
+  < main
+<< document

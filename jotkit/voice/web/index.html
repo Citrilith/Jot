@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jot Voice</title><style>
+/* HOST */
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--light);font:16px/1.45 var(--sans)}
+.wrap{max-width:620px;min-height:100svh;margin:auto;display:flex;flex-direction:column;padding:0 clamp(16px,4vw,32px)}
+header{display:flex;align-items:center;gap:9px;padding:20px 0;border-bottom:1px solid var(--stroke);font-size:21px;font-weight:740;letter-spacing:-.55px}
+header:before{content:"";background:var(--jot-logo) center/contain no-repeat;width:29px;height:35px}
+#mode{font-size:12px;letter-spacing:0;color:var(--gold);padding:3px 9px;border-radius:8px;background:var(--accent-bg)}
+#signal{margin-left:auto;font-size:13px;color:var(--muted);font-weight:560;letter-spacing:0}
+#signal:before{content:"";display:inline-block;margin:0 7px 1px 0;width:8px;height:8px;border-radius:50%;background:var(--warning-ink)}
+#signal[data-ok=true]:before{background:#23ac80}
+#surface{flex:1;padding:25px 0}
+#surface [data-part=row]{text-align:left;justify-content:start;min-height:45px;box-shadow:none;border-color:var(--stroke);background:var(--control-surface);padding:9px 14px;color:var(--light);overflow-wrap:anywhere}
+#surface [data-part=row][aria-pressed=true]{background:var(--success-bg);color:var(--success-ink)}
+#surface [data-part=panel]{gap:9px}
+#surface [data-part=score]{font-size:13px}
+#surface h1{font-size:28px;letter-spacing:-1px}
+#surface h2{font-size:18px}
+#surface [data-part=head] button{padding:7px 10px;min-height:44px;flex:0 0 auto}
+#surface [data-part=clear]{color:var(--muted)}
+#surface [data-part=clear]:enabled:hover{color:var(--danger-ink);background:var(--danger-bg)}
+#surface [data-part=empty]{max-width:27ch;line-height:1.55}
+@media(max-width:360px){#surface h1{font-size:24px}#surface [data-part=head] button{padding-inline:7px}}
+footer{position:sticky;bottom:0;background:var(--paper);padding:14px 0 max(18px,env(safe-area-inset-bottom));border-top:1px solid var(--stroke)}
+button,input{font:inherit;color:inherit;border-radius:13px;padding:10px 14px;border:1px solid var(--stroke)}
+input{background:var(--control-surface);flex:1;min-width:0}
+button{font-weight:620;font-size:14px;cursor:pointer;color:var(--gold);background:var(--cta)}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+#surface{scroll-margin:12px 0}
+#surface [data-part=panel] {scroll-margin-block-end:170px}
+html{scroll-padding-block-end:160px}
+@media(max-width:360px){.wrap{padding:0 12px}header{gap:6px;font-size:18px}#mode{padding:3px 6px}#signal{font-size:12px}#signal:before{margin:0 4px 1px 0}button,input{padding:10px 11px}}
+@media(max-height:560px){footer{position:relative!important}html{scroll-padding-block-end:0}}
+button:enabled:hover{border-color:var(--cta-border)}
+#submit:enabled{background:var(--brand-fill);color:var(--brand-text);border-color:transparent}
+#submit{min-width:62px}
+nav button{min-height:40px}
+form,nav{display:flex;gap:8px}nav{overflow:auto;margin:10px 0;scrollbar-width:none}
+nav button{border-radius:99px;white-space:nowrap;padding:8px 12px;background:none;font-size:13px}
+#message{font-size:14px;overflow-wrap:anywhere;color:var(--muted);max-height:5.9em;overflow:auto}
+.wrap:has(#pair:not([hidden])) #surface{display:none}
+.wrap:has(#pair:not([hidden])) footer{position:relative}
+.wrap:has(#pair:not([hidden])) :is(#ask,#suggestions){display:none}
+#pair{margin:18px 0}
+#caption,#privacy{font-size:13px;line-height:1.4;color:var(--muted);margin:6px 0 10px;overflow-wrap:anywhere}
+#caption:empty{display:none}
+#capture{display:flex;align-items:center;gap:12px}
+#level{min-width:58px;flex:1;width:auto;height:6px;accent-color:var(--success-ink)}
+#caption{max-height:3.9em;overflow:auto}
+#privacy[data-recording=true],#talk[data-stop=true]{color:var(--danger-ink);font-weight:700}
+#talk[data-stop=true]{background:var(--danger-bg);border-color:var(--danger-border)}
+#talk{padding-inline:12px}
+#confirm{max-width:min(400px,calc(100vw - 30px));color:var(--light);border:1px solid var(--rim);padding:22px;background:var(--control-surface);border-radius:22px}
+#confirm::backdrop{background:#06172b80}
+#confirm-title{margin:0;font-size:20px}
+#confirm-details{color:var(--muted);font-size:15px}
+#confirm form{justify-content:end;margin-top:20px;flex-wrap:wrap}
+#cancel{color:var(--muted);background:transparent}
+@media(max-width:540px){
+  #suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}
+  #suggestions button{padding:8px 6px;min-height:40px}
+  #surface [data-part=panel]{scroll-margin-block-end:220px}
+}
+@media(max-height:680px){footer{position:relative!important}}
+@media(min-width:541px){#suggestions{flex-wrap:wrap;overflow:visible}}
+[hidden]{display:none!important}
+</style></head><body><main class="wrap">
+<header>Jot Voice <span id="mode">Demo</span><span id="signal" role="status">Connecting</span></header>
+<form id="pair" hidden><input id="token" aria-label="Pairing code" type="password" placeholder="Pairing code" autocomplete="off" maxlength="128" required><button>Connect</button></form>
+<div id="surface"></div><noscript>This demo needs JavaScript and WebAssembly.</noscript>
+<footer><div id="message" role="status">Connecting to Jot Voice…</div>
+<div id="caption"></div>
+<div id="capture"><div id="privacy" hidden></div><progress id="level" max="1" value="0" aria-label="Microphone level" hidden></progress></div>
+<nav id="suggestions" aria-label="Example requests"><button data-ask="Make a checklist Groceries: oats, apples, milk">Shopping list</button><button data-ask="Add a counter for guests">Add counter</button><button data-ask="Add a choice Meet up: Morning, Afternoon">Add choices</button><button data-ask="Plan a day hike">Day hike</button></nav>
+<form id="ask"><button type="button" id="talk" hidden>Talk</button><input id="draft" aria-label="Request" maxlength="600" placeholder="Try “Add item ice”"><button id="submit" disabled>Send</button></form>
+</footer></main>
+<dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-details">
+  <h2 id="confirm-title">Start voice</h2>
+  <p id="confirm-details"></p>
+  <form method="dialog">
+    <button value="cancel" id="cancel" autofocus>Cancel</button>
+    <button value="start" id="confirm-start">Start voice</button>
+  </form>
+</dialog>
+<script type="module">
+/* BRIDGE */
+/* AUDIO */
+const bytes = Uint8Array.from(atob('%%JOT_WASM%%'),c=>c.charCodeAt(0))
+/* APP */
+</script></body></html>

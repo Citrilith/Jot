@@ -1,0 +1,5 @@
+% Draft §5.1, written with void tags (D4).
+>> document:
+  !> image [src="logo.png" alt="Logo"]
+  !> field [type=email required=true name="email"]
+<< document

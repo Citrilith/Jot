@@ -1,0 +1,8 @@
+{
+  "shop": { "name": "Lumen" },
+  "user": { "firstName": "Ada", "note": null },
+  "items": [
+    { "title": "Canvas tote", "priceLabel": "$48" },
+    { "title": "Linen apron", "priceLabel": "$36" }
+  ]
+}

@@ -1,0 +1,24 @@
+% Grid shape and placement errors (D8f).
+>> document:
+  > grid.flow [cols=3]:
+    > card [col=2]: col needs grid.fixed <
+  <
+  > grid.fixed [cols=4]:
+    > text [col=5]: outside the grid <
+    > text [col=3->1]: reversed range <
+  <
+  > grid.fixed [areas="
+      a b
+      b a
+    "]:
+    > text [area=a]: not a rectangle <
+  <
+  > grid.fixed [cols=3 areas="
+      a b
+    "]:
+    > text [area=c]: unknown area, and 2 area columns against 3 tracks <
+  <
+  > grid.flow [cols="fixed 250px | flex"]:
+    > card: fixed tracks on a flow grid <
+  <
+<< document

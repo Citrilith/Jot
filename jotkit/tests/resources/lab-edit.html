@@ -1,0 +1,33 @@
+  <section class="intro">
+    <!-- INTRO -->
+  </section>
+  <div class="layout">
+    <div>
+    <section id="profile" aria-label="Compiled profile editor">
+      <div class="row cap"><span>edit.jot</span><span id="state">Starting…</span></div>
+      <div id="mount"></div>
+      <p id="out" hidden>Sign in to start a fresh session.</p>
+    </section>
+    <!-- PEERS -->
+    </div>
+    <section class="panel" aria-label="Service controls">
+      <div class="row"><h2>Service requests</h2><button id="logout" disabled>Sign out</button></div>
+      <dl class="counts">
+        <div><dt>Saves</dt><dd id="writeCount">0</dd></div>
+        <div><dt>Profile reads</dt><dd id="profileCount">0</dd></div>
+        <div><dt>List reads</dt><dd id="listsCount">0</dd></div>
+      </dl>
+      <div class="subhead" id="next">Next save</div>
+      <div class="buttons" role="group" aria-labelledby="next">
+        <button data-mode="confirm" aria-pressed="true" disabled>Confirm</button>
+        <button data-mode="reject" aria-pressed="false" disabled>Reject</button>
+        <button data-mode="lost" aria-pressed="false" disabled>Lose reply</button>
+        <button data-mode="hold" aria-pressed="false" disabled>Hold reply</button>
+      </div>
+      <button id="release" class="primary" hidden>Release reply</button>
+      <p id="report" role="status">Loading the compiled Rust model…</p>
+      <p class="help"><strong>Try a second edit</strong> while a reply is on hold. Release it and compare the heading with the name in the field.</p>
+      <p class="help"><strong>Switch accounts</strong> before releasing a reply to check that a previous save cannot change another profile.</p>
+      <button class="plain" id="switch" disabled>Switch account</button>
+    </section>
+  </div>

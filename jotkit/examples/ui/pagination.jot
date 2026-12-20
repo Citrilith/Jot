@@ -1,0 +1,33 @@
+>> script:
+  type Walk = { id: Int, title: String }
+  let walks: Walk[] = [
+    "Opal Cove", "Fern Hollow", "Juniper Ridge", "Pebble Bay",
+    "Moon Beach", "Amber Dunes", "Harbor Point", "Gull Rock",
+    "Sunset Bluffs", "Pine Flats", "Salt Marsh", "Cedar Creek",
+    "Sandy Spit", "Tern Island", "Lark Meadow", "Windy Pass",
+    "Seal Beach", "Kelp Forest", "Clay Cliffs", "Plover Point",
+    "Blue Heron Bay", "River Bend", "Starfish Pool", "Hidden Falls",
+    "Willow Loop", "Mist Harbor", "Redwood Grove", "Silver Shore",
+    "Orca Lookout", "Mossy Rock", "Oyster Beds", "Twin Arches",
+    "Cape Violet", "Scallop Bay", "Rockpool Path", "Egret Pond",
+    "Driftwood Walk", "Glass Beach", "Cypress Hill", "Rainbow Cove",
+    "North Pier", "Otter Creek", "Dawn Point", "Eagle Bluff",
+    "Spruce Trail", "Whale Watch", "Sea Caves", "West Lighthouse"
+  ].map((title, index) => ({ id: index + 1, title }))
+  state page = 1
+  let size = 2
+  derive pages = div(walks.length + size - 1, size) catch 1
+  derive shown = walks.skip((page - 1) * size).take(size)
+<< script
+
+>> document:
+  > heading.2: Coastal walks <
+  ~ for (&shown as $walk):
+    > card [pad=sm]: $walk.id · $walk.title <
+  ~<
+  !> pagination [window=3 pages=&pages bind=&page aria.label="Walks" part.previous="accent" part.next="accent"]
+<< document
+
+>> style:
+  .accent [radius=md]
+<< style

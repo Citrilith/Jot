@@ -1,0 +1,11 @@
+export let symbol = "$"
+
+fn twoDigits(n: Int) -> String {
+  if n < 10 { "0" + toString(n) } else { toString(n) }
+}
+
+export fn price(cents: Int) -> String {
+  let dollars = div(cents, 100) catch 0
+  let rest = rem(cents, 100) catch 0
+  symbol + toString(dollars) + "." + twoDigits(rest)
+}

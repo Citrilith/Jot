@@ -1,0 +1,6 @@
+% A trailing < is not allowed on - item lines (D21).
+>> document:
+  > list:
+    - one
+    - two <
+<< document

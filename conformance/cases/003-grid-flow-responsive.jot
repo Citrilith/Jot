@@ -1,0 +1,12 @@
+% One column on phones, two from `tablet`, four from `desktop` (draft §5.4, §6.2).
+>> document:
+  > grid.flow [cols=1 cols^tablet=2 cols^desktop=4 gap=md data.testid="grid"]:
+    > card [data.testid="c1"]: Short <
+    > card [data.testid="c2"]:
+      A longer card whose text wraps onto several lines when the column is narrow,
+      so the row it sits in must take its height.
+    <
+    > card [data.testid="c3"]: Short <
+    > card [data.testid="c4"]: Short <
+  < grid.flow
+<< document

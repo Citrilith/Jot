@@ -1,0 +1,19 @@
+id = "jotlang"
+name = "JOTL"
+description = "JOTL v0.5 (.jot): highlighting, outline, brackets and indentation, plus diagnostics, completions and hover from the JOTL language server."
+version = "0.1.0"
+schema_version = 1
+authors = ["JOTL contributors"]
+repository = "https://github.com/Citrilith/Jot"
+
+[grammars.jotl]
+repository = "https://github.com/gmango-ai/JOT-Language"
+rev = "3d437ce36bae4811fae85230ddea7f4c93d68058"
+path = "packages/tree-sitter-jotl"
+
+[language_servers.jotlang-lsp]
+name = "JOTL Language Server"
+languages = ["JOTL"]
+
+[language_servers.jotlang-lsp.language_ids]
+"JOTL" = "jotlang"

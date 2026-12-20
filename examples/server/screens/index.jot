@@ -1,0 +1,105 @@
+% Lumen — the storefront, rendered by the server for each request.
+% Data: see `load['/']` in ../store.mjs.
+>> meta [title="Lumen — Shop"]
+>> document:
+  > header [gap=sm]:
+    > flex [dir=row justify=between align=center gap=md]:
+      > brand: Lumen <
+      > flex [dir=row align=center gap=sm]:
+        > button.ghost [on.press=@openSearch aria.label="Search" data.testid="search"]: /> icon [name="search"]: </ <
+        > button.primary [on.press=@navigate("/cart") data.testid="cart"]: /> icon [name="cart"]: </ Cart (&cart.count) <
+      <
+    <
+    > nav:
+      > links [gap=lg]:
+        ~ for (&collections as $c):
+          - /> link [url=$c.path]: $c.name </
+        ~<
+      <
+    <
+  < header
+
+  % Hero: the image sets the size; the copy is pinned to its lower left.
+  > stack [pad=md data.testid="hero"]:
+    !> image [src=&hero.image alt=&hero.alt ratio="4:5" ratio^tablet="16:9" ratio^desktop="21:9"]
+    > card.elevated [pin=bottom-left pad=lg gap=sm]:
+      > heading.2: &hero.title <
+      > text.lead: &hero.subtitle <
+      > flex [dir=row gap=sm]:
+        > button.primary [on.press=@navigate(&hero.path) data.testid="hero-shop"]: &hero.action <
+      <
+    <
+  <
+
+  > section [gap=sm]:
+    > heading.3: Shop by collection <
+    > carousel.snap [gap=md item-width=240px data.testid="collections"]:
+      ~ for (&collections as $c):
+        > card.flat [pad=none gap=none on.press=@navigate($c.path)]:
+          !> image [src=$c.image alt=$c.name ratio="4:3"]
+          > [pad=md]:
+            > heading.5: $c.name <
+            > text.muted: $c.countLabel <
+          <
+        <
+      ~<
+    < carousel.snap
+  <
+
+  > section [gap=md]:
+    > heading.3: New this week <
+    > grid.flow [cols=1 cols^tablet=2 cols^desktop=4 gap=md data.testid="products"]:
+      ~ for (&products as $p):
+        > card.bordered [pad=none gap=none on.press=@navigate($p.path) data.testid=$p.id]:
+          !> image [src=$p.image alt=$p.name ratio="4:3"]
+          > [pad=md gap=sm]:
+            > flex [dir=row justify=between align=center gap=sm]:
+              > heading.5: $p.name <
+              ~ if ($p.badge == "new"):
+                > text: /> badge.success: New </ <
+              ~ else if ($p.badge == "low"):
+                > text: /> badge.warning: Low stock </ <
+              ~ else if ($p.soldOut):
+                > text: /> badge.danger: Sold out </ <
+              ~<
+            <
+            > text: **$p.priceLabel** <
+            > text.muted: $p.blurb <
+            ~ if ($p.soldOut):
+              > button [disabled=true aria.label=$p.soldOutLabel]: Notify me <
+            ~ else:
+              > button.primary [on.press=@post("/cart/add", $p.id) aria.label=$p.addLabel]: Add to cart <
+            ~<
+          <
+        <
+      ~<
+    <
+  <
+
+  > card.flat [pad=lg gap=sm]:
+    ~ if (&subscribed):
+      > heading.4: You’re on the list <
+      > text.muted: Your 10% code is on its way to &subscribed. <
+    ~ else:
+      > heading.4: Get 10% off your first order <
+      > text.muted: One email a month. No spam, unsubscribe any time. <
+      > form [on.submit=@post("/subscribe")]:
+        > flex [dir=col dir^tablet=row align=start align^tablet=center gap=sm]:
+          !> field [type=email name="email" label="Email" placeholder="you@example.com" required=true grow=1]
+          > button.primary [type=submit]: Subscribe <
+        <
+      <
+    ~<
+  <
+
+  > footer [gap=sm]:
+    !> divider
+    > flex [dir=col dir^tablet=row justify=between gap=sm]:
+      > text.caption: © 2026 Lumen Goods <
+      > links [gap=md]:
+        - #'Shipping'[url="https://example.com/shipping"]
+        - #'Returns'[url="https://example.com/returns"]
+      <
+    <
+  <
+<< document

@@ -1,0 +1,28 @@
+>> props:
+  title: String
+  page: String
+  body: String
+  next: String
+<< props
+>> script:
+  type Note = { message: String, place: String }
+  state draft = ""
+  state saves = 0
+  action save(entry: Note) {
+    saves += 1
+  }
+<< script
+
+>> document:
+  > heading.1: &title <
+  > disclosure [label="About notes"]:
+    > text: Notes stay on this page. <
+  < disclosure
+  > form [on.submit=@save]:
+    !> field [name="message" label="Note" type=textarea bind=&draft required data.autocomplete="off"]
+    !> field [name="place" label="Place" type=radio value="Forest" options="Forest | Lake"]
+    > button [on.press=@form.submit]: Save <
+  < form
+  > text [part="draft"]: &draft <
+  > text [part="count"]: Saves &saves <
+<< document

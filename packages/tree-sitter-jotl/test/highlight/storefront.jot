@@ -1,0 +1,58 @@
+% Highlighting checks: each `^` names the capture of the token above it.
+>> meta [title="Lumen"]
+% <- keyword
+%  ^ keyword
+%        ^ attribute
+%              ^ string
+>> document:
+  > heading.2 [align=center]: Welcome <
+% ^ punctuation.special
+%   ^ tag
+%           ^ type
+%              ^ attribute
+%                    ^ constant
+%                             ^ title
+%                                     ^ punctuation.special
+  > button.primary [on.press=@navigate("/cart") data.testid="cart"]: Cart (&cart.count) <
+%                   ^ attribute
+%                      ^ attribute
+%                            ^ function.builtin
+%                                      ^ string
+%                                                                          ^ variable.special
+  > button [on.press=@addToCart($p.id, 2)]: Add <
+%                    ^ function
+%                               ^ variable
+%                                      ^ number
+  > grid.flow [cols^tablet=2 gap=16px]:
+%                  ^ operator
+%                   ^ constant
+%                                ^ number
+    ~ for (&products as $p):
+%   ^ keyword
+%          ^ variable.special
+%                    ^ keyword
+%                       ^ variable
+      - **New** /> badge.success: In stock </ and `code` % not a comment
+%     ^ punctuation.list_marker
+%       ^ emphasis.strong
+%               ^ punctuation.special
+%                  ^ tag
+%                        ^ type
+%                                          ^ punctuation.special
+%                                                 ^ text.literal
+    ~<
+%   ^ keyword
+  < grid.flow
+% ^ punctuation.special
+%   ^ tag
+  ~ if (&cart.count == 0):
+% ^ keyword
+%                   ^ operator
+%                      ^ number
+    > text: _Empty_ and #'see more'[url="/shop"] <
+%           ^ emphasis
+%                       ^ link_text
+  ~<
+<< document
+% <- keyword
+%  ^ keyword

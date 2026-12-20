@@ -1,0 +1,3 @@
+/* Artwork follows the same appearance as the application and its examples. */
+:root { --logo:var(--logo-light); --file:var(--file-light) }
+:root[data-theme=dark] { --logo:var(--logo-dark); --file:var(--file-dark) }

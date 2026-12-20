@@ -1,0 +1,5 @@
+% Draft §4.10: imports and components are not designed yet (D11, D12).
+>> import [from="./product-card.jot"]: ProductCard
+>> document:
+  > ProductCard [title="..." price=29.99]: <
+<< document

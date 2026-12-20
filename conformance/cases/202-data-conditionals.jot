@@ -1,0 +1,26 @@
+% D35–D36: conditionals and expressions.
+>> document:
+  ~ if (&cart.count == 0):
+    > text: Your cart is empty. <
+  ~ else if (&cart.count == 1):
+    > text: One item in your cart. <
+  ~ else:
+    > text: &cart.count items in your cart. <
+  ~<
+  ~ if (&user.signedIn && !&user.banned):
+    > button [on.press=@navigate("/account")]: Account <
+  ~<
+  ~ if (&user.name == "Ada" || &user.admin):
+    > text: Hello Ada. <
+  ~<
+  ~ if (&products.length > 2):
+    > text: Many products. <
+  ~ else:
+    > text: Few products. <
+  ~<
+  ~ if (&banner):
+    > text: &banner <
+  ~<
+  > text: {&cart.count >= 3 ? "Free shipping" : "Add more for free shipping"} <
+  > text: {(&cart.count > 0) && (&user.signedIn)} <
+<< document

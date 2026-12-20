@@ -1,0 +1,28 @@
+  <section class="intro">
+    <h1>Can a late reply change your profile?</h1>
+    <p>Type a note. Hold a reply, switch accounts, then release it. Watch the name and the note.</p>
+  </section>
+  <div class="layout">
+    <section id="profile" aria-label="Compiled profile">
+      <div class="row cap"><span>feed.jot</span><span id="state">Starting…</span></div>
+      <div id="mount"></div>
+      <p id="out" hidden>Signed out. Sign in to start a fresh session.</p>
+    </section>
+    <section class="panel" aria-label="Service controls">
+      <div class="row"><h2>Service requests</h2><button id="logout" disabled>Sign out</button></div>
+      <dl class="counts">
+        <div><dt>Profile</dt><dd id="profileCount">0</dd></div>
+        <div><dt>Notifications</dt><dd id="noticesCount">0</dd></div>
+        <div><dt>Activity</dt><dd id="activityCount">0</dd></div>
+      </dl>
+      <div class="buttons">
+        <button id="hold" class="primary" disabled>Hold reply</button>
+        <button id="switch" disabled>Switch account</button>
+        <button id="rename" disabled>Change name</button>
+        <button id="fail" disabled>Fail refresh</button>
+      </div>
+      <p id="report" role="status">Loading the compiled Rust model…</p>
+      <p class="help"><strong>Change name</strong> simulates a profile update on the server. Only the profile reloads. Your note and both lists stay put.</p>
+      <p class="help"><strong>Fail refresh</strong> keeps the last good profile on screen. Use <strong>Retry profile</strong> to recover.</p>
+    </section>
+  </div>

@@ -1,0 +1,72 @@
+[
+  {
+    "code": "legacy-syntax",
+    "severity": "error",
+    "message": "`on_press` is not a JOTL v0.5 attribute.",
+    "line": 3,
+    "column": 13,
+    "endLine": 3,
+    "endColumn": 21,
+    "hint": "Write `on.press`."
+  },
+  {
+    "code": "legacy-syntax",
+    "severity": "error",
+    "message": "`^tablet=2` does not name the attribute it overrides.",
+    "line": 4,
+    "column": 18,
+    "endLine": 4,
+    "endColumn": 27,
+    "hint": "v0.5 overrides name their attribute: write `cols^tablet=2`."
+  },
+  {
+    "code": "legacy-syntax",
+    "severity": "error",
+    "message": "Parenthesised breakpoints are v0.4 syntax.",
+    "line": 7,
+    "column": 22,
+    "endLine": 7,
+    "endColumn": 30,
+    "hint": "Write `cols^768px=…` or use a named breakpoint such as `cols^tablet=…`."
+  },
+  {
+    "code": "legacy-syntax",
+    "severity": "error",
+    "message": "`group` is not a JOTL v0.5 tag.",
+    "line": 10,
+    "column": 5,
+    "endLine": 10,
+    "endColumn": 10,
+    "hint": "Use `> flex:` (or a bare tag `> [ … ]:` for a plain wrapper)."
+  },
+  {
+    "code": "legacy-syntax",
+    "severity": "error",
+    "message": "`row` is not a JOTL v0.5 tag.",
+    "line": 13,
+    "column": 5,
+    "endLine": 13,
+    "endColumn": 8,
+    "hint": "Use `> entry:` for a table row, or `> flex [dir=row]:` for a horizontal layout."
+  },
+  {
+    "code": "legacy-syntax",
+    "severity": "error",
+    "message": "`block` is not a JOTL v0.5 tag.",
+    "line": 16,
+    "column": 5,
+    "endLine": 16,
+    "endColumn": 10,
+    "hint": "Use a bare tag: `> [ … ]:`."
+  },
+  {
+    "code": "legacy-syntax",
+    "severity": "error",
+    "message": "`style` is not a JOTL v0.5 attribute.",
+    "line": 19,
+    "column": 11,
+    "endLine": 19,
+    "endColumn": 16,
+    "hint": "Inline styles are gone; use `class=` for web targets or a variant."
+  }
+]

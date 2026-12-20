@@ -1,0 +1,44 @@
+{
+  "reply": "What would you like to make?",
+  "plan": {
+    "title": "Sunday hike",
+    "blocks": [
+      {
+        "kind": "checklist",
+        "heading": "Pack for the trail",
+        "body": "",
+        "rows": [
+          {
+            "label": "Water bottle",
+            "selected": true
+          },
+          {
+            "label": "Trail map",
+            "selected": false
+          },
+          {
+            "label": "Rain jacket",
+            "selected": false
+          }
+        ],
+        "value": 0
+      },
+      {
+        "kind": "choice",
+        "heading": "Pick a start time",
+        "body": "",
+        "rows": [
+          {
+            "label": "7:30 AM",
+            "selected": false
+          },
+          {
+            "label": "9:00 AM",
+            "selected": true
+          }
+        ],
+        "value": 0
+      }
+    ]
+  }
+}

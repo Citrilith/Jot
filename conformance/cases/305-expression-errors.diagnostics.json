@@ -1,0 +1,71 @@
+[
+  {
+    "code": "invalid-expression",
+    "severity": "error",
+    "message": "Arithmetic (`+`) is not supported in expressions.",
+    "line": 3,
+    "column": 11,
+    "endLine": 3,
+    "endColumn": 23,
+    "hint": "Compute the value in the server’s data loader and reference it (D36)."
+  },
+  {
+    "code": "invalid-expression",
+    "severity": "error",
+    "message": "Function calls (`format(…)`) are not supported in expressions.",
+    "line": 4,
+    "column": 11,
+    "endLine": 4,
+    "endColumn": 27,
+    "hint": "Format values in the server’s data loader (D36)."
+  },
+  {
+    "code": "invalid-expression",
+    "severity": "error",
+    "message": "`=` is not an operator in JOTL.",
+    "line": 5,
+    "column": 9,
+    "endLine": 5,
+    "endColumn": 15,
+    "hint": "Compare with `==`."
+  },
+  {
+    "code": "invalid-expression",
+    "severity": "error",
+    "message": "`total` is not a reference.",
+    "line": 7,
+    "column": 11,
+    "endLine": 7,
+    "endColumn": 18,
+    "hint": "Write `&total` for data or `$total` for a loop variable."
+  },
+  {
+    "code": "invalid-expression",
+    "severity": "error",
+    "message": "Comparisons cannot be chained.",
+    "line": 8,
+    "column": 11,
+    "endLine": 8,
+    "endColumn": 25,
+    "hint": "Join them with `&&`, as in `&a < &b && &b < &c`."
+  },
+  {
+    "code": "invalid-expression",
+    "severity": "error",
+    "message": "Actions cannot be used in expressions.",
+    "line": 9,
+    "column": 11,
+    "endLine": 9,
+    "endColumn": 16,
+    "hint": "Actions go in `on.*` attributes."
+  },
+  {
+    "code": "invalid-expression",
+    "severity": "error",
+    "message": "The expression ends too early.",
+    "line": 10,
+    "column": 11,
+    "endLine": 10,
+    "endColumn": 18
+  }
+]

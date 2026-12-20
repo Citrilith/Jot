@@ -1,0 +1,60 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "button",
+      "variant": "secondary",
+      "aria": {
+        "label": "Close dialog",
+        "pressed": {
+          "ref": "isActive",
+          "sigil": "&"
+        }
+      },
+      "content": [
+        "X"
+      ]
+    },
+    {
+      "tag": "image",
+      "attrs": {
+        "src": "chart.png"
+      },
+      "aria": {
+        "label": "Q3 revenue chart"
+      }
+    },
+    {
+      "tag": "text",
+      "variant": "body",
+      "aria": {
+        "live": "polite",
+        "hidden": false,
+        "role": "status"
+      },
+      "content": [
+        "Saved"
+      ]
+    },
+    {
+      "tag": "section",
+      "aria": {
+        "expanded": true
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "Open"
+          ]
+        }
+      ]
+    }
+  ]
+}

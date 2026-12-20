@@ -1,0 +1,12 @@
+[
+  {
+    "code": "unknown-breakpoint",
+    "severity": "error",
+    "message": "Unknown breakpoint `wide`.",
+    "line": 3,
+    "column": 43,
+    "endLine": 3,
+    "endColumn": 47,
+    "hint": "Breakpoints: `tablet`, `desktop`, or a pixel width such as `768px`."
+  }
+]

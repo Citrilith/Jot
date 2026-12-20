@@ -1,0 +1,31 @@
+[
+  {
+    "code": "unknown-directive",
+    "severity": "error",
+    "message": "Unknown directive `>> widget`.",
+    "line": 3,
+    "column": 4,
+    "endLine": 3,
+    "endColumn": 10,
+    "hint": "Directives are `meta`, `style`, `config` and `document`."
+  },
+  {
+    "code": "unsupported-directive",
+    "severity": "error",
+    "message": "`>> script` is not part of JOTL v0.5.",
+    "line": 6,
+    "column": 4,
+    "endLine": 6,
+    "endColumn": 10,
+    "hint": "Client-side script is not supported; data and actions come from the host app (see RULEBOOK §17)."
+  },
+  {
+    "code": "duplicate-directive",
+    "severity": "error",
+    "message": "A file may have only one `>> document:`.",
+    "line": 12,
+    "column": 4,
+    "endLine": 12,
+    "endColumn": 12
+  }
+]

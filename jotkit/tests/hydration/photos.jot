@@ -1,0 +1,11 @@
+>> script:
+  state shore = true
+  derive photo = if shore { "/coast.svg" } else { "/harbor.svg" }
+  action swap() { shore = !shore }
+<< script
+>> document:
+  > main:
+    !> image [src=&photo alt="Coastal reserve" width=800px ratio=1.777778 decoding=async loading=eager fetchPriority=high]
+    > button [on.press=@swap]: Change photo <
+  < main
+<< document

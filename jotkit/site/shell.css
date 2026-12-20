@@ -1,0 +1,24 @@
+/* Website shell. Select only the named parts exposed by the compiled Jot screen. */
+:root {
+  --bg:var(--paper); --fg:var(--light); --sub:var(--muted); --quiet:#536b82; --line:var(--stroke); --rule:#d4dfe9;
+  --panel:#f9fcff; --hover:#f8fbff; --wash:#e6eff9; --accent:var(--gold); --accent-ink:var(--gold); --accent-wash:#dbeaf9;
+  --code:#162e46; --tok-tag:#b12947; --tok-keyword:#7d3ca5; --tok-attr:#93530e; --tok-ref:#145ab1; --tok-name:#156789;
+  --tok-string:#006553; --tok-comment:#586c7f; --tok-number:#136988; --tok-type:#006a70; --error:#a42621; --invalid:#fff0eb;
+  --mono:"SFMono-Regular",Menlo,"Cascadia Mono","Liberation Mono",monospace;
+  --max:1216px; --pad:clamp(20px,5.6vw,88px);
+  color:var(--fg); background:var(--bg); font:16px/1.4 var(--sans); text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased;
+}
+:root[data-theme=dark] {
+  color-scheme:dark; --quiet:#a7bbce; --rule:#32465a;
+  --panel:#142334; --hover:#2d445d; --wash:#203951; --accent-wash:#2a425e;
+  --code:#e9f0fa; --tok-tag:#ff9ca6; --tok-keyword:#d5a2ff; --tok-attr:#ffca87; --tok-ref:#81c1ff; --tok-name:#96cee3;
+  --tok-string:#72daba; --tok-comment:#abbdd1; --tok-number:#95cfff; --tok-type:#9ae5ed; --error:#ff9c89; --invalid:#451e20;
+}
+* { box-sizing:border-box }
+body { margin:0 }
+body.locked { overflow:hidden }
+button,textarea { font:inherit }
+button { touch-action:manipulation; -webkit-tap-highlight-color:transparent }
+a:focus-visible,button:focus-visible,[tabindex]:focus-visible { outline:3px solid var(--focus); outline-offset:3px }
+:where(#site) :where(h1,h2,h3,p,pre) { margin:0 }
+:where(#site) :where(section,main,header,footer,nav,div,article,p) { min-width:0 }

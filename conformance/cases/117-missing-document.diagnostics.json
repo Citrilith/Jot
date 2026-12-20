@@ -1,0 +1,12 @@
+[
+  {
+    "code": "missing-document",
+    "severity": "error",
+    "message": "The file has no `>> document:` directive.",
+    "line": 1,
+    "column": 1,
+    "endLine": 1,
+    "endColumn": 1,
+    "hint": "Add `>> document:` … `<<` around the markup."
+  }
+]

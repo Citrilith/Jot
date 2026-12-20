@@ -1,0 +1,133 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "grid",
+      "variant": "fixed",
+      "attrs": {
+        "cols": [
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          }
+        ],
+        "rows": [
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          }
+        ],
+        "areas": [
+          [
+            "a",
+            "a",
+            "b"
+          ],
+          [
+            "c",
+            null,
+            "b"
+          ],
+          [
+            "c",
+            "d",
+            "d"
+          ]
+        ]
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "attrs": {
+            "area": "a"
+          },
+          "content": [
+            "area a"
+          ]
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "attrs": {
+            "col": {
+              "start": 3,
+              "end": 3
+            },
+            "row": {
+              "start": 2,
+              "end": 3
+            }
+          },
+          "content": [
+            "rows 2 to 3"
+          ]
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "attrs": {
+            "col": {
+              "start": 1,
+              "end": 2
+            },
+            "row": {
+              "start": 3,
+              "end": 3
+            }
+          },
+          "content": [
+            "columns 1 to 2"
+          ]
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "attrs": {
+            "row": {
+              "start": 1,
+              "end": 1
+            }
+          },
+          "content": [
+            "row 1"
+          ]
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "attrs": {
+            "col": {
+              "start": 2,
+              "end": 2
+            }
+          },
+          "content": [
+            "column 2"
+          ]
+        }
+      ]
+    }
+  ]
+}

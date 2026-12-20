@@ -1,0 +1,20 @@
+>> script:
+  state view = "Friends"
+  action share(mode: String) { view = mode }
+<< script
+
+>> document:
+  > card.flat [part="cove"]:
+    > heading.2: Opal Cove <
+    > text: Shared with /> strong: &view </ <
+  < card
+  > popover.primary [part.trigger="accent" label="Change access" title="Who can see this?"]:
+    > button.ghost [part="private" aria.pressed={&view == "Only me"} on.press=@share("Only me")]: Only me <
+    > button.ghost [part="friends" aria.pressed={&view == "Friends"} on.press=@share("Friends")]: Friends <
+    > button.ghost [part="public" aria.pressed={&view == "Everyone"} on.press=@share("Everyone")]: Everyone <
+  < popover
+<< document
+
+>> style:
+  .accent [radius=md]
+<< style

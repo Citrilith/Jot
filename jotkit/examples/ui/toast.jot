@@ -1,0 +1,30 @@
+>> script:
+  state pinned = false
+  state notice = false
+
+  action pin() {
+    pinned = true
+    notice = true
+  }
+  action dismiss() { notice = false }
+  action undo() {
+    pinned = false
+    notice = false
+  }
+<< script
+
+>> document:
+  > heading.2: Opal Cove <
+  > text: {if &pinned { "In your saved walks" } else { "Coastal trail · 2.4 km" }} <
+  > button.primary [class="accent" on.press=@pin]: {if &pinned { "Show notification" } else { "Save walk" }} <
+  ~ if (&notice):
+    > toast.success [duration=8s on.dismiss=@dismiss]:
+      > text: Walk saved <
+      > button.link [on.press=@undo]: Undo <
+    < toast
+  ~<
+<< document
+
+>> style:
+  .accent [radius=md]
+<< style

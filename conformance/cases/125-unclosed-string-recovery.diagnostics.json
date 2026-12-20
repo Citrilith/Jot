@@ -1,0 +1,22 @@
+[
+  {
+    "code": "unclosed-string",
+    "severity": "error",
+    "message": "The string is not closed.",
+    "line": 3,
+    "column": 21,
+    "endLine": 3,
+    "endColumn": 22,
+    "hint": "Add the closing \"."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`middle` is not a valid `align`.",
+    "line": 4,
+    "column": 17,
+    "endLine": 4,
+    "endColumn": 23,
+    "hint": "Values: `start`, `center`, `end`."
+  }
+]

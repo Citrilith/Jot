@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/Citrilith/Jot/security/advisories/new
+    about: Contact the maintainers privately about sensitive security issues.
+  - name: Build your first Jot app
+    url: https://github.com/Citrilith/Jot#build-your-first-app
+    about: Follow the local quick start, then try the four-file example.

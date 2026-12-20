@@ -1,0 +1,16 @@
+>> props:
+  walk: Trail
+<< props
+
+>> script:
+  import TrailCard from "./TrailCard.jot"
+  import { Trail } from "./Walk.jots"
+<< script
+
+>> style:
+  .featured [color=primary fontWeight=bold]
+<< style
+
+>> document:
+  > TrailCard [walk=&walk featured part.distance="featured" forward.distance="mileage" forward.surface="panel"]: <
+<< document

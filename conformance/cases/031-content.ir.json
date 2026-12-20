@@ -1,0 +1,158 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "heading",
+      "variant": "1",
+      "content": [
+        "One"
+      ]
+    },
+    {
+      "tag": "heading",
+      "variant": "2",
+      "content": [
+        "Two"
+      ]
+    },
+    {
+      "tag": "heading",
+      "variant": "3",
+      "content": [
+        "Three"
+      ]
+    },
+    {
+      "tag": "heading",
+      "variant": "4",
+      "content": [
+        "Four"
+      ]
+    },
+    {
+      "tag": "heading",
+      "variant": "5",
+      "content": [
+        "Five"
+      ]
+    },
+    {
+      "tag": "heading",
+      "variant": "6",
+      "attrs": {
+        "align": "center"
+      },
+      "content": [
+        "Six"
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "lead",
+      "content": [
+        "Lead text"
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "muted",
+      "content": [
+        "Muted text"
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "caption",
+      "content": [
+        "Caption text"
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "body",
+      "attrs": {
+        "align": "end"
+      },
+      "content": [
+        "Body text with ",
+        {
+          "tag": "code",
+          "content": [
+            "inline code"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "list",
+      "variant": "bullet",
+      "children": [
+        {
+          "tag": "item",
+          "content": [
+            "Bullet one"
+          ]
+        },
+        {
+          "tag": "item",
+          "content": [
+            "Bullet ",
+            {
+              "tag": "strong",
+              "content": [
+                "two"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "list",
+      "variant": "number",
+      "attrs": {
+        "gap": "sm"
+      },
+      "children": [
+        {
+          "tag": "item",
+          "content": [
+            "First"
+          ]
+        },
+        {
+          "tag": "item",
+          "content": [
+            "Second"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "list",
+      "variant": "none",
+      "children": [
+        {
+          "tag": "item",
+          "content": [
+            "No marker"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "codeblock",
+      "content": [
+        "const total = items.reduce((sum, item) => sum + item.price, 0)"
+      ],
+      "attrs": {
+        "lang": "ts"
+      }
+    }
+  ]
+}

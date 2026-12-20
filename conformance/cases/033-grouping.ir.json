@@ -1,0 +1,74 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "card",
+      "variant": "elevated",
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "Elevated by default"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "card",
+      "variant": "bordered",
+      "attrs": {
+        "pad": "lg"
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "Bordered"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "card",
+      "variant": "flat",
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "Flat"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "bare",
+      "attrs": {
+        "gap": "sm"
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "Bare"
+          ]
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "wrapper"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+>> props:
+  product: Product
+<< props
+
+>> script [type=jot]:
+  import Adjust from "./Adjust.jot"
+  import { Product, limit } from "./bag.jots"
+  import { price } from "./money.jots"
+
+  event change(amount: Int)
+<< script
+
+>> document:
+  > flex [gap=sm]:
+    > text: &product.title · {price(&product.cents)} each <
+    > flex [dir=row align=center gap=sm]:
+      > Adjust [amount=-1 label={"Remove " + &product.title} disabled={&product.count == 0} on.change=@change($event.amount)]: <
+      > text.lead: &product.count <
+      > Adjust [amount=1 label={"Add " + &product.title} disabled={&product.count == &limit} on.change=@change($event.amount)]: <
+    < flex
+  < flex
+<< document

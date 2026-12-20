@@ -1,0 +1,72 @@
+[
+  {
+    "code": "unknown-tag",
+    "severity": "error",
+    "message": "Unknown tag `buton`.",
+    "line": 3,
+    "column": 5,
+    "endLine": 3,
+    "endColumn": 10,
+    "hint": "Did you mean `button`?"
+  },
+  {
+    "code": "unknown-variant",
+    "severity": "error",
+    "message": "`card` has no variant `raised`.",
+    "line": 4,
+    "column": 10,
+    "endLine": 4,
+    "endColumn": 16,
+    "hint": "Variants: `elevated`, `bordered`, `flat`."
+  },
+  {
+    "code": "unknown-attribute",
+    "severity": "error",
+    "message": "`flex` has no attribute `direction`.",
+    "line": 5,
+    "column": 11,
+    "endLine": 5,
+    "endColumn": 20,
+    "hint": "Attributes: `id`, `key`, `class`, `dir`, `gap`, `justify`, `align`, `wrap`, `pad`."
+  },
+  {
+    "code": "unknown-attribute",
+    "severity": "error",
+    "message": "Unknown attribute namespace `foo`.",
+    "line": 8,
+    "column": 11,
+    "endLine": 8,
+    "endColumn": 18,
+    "hint": "Namespaces are `on`, `data` and `aria`."
+  },
+  {
+    "code": "unknown-attribute",
+    "severity": "error",
+    "message": "Unknown event `on.hover`.",
+    "line": 9,
+    "column": 13,
+    "endLine": 9,
+    "endColumn": 21,
+    "hint": "Events: `on.press`, `on.submit`, `on.change`, `on.input`, `on.focus`, `on.blur`."
+  },
+  {
+    "code": "unknown-attribute",
+    "severity": "error",
+    "message": "Unknown accessibility attribute `aria.foo`.",
+    "line": 10,
+    "column": 13,
+    "endLine": 10,
+    "endColumn": 21,
+    "hint": "Use `aria.label`, `aria.role`, `aria.pressed`, `aria.live`, `aria.hidden`, `aria.expanded`."
+  },
+  {
+    "code": "unknown-attribute",
+    "severity": "error",
+    "message": "`button` has no `on.submit` event.",
+    "line": 11,
+    "column": 13,
+    "endLine": 11,
+    "endColumn": 22,
+    "hint": "`on.submit` belongs to `form`."
+  }
+]

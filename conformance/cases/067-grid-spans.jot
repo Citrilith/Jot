@@ -1,0 +1,13 @@
+% Draft §6.2 item spans, in both variants.
+>> document:
+  > grid.flow [cols=3 gap=sm]:
+    > card [span=2]: two slots <
+    > card: one <
+    > card [span=full]: full row <
+  <
+  > grid.fixed [cols=3 gap=sm]:
+    > card [span=2]: two columns <
+    > card: one <
+    > card [span=full]: full row <
+  <
+<< document

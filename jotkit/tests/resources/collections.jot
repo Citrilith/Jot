@@ -1,0 +1,40 @@
+>> script [type=jot]:
+  import { account } from "./feed.jots"
+  import { ApiError } from "app/api"
+
+  state members: String[] = []
+  state shortcuts = ["skip", "load"]
+  derive invited = members.filter(m => m == account.displayName)
+  derive labels = invited.map((m, index) => account.displayName + " #" + toString(index))
+  derive summary = labels.join(", ")
+  derive total = members.reduce((sum, m) => sum + account.user.name.length, 0)
+  derive accepted = members.some(m => m == account.displayName)
+  derive onlyOwner = members.every(m => m == account.user.name)
+  derive nested = members.map(m => [m].some(other => other == "Bea" && other == account.displayName))
+  derive second = nested.get(1) ?? false
+  derive found = shortcuts.some(key => key == "skip" || account.notifications.length > 0)
+  derive allowed = shortcuts.every(key => key != "skip" && account.activity.length > 0)
+  action populate() { members = ["Sam", "Bea", "Sam"] }
+  action show() { shortcuts = ["load"] }
+  action hide() { shortcuts = ["skip", "load"] }
+  action clear() { members = [] }
+<< script
+
+>> document:
+  > button [on.press=@populate]: Invite <
+  > button [on.press=@show]: Reveal <
+  > button [on.press=@hide]: Skip <
+  > button [on.press=@clear]: Clear <
+  ~> boundary:
+    > text: &summary <
+    > text: Total &total <
+    > text: Match &accepted · Owner &onlyOwner <
+    > text: Second &second <
+    > text: Shortcuts &found · &allowed <
+  ~> loading:
+    > text: Waiting <
+  ~> catch (issue: ApiError):
+    > text: $issue.message <
+    > button [on.press=@resource.retry]: Retry <
+  <~
+<< document

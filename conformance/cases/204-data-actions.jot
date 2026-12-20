@@ -1,0 +1,17 @@
+% D38: action arguments from data and the built-in actions.
+>> document:
+  ~ for (&products as $p, $i):
+    > button [on.press=@post("/cart/add", $p.id, $i)]: Add $p.name <
+    > link [url=$p.url]: Details <
+    > card [on.press=@navigate($p.path)]: $p.name <
+  ~<
+  > button [on.press=@back]: Back <
+  > button [on.press=@reload]: Refresh <
+  > button [on.press=@open("https://example.com/help")]: Help <
+  > button [on.press=@open("mailto:help@example.com")]: Email us <
+  > button [on.press=@addToWishlist(&products.0.id, true, &wish.note)]: Save <
+  > form [on.submit=@post("/checkout")]:
+    !> field [type=email name="email" label="Email"]
+    > button.primary [type=submit]: Pay <
+  <
+<< document

@@ -1,0 +1,60 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 768,
+    "desktop": 1200,
+    "wide": 1600
+  },
+  "children": [
+    {
+      "tag": "grid",
+      "variant": "flow",
+      "attrs": {
+        "cols": {
+          "mode": "count",
+          "max": 1
+        }
+      },
+      "responsive": {
+        "cols": [
+          {
+            "min": 768,
+            "value": {
+              "mode": "count",
+              "max": 2
+            }
+          },
+          {
+            "min": 1200,
+            "value": {
+              "mode": "count",
+              "max": 3
+            }
+          },
+          {
+            "min": 1600,
+            "value": {
+              "mode": "count",
+              "max": 4
+            }
+          }
+        ]
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Item"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

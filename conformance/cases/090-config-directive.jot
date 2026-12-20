@@ -1,0 +1,13 @@
+% Draft §8.1: a file's config replaces the breakpoints it inherits (D15).
+>> config:
+  breakpoints {
+    tablet: 768px
+    desktop: 1200px
+    wide: 1600px
+  }
+<<
+>> document:
+  > grid.flow [cols=1 cols^tablet=2 cols^desktop=3 cols^wide=4]:
+    > card: Item <
+  <
+<< document

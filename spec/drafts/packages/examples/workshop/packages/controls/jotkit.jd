@@ -1,0 +1,11 @@
+>> jotkit
+  edition: "0.6"
+  profile: local
+  strict: true
+
+  # package [name: "@workshop/controls" version: "0.2.0"]
+  # exports
+    move: "./Move.jot"
+    theme: "./theme.joss"
+  # dependencies
+    # points [workspace: "@workshop/scoring"]

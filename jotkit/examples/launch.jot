@@ -1,0 +1,282 @@
+>> script [type=jot]:
+  type Task = { id: Int, title: String, owner: String, stage: String, points: Int, urgent: Bool }
+
+  %% One rule drives the release bar and every teammate's totals.
+  fn credit(task: Task) -> Int {
+    task.points
+  }
+
+  fn score(work: Task[]) -> Int {
+    work.reduce((total, task) => total + credit(task), 0)
+  }
+
+  type Lane = { id: String, cards: Task[] }
+  type Member = { id: String, done: Int, total: Int, open: Int }
+  type Change = { id: Int, message: String, before: Task[] }
+  type Size = { value: Int, label: String }
+
+  let people = ["Maya", "Sam", "Kai"]
+  let stages = ["In progress", "To do", "Done"]
+  let sizes: Size[] = [
+    { value: 1, label: "1 point" }, { value: 2, label: "2 points" },
+    { value: 3, label: "3 points" }, { value: 5, label: "5 points" }
+  ]
+
+  state tasks: Task[] = [
+    { id: 1, title: "Polish the board", owner: "Maya", stage: "In progress", points: 3, urgent: true },
+    { id: 2, title: "Test offline saves", owner: "Sam", stage: "In progress", points: 2, urgent: false },
+    { id: 3, title: "Record the trailer", owner: "Kai", stage: "To do", points: 3, urgent: false },
+    { id: 4, title: "Write release notes", owner: "Maya", stage: "To do", points: 1, urgent: false },
+    { id: 5, title: "Add haptics", owner: "Sam", stage: "To do", points: 2, urgent: true },
+    { id: 6, title: "Design the icon", owner: "Kai", stage: "Done", points: 3, urgent: true },
+    { id: 7, title: "Build the tutorial", owner: "Maya", stage: "Done", points: 5, urgent: false },
+    { id: 8, title: "Check dark mode", owner: "Sam", stage: "Done", points: 1, urgent: false }
+  ]
+  state nextId = 9
+  state page = "Board"
+  state query = ""
+  state owner = ""
+  state urgentOnly = false
+  state changes: Change[] = []
+
+  %% Filters affect the board, never the release totals.
+  derive finished = tasks.filter(t => t.stage == "Done")
+  derive earned = score(finished)
+  derive total = score(tasks)
+  derive percent = div(earned * 100, total) catch 0
+  derive search = query.trim().toLowerCase()
+  derive visible = tasks
+    .filter(t => owner == "" || t.owner == owner)
+    .filter(t => !urgentOnly || t.urgent)
+    .filter(t => (t.title + " " + t.owner).toLowerCase().contains(search))
+
+  fn lane(name: String, work: Task[]) -> Lane {
+    { id: name, cards: work.filter(t => t.stage == name) }
+  }
+
+  fn member(name: String, work: Task[]) -> Member {
+    let assigned = work.filter(t => t.owner == name)
+    let closed = assigned.filter(t => t.stage == "Done")
+    { id: name, done: score(closed), total: score(assigned), open: assigned.length - closed.length }
+  }
+
+  derive board = stages.map(name => lane(name, visible))
+  derive team = people.map(name => member(name, tasks))
+  derive recent = changes.reverse()
+
+  action show(name: String) { page = name }
+  action filter(name: String) {
+    owner = name
+    query = ""
+    urgentOnly = false
+    page = "Board"
+  }
+  action priorities() { urgentOnly = !urgentOnly }
+  action byOwner(name: String) { owner = name }
+
+  %% Keep the six latest board snapshots, including edits and deletions.
+  fn remember(history: Change[], before: Task[], message: String) -> Change[] {
+    let revision = (history.last()?.id ?? 0) + 1
+    history.reverse().take(5).reverse().append({ id: revision, message, before })
+  }
+
+  action undo() {
+    if changes.length > 0 {
+      tasks = changes.last()?.before ?? tasks
+      changes = changes.take(changes.length - 1)
+    }
+  }
+
+  action toggle(task: Task) {
+    let closed = task.stage == "Done"
+    let target = if closed { "In progress" } else { "Done" }
+    let verb = if closed { "Reopened " } else { "Finished " }
+    changes = remember(changes, tasks, verb + task.title)
+    tasks = tasks.map(t => if t.id == task.id { { ...t, stage: target } } else { t })
+  }
+
+  %% A drop supplies the last argument. The grip also lists enabled destinations.
+  action move(to: String, task: Task) {
+    if task.stage != to {
+      changes = remember(changes, tasks, "Moved " + task.title + " to " + to)
+      tasks = tasks.map(t => if t.id == task.id { { ...t, stage: to } } else { t })
+    }
+  }
+
+  action flag(task: Task) {
+    let verb = if task.urgent { "Cleared priority for " } else { "Prioritized " }
+    changes = remember(changes, tasks, verb + task.title)
+    tasks = tasks.map(t => if t.id == task.id { { ...t, urgent: !t.urgent } } else { t })
+  }
+
+  %% Edit a draft. The board changes only after a successful save.
+  state editing = 0
+  state title = ""
+  state assignedTo = "Maya"
+  state status = "To do"
+  state points = 2
+  state priority = false
+
+  action create() {
+    editing = 0
+    title = ""
+    assignedTo = if owner == "" { "Maya" } else { owner }
+    status = "To do"
+    points = 2
+    priority = urgentOnly
+    page = "Edit"
+  }
+
+  action edit(task: Task) {
+    editing = task.id
+    title = task.title
+    assignedTo = task.owner
+    status = task.stage
+    points = task.points
+    priority = task.urgent
+    page = "Edit"
+  }
+
+  derive otherTitles = tasks.filter(t => t.id != editing).map(t => t.title.toLowerCase())
+
+  fn validTitle(value: String, titles: String[]) -> Validation {
+    if value.trim().length < 3 { return Err("Use at least three characters.") }
+    if titles.some(other => other == value.trim().toLowerCase()) {
+      return Err("A task with this name already exists.")
+    }
+  }
+
+  action save() {
+    let creating = editing == 0
+    let id = if creating { nextId } else { editing }
+    let name = title.trim()
+    let draft: Task = { id, title: name, owner: assignedTo, stage: status, points, urgent: priority }
+    if creating {
+      changes = remember(changes, tasks, "Added " + name)
+      tasks = tasks.append(draft)
+      nextId += 1
+    } else {
+      changes = remember(changes, tasks, "Edited " + name)
+      tasks = tasks.map(t => if t.id == id { draft } else { t })
+    }
+    query = ""
+    owner = ""
+    urgentOnly = false
+    page = "Board"
+  }
+
+  derive originalTitle = tasks.filter(task => task.id == editing).last()?.title ?? title
+
+  action remove() {
+    if editing != 0 {
+      changes = remember(changes, tasks, "Removed " + originalTitle)
+      tasks = tasks.filter(t => t.id != editing)
+      page = "Board"
+    }
+  }
+<< script
+
+>> document:
+  ~ if (&page == "Edit"):
+    > flex [dir=row align=center justify=between gap=sm part="head"]:
+      > heading.1: {if &editing == 0 { "New task" } else { "Edit task" }} <
+      > button.ghost [size=sm part="cancel" on.press=@show("Board")]: Cancel <
+    < flex
+    > form [part="task-form" on.submit=@save]:
+      !> field [label="Task" placeholder="What needs to happen?" required maxLength=64 validate=validTitle validateWith=&otherTitles bind=&title]
+      !> field [type=select label="Owner" options=&people bind=&assignedTo]
+      !> field [type=select label="Stage" options=&stages bind=&status]
+      !> field [type=select label="Effort" options=&sizes bind=&points]
+      !> field [type=checkbox label="High priority" bind=&priority]
+      > button.primary [on.press=@form.submit]: Save task <
+    < form
+    ~ if (&editing != 0):
+      > dialog.ghost [part="remove" label="Delete task" title="Remove this task?" cancel="Keep"]:
+        > text: You can restore “&originalTitle” with Undo. <
+        > button.danger [on.press=@remove]: Remove <
+      < dialog
+    ~<
+  ~ else:
+    > flex [dir=row align=center justify=between gap=sm part="head"]:
+      > heading.1: Tide launch <
+      > button.primary [size=sm part="add" on.press=@create aria.label="Add task"]: + Task <
+    < flex
+    > card [part="summary" gap=sm pad=sm]:
+      > flex [part="completion" aria.live=polite dir=row justify=between gap=xs]:
+        > text: &percent% complete <
+        > text: /> strong: &earned / &total pts </ <
+      < flex
+      ~ if (&total > 0):
+        !> progress [value=&earned max=&total aria.label="Launch progress"]
+      ~<
+      > flex [dir=row align=center justify=between part="status"]:
+        > text: &finished.length of &tasks.length {if &tasks.length == 1 { "task" } else { "tasks" }} done <
+        > button.ghost [size=sm part="undo" on.press=@undo disabled={&changes.length == 0}]: Undo <
+      < flex
+    < card
+    > flex [dir=row part="pages"]:
+      > button [aria.pressed={&page == "Board"} on.press=@show("Board")]: Board <
+      > button [aria.pressed={&page == "Team"} on.press=@show("Team")]: Team <
+      > button [aria.pressed={&page == "Activity"} on.press=@show("Activity")]: Activity <
+    < flex
+    ~ if (&page == "Board"):
+      > flex [dir=row part="filters" align=center gap=sm]:
+        !> field [grow=1 part="search" label="Search tasks" placeholder="Find task or owner" bind=&query]
+        > button [size=sm part="priority" aria.label="High priority only" aria.pressed=&urgentOnly on.press=@priorities]: High <
+        > popover [size=sm part="owner-filter" label={if &owner == "" { "Owner" } else { &owner }} aria.label="Filter by owner" title="Filter by owner"]:
+          > button.ghost [aria.pressed={&owner == ""} on.press=@byOwner("")]: Everyone <
+          ~ for (&people as $name):
+            > button.ghost [key=$name aria.pressed={&owner == $name} on.press=@byOwner($name)]: $name <
+          ~<
+        < popover
+      < flex
+      ~ if (&owner != "" || &query != "" || &urgentOnly):
+        > flex [dir=row align=center justify=between part="status"]:
+          > text: &visible.length {if &visible.length == 1 { "task" } else { "tasks" }}{if &owner == "" { "" } else { " · " + &owner }} <
+          > button.link [on.press=@filter("")]: Clear filters <
+        < flex
+      ~<
+      ~ if (&visible.length == 0):
+        > text: {if &tasks.length == 0 { "Add a task to start planning." } else { "No matching tasks." }} <
+      ~ else:
+        > grid.flow [part="board" cols="fit 275px" gap=md]:
+          ~ for (&board as $lane):
+            > card.bordered [part="lane" gap=sm pad=sm aria.label=$lane.id on.drop=@move($lane.id)]:
+              > heading.2: $lane.id /> span [part="count"]: $lane.cards.length </ <
+              ~ for ($lane.cards as $task):
+                > flex [dir=row align=center part="task" drag=$task aria.label=$task.title]:
+                  > button.ghost [size=sm part="check" on.press=@toggle($task) aria.pressed={$task.stage == "Done"} aria.label={if $task.stage == "Done" { "Reopen " + $task.title } else { "Complete " + $task.title }}]: {if $task.stage == "Done" { "✓" } else { "○" }} <
+                  > button.ghost [grow=1 part="task-details" on.press=@edit($task) aria.label={"Edit " + $task.title}]: /> strong: $task.title </ /> span [part="meta"]: $task.owner · $task.points pt </ /> span [part="flag"]: {if $task.urgent { "High" } else { "" }} </ <
+                  > slot.actions:
+                    > button.ghost [on.press=@flag($task)]: {if $task.urgent { "Clear priority" } else { "Mark high priority" }} <
+                    > button.ghost [on.press=@edit($task)]: Edit task <
+                  < slot
+                < flex
+              ~<
+            < card
+          ~<
+        < grid
+      ~<
+    ~ else if (&page == "Team"):
+      > text [part="caption"]: Choose a teammate to see their tasks. <
+      ~ for (&team as $person):
+        > card [part="member" gap=xs pad=sm]:
+          > button.ghost [on.press=@filter($person.id) aria.label={"Show " + $person.id}]: /> strong: $person.id </ /> span: $person.open open </ <
+          ~ if ($person.total > 0):
+            !> progress [value=$person.done max=$person.total aria.label=$person.id]
+          ~<
+          > text: $person.done of $person.total points complete <
+        < card
+      ~<
+    ~ else:
+      ~ if (&changes.length == 0):
+        > text: Complete or edit a task to see it here. <
+      ~ else:
+        > text [part="caption"]: Latest changes first. Undo restores the last change. <
+        ~ for (&recent as $change):
+          > text [part="change"]: $change.message <
+        ~<
+      ~<
+    ~<
+  ~<
+<< document

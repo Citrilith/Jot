@@ -1,0 +1,9 @@
+>> props [from="./controls.jots" type="Adjustment"]
+
+>> script [type=jot]:
+  event change(amount: Int)
+<< script
+
+>> document:
+  > button [id="step" aria.label=&label disabled=&disabled on.press=@change(&amount)]: {if &amount < 0 { "−" } else { "+" }} <
+<< document

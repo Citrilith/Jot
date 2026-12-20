@@ -1,0 +1,7 @@
+% D38: destinations from data are checked when rendered.
+>> document:
+  ~ for (&links as $l):
+    > button [on.press=@navigate($l.path)]: $l.label <
+  ~<
+  > button [on.press=@open(&help)]: Help <
+<< document

@@ -1,0 +1,50 @@
+[
+  {
+    "code": "unclosed-block",
+    "severity": "error",
+    "message": "`card` is not closed.",
+    "line": 4,
+    "column": 5,
+    "endLine": 4,
+    "endColumn": 12,
+    "hint": "Add `<` or `< card` after its content."
+  },
+  {
+    "code": "unexpected-closer",
+    "severity": "error",
+    "message": "`<` has no open block to close.",
+    "line": 7,
+    "column": 3,
+    "endLine": 7,
+    "endColumn": 4
+  },
+  {
+    "code": "mismatched-closer",
+    "severity": "error",
+    "message": "The closer names `grid.fixed` but the block is `grid.flow`.",
+    "line": 10,
+    "column": 3,
+    "endLine": 10,
+    "endColumn": 15,
+    "hint": "Write `< grid.flow` or `< grid`."
+  },
+  {
+    "code": "unexpected-closer",
+    "severity": "error",
+    "message": "`<` has no open block to close.",
+    "line": 11,
+    "column": 3,
+    "endLine": 11,
+    "endColumn": 4
+  },
+  {
+    "code": "unclosed-block",
+    "severity": "error",
+    "message": "`card` is not closed.",
+    "line": 12,
+    "column": 3,
+    "endLine": 12,
+    "endColumn": 10,
+    "hint": "Add `<` or `< card` after its content."
+  }
+]

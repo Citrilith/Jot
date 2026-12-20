@@ -1,0 +1,31 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "roomy": 900
+  },
+  "children": [
+    {
+      "tag": "flex",
+      "attrs": {
+        "dir": "col"
+      },
+      "responsive": {
+        "dir": [
+          {
+            "min": 900,
+            "value": "row"
+          }
+        ]
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "File breakpoints win"
+          ]
+        }
+      ]
+    }
+  ]
+}

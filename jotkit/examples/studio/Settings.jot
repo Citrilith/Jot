@@ -1,0 +1,11 @@
+>> script [type=jot]:
+  import { workspace } from "./data.jots"
+<< script
+
+>> document:
+  > flex [gap=sm]:
+    > heading.2: Workspace settings <
+    > text: Banner · &workspace.banner <
+    > text: Saved changes · &workspace.edits <
+  < flex
+<< document

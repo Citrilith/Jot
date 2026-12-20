@@ -1,0 +1,14 @@
+>> script [type=jot]:
+  import { theme, account, panel } from "./owner.jots"
+  state draft = ""
+<< script
+
+>> document:
+  > heading.1: Points &account.points <
+  > text: Dark &theme.dark · Open &panel.expanded <
+  !> field [label="Draft" bind=&draft]
+  !> field [label="Note"]
+  > button [on.press=@account.earn]: Earn <
+  > button [on.press=@theme.toggle]: Theme <
+  > button [on.press=@panel.toggle]: Details <
+<< document

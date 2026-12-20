@@ -1,0 +1,16 @@
+% Draft §2.4: bare tags are neutral wrappers; one without attributes and with one child is elided.
+>> document:
+  > [class="hero" data.testid="hero"]:
+    > heading.1: Kept: it has attributes <
+  <
+  > [pad=md]:
+    > text: Kept: padding is an attribute <
+  <
+  >:
+    > text: Elided: no attributes and one child <
+  <
+  >:
+    > text: Kept: <
+    > text: two children <
+  <
+<< document

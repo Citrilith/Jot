@@ -1,0 +1,18 @@
+% Draft §6.3: every fill form.
+>> document:
+  > grid [cols=2 fill=viewport]:
+    > text: viewport <
+  <
+  > grid [cols=2 fill=parent]:
+    > text: parent <
+  <
+  > grid [cols=2 fill=300px]:
+    > text: exactly 300px <
+  <
+  > grid [cols=2 fill=200px->400px]:
+    > text: between 200px and 400px <
+  <
+  > grid.flow [cols=2 fill="500px max"]:
+    > text: up to 500px <
+  <
+<< document

@@ -1,0 +1,4 @@
+% Draft §4.4 "plus size modifiers": one variant per tag; size is an attribute (D6).
+>> document:
+  > button.primary.lg: Big <
+<< document

@@ -1,0 +1,22 @@
+[
+  {
+    "code": "not-yet-supported",
+    "severity": "error",
+    "message": "`place` is not supported yet.",
+    "line": 5,
+    "column": 13,
+    "endLine": 5,
+    "endColumn": 18,
+    "hint": "Item placement in `grid.flow` is deferred (D8e); items flow in source order."
+  },
+  {
+    "code": "not-yet-supported",
+    "severity": "error",
+    "message": "`place` is not supported yet.",
+    "line": 6,
+    "column": 13,
+    "endLine": 6,
+    "endColumn": 18,
+    "hint": "Item placement in `grid.flow` is deferred (D8e); items flow in source order."
+  }
+]

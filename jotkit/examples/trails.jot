@@ -1,0 +1,51 @@
+>> script:
+  import TrailCard from "./trails/TrailCard.jot"
+  import Featured from "./trails/Featured.jot"
+  import { Trail } from "./trails/Walk.jots"
+
+  let walks: Trail[] = [
+    { id: 1, name: "Opal Cove", kind: "Coastal trail", distance: "2.4 km" },
+    { id: 2, name: "Juniper Ridge", kind: "Summit walk", distance: "5.8 km" },
+    { id: 3, name: "Amber Dunes", kind: "Sunset loop", distance: "3.1 km" }
+  ]
+  state pick = 1
+  state previous = 0
+  derive chosen = walks.filter(w => w.id == pick)
+  derive others = walks.filter(w => w.id != pick)
+
+  action feature(id: Int) {
+    previous = pick
+    pick = id
+  }
+  action undo() {
+    pick = previous
+    previous = 0
+  }
+  action dismiss() { previous = 0 }
+<< script
+
+>> style [from="./trails/guide.joss"]
+>> style:
+  .highlight [color=accent fontSize=xl fontSize^tablet=xxl]
+  .outline [borderColor=accent bg=surface radius=lg]
+<< style
+
+>> document:
+  > heading.1: Weekend walks <
+  > text: Choose a route to put it first. <
+  > flex [gap=md]:
+    ~ for (&chosen as $walk):
+      > Featured [walk=$walk part.mileage="highlight" part.panel="outline"]: <
+    ~<
+    > text [class="caption"]: Other routes <
+    ~ for (&others as $walk):
+      > TrailCard [walk=$walk featured=false on.choose=@feature($event.id)]: <
+    ~<
+  < flex
+  ~ if (&previous != 0):
+    > toast.success [key=&pick on.dismiss=@dismiss part.notice="notice"]:
+      > text [color=primary]: First stop updated <
+      > button.link [color=accent on.press=@undo]: Undo <
+    < toast
+  ~<
+<< document

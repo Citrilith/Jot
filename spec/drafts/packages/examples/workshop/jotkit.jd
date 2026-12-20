@@ -1,0 +1,7 @@
+>> jotkit
+  edition: "0.6"
+  # workspace
+    > members
+      | apps/scoreboard
+      | packages/controls
+      | packages/scoring

@@ -1,0 +1,7 @@
+>> jotkit
+  edition: "0.6"
+  profile: local
+  strict: true
+
+  # style
+    # tokens [colors: require spacing: warn]

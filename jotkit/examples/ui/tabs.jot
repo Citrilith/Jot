@@ -1,0 +1,30 @@
+>> script:
+  state water = true
+  state hat = false
+  state jacket = false
+<< script
+
+>> document:
+  > tabs [part.tablist="accent" aria.label="Trail guide"]:
+    > tab [label="Route" part="cove"]:
+      > heading.2: Opal Cove <
+      > text: Start at the old lighthouse and follow the path to the bay. <
+    < tab
+    > tab [label="Packing" part="pack"]:
+      > heading.2: What to bring <
+      !> field [type=checkbox label="Water bottle" bind=&water]
+      !> field [type=checkbox label="Sun hat" bind=&hat]
+      !> field [type=checkbox label="Light jacket" bind=&jacket]
+    < tab
+    > tab [label="Transit" part="transit"]:
+      > heading.2: Leave the car <
+      > text: Take the harbor shuttle to the lighthouse. <
+      > text [part="ride"]: Harbor Square → Opal Cove <
+      > text [part="times"]: Every 20 minutes · 12 min ride <
+    < tab
+  < tabs
+<< document
+
+>> style:
+  .accent [radius=md]
+<< style

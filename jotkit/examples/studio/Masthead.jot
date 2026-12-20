@@ -1,0 +1,7 @@
+>> script [type=jot]:
+  import { workspace } from "./data.jots"
+<< script
+
+>> document:
+  > heading.1: &workspace.title <
+<< document

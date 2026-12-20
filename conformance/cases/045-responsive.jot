@@ -1,0 +1,16 @@
+% Draft §5.4: attr^breakpoint=value with names and pixel thresholds.
+>> document:
+  > grid [cols=1 cols^tablet=2 cols^desktop=3]:
+    > text: A <
+    > text: B <
+    > text: C <
+  <
+  > grid.fixed [cols=1 cols^768px=2 gap=sm gap^desktop=lg]:
+    > text: D <
+    > text: E <
+  <
+  > flex [dir=col dir^desktop=row gap=md]:
+    > text: F <
+    > text: G <
+  <
+<< document

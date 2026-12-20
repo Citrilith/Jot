@@ -1,0 +1,20 @@
+>> script [type=jot]:
+  state count = 0
+  state step = 2
+
+  fn twice(value: Int) -> Int { value * 2 }
+
+  derive doubled = twice(count)
+  action add(by: Int) { count += by }
+  action reset() { count = 0 }
+<< script
+
+>> document:
+  > heading.1: &count <
+  > text: Double is &doubled <
+  > flex [dir=row gap=sm]:
+    > button [on.press=@add(-1)]: −1 <
+    > button.primary [on.press=@add(&step)]: Add &step <
+    > button.ghost [on.press=@reset disabled={&count == 0}]: Reset <
+  < flex
+<< document

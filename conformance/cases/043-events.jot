@@ -1,0 +1,9 @@
+% Draft §5.3: event handlers, with the form sample completed.
+>> document:
+  > button [on.press=@handleSignup]: Sign up <
+  > form [on.submit=@saveForm]:
+    !> field [type=text on.change=@validate on.blur=@save]
+    !> field [type=search on.input=@filter on.focus=@showSuggestions]
+  <
+  > button [on.press=@addToCart(42, "tote")]: Add <
+<< document

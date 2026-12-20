@@ -1,0 +1,19 @@
+>> script [type=jot]:
+  import Quantity from "./basket/Quantity.jot"
+  import { Product, pantry, adjust, subtotal } from "./basket/bag.jots"
+
+  state products: Product[] = pantry()
+  derive total = subtotal(products)
+
+  action change(product: Product, amount: Int) {
+    products = adjust(products, product.id, amount)
+  }
+<< script
+
+>> document:
+  > heading.1: Market basket <
+  ~ for (&products as $product):
+    > Quantity [product=$product on.change=@change($product, $event.amount)]: <
+  ~<
+  > text.lead [aria.live=polite]: Total &total <
+<< document

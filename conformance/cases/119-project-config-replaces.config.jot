@@ -1,0 +1,7 @@
+% Project configuration used by 119-project-config-replaces.jot: no "wide".
+>> config:
+  breakpoints {
+    tablet: 640px
+    desktop: 1024px
+  }
+<<

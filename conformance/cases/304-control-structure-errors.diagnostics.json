@@ -1,0 +1,72 @@
+[
+  {
+    "code": "unexpected-closer",
+    "severity": "error",
+    "message": "`~ else` has no `~ if` to continue.",
+    "line": 3,
+    "column": 3,
+    "endLine": 3,
+    "endColumn": 10,
+    "hint": "Start with `~ if (…):`."
+  },
+  {
+    "code": "invalid-syntax",
+    "severity": "error",
+    "message": "`~ else if` cannot follow `~ else`.",
+    "line": 10,
+    "column": 3,
+    "endLine": 10,
+    "endColumn": 18,
+    "hint": "`~ else:` must be the last branch."
+  },
+  {
+    "code": "invalid-syntax",
+    "severity": "error",
+    "message": "`&items in $item` is not a loop header.",
+    "line": 13,
+    "column": 10,
+    "endLine": 13,
+    "endColumn": 25,
+    "hint": "Write `~ for (&items as $item):`; JOTL uses `as`, not `in`."
+  },
+  {
+    "code": "invalid-syntax",
+    "severity": "error",
+    "message": "`~ for` needs its list in parentheses.",
+    "line": 16,
+    "column": 3,
+    "endLine": 16,
+    "endColumn": 25,
+    "hint": "Write `~ for (&items as $item):`."
+  },
+  {
+    "code": "invalid-syntax",
+    "severity": "error",
+    "message": "Unknown control flow `~ while`.",
+    "line": 19,
+    "column": 3,
+    "endLine": 19,
+    "endColumn": 16,
+    "hint": "Control flow is `~ for (…):`, `~ if (…):`, `~ else if (…):`, `~ else:` and `~<`."
+  },
+  {
+    "code": "missing-colon",
+    "severity": "error",
+    "message": "`~ if (…)` needs `:`.",
+    "line": 21,
+    "column": 3,
+    "endLine": 21,
+    "endColumn": 12,
+    "hint": "Write `~ if (&a):`."
+  },
+  {
+    "code": "unclosed-control",
+    "severity": "error",
+    "message": "`~ if` is not closed with `~<`.",
+    "line": 24,
+    "column": 5,
+    "endLine": 24,
+    "endColumn": 15,
+    "hint": "Add `~<` after its content."
+  }
+]

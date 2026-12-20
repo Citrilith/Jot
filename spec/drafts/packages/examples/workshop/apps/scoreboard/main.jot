@@ -1,0 +1,15 @@
+%% A single move updates the button and total together.
+>> script [type=jot]:
+  import Move from "controls/move"
+  import { Score, add } from "score"
+
+  state game: Score = { moves: 0 }
+
+  %% Apply a move reported by the child component.
+  action apply(by: Int) { game = add(game, by) }
+<< script
+
+>> document:
+  > text: Moves &game.moves <
+  > Move [score=&game on.change=@apply($event.by)]: <
+<< document

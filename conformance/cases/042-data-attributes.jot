@@ -1,0 +1,4 @@
+% Draft §5.3: data attributes pass through to the IR.
+>> document:
+  > button [data.testid="signup-button" data.analytics="hero-cta"]: Sign up <
+<< document

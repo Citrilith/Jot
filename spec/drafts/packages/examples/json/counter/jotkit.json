@@ -1,0 +1,15 @@
+{
+  "appId": "app-counter-example",
+  "edition": "0.6",
+  "profile": "local",
+  "strict": true,
+  "dependencies": {
+    "controls": {
+      "path": "./packages/controls"
+    }
+  },
+  "package": {
+    "name": "counter",
+    "version": "0.1.0"
+  }
+}

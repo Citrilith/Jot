@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Jot local lockfile · format 1",
+  "description": "The canonical ordering and cross-record constraints in resolution.md also apply.",
+  "type": "object",
+  "required": [
+    "format",
+    "members",
+    "packages"
+  ],
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "members": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/location"
+      }
+    },
+    "packages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/record"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "name": {
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^(?:@[a-z][a-z0-9]*(?:-[a-z0-9]+)*/)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+      "not": {
+        "pattern": "[\\r\\n]"
+      }
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$",
+      "not": {
+        "pattern": "[\\r\\n]"
+      }
+    },
+    "alias": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+      "maxLength": 64,
+      "not": {
+        "anyOf": [
+          {
+            "const": "app"
+          },
+          {
+            "pattern": "[\\r\\n]"
+          }
+        ]
+      }
+    },
+    "subpath": {
+      "type": "string",
+      "pattern": "^(?:\\.|[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:/[a-z][a-z0-9]*(?:-[a-z0-9]+)*)*)$",
+      "maxLength": 160,
+      "not": {
+        "pattern": "[\\r\\n]"
+      }
+    },
+    "file": {
+      "type": "string",
+      "pattern": "^\\./(?:[A-Za-z0-9_][A-Za-z0-9_-]*/)*[A-Za-z0-9_][A-Za-z0-9_-]*\\.(?:jot|jots|joss|jotstyle)$",
+      "not": {
+        "pattern": "[\\r\\n]"
+      }
+    },
+    "exports": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/subpath"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/file"
+      }
+    },
+    "member": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*(?:/[A-Za-z0-9_][A-Za-z0-9_-]*)*$",
+      "not": {
+        "pattern": "[\\r\\n]"
+      }
+    },
+    "location": {
+      "oneOf": [
+        {
+          "const": "."
+        },
+        {
+          "$ref": "#/$defs/member"
+        }
+      ]
+    },
+    "record": {
+      "type": "object",
+      "required": [
+        "path",
+        "name",
+        "version",
+        "exports",
+        "dependencies"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/location"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "exports": {
+          "$ref": "#/$defs/exports"
+        },
+        "dependencies": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/alias"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/location"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

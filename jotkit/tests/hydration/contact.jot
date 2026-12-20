@@ -1,0 +1,58 @@
+>> script:
+  type Topic = { slug: String, title: String }
+  type Channel = { id: Int, name: String }
+  type Entry = { topic: String, email: String, message: String, updates: Bool, channel: Int }
+  let topics: Topic[] = [
+    { slug: "access", title: "Getting started" },
+    { slug: "report", title: "Bug & feedback" }
+  ]
+  let channels: Channel[] = [
+    { id: 4, name: "Web" }, { id: 8, name: "Phone" }
+  ]
+  state answer = ""
+  state note = ""
+  state edits = 0
+  state attempts = 0
+  state toggled = false
+  action edited(input: String) { edits += 1 }
+  action toggle() { toggled = !toggled }
+  fn validMessage(value: String) -> Validation {
+    if value.trim().length < 8 { return Err("Please write a longer message.") }
+  }
+  action submit(entry: Entry) -> Validation {
+    if entry.message == "Simulated rejection" { return Err("Please edit the draft and retry.") }
+    attempts += 1
+    answer = entry.topic + " " + entry.message
+  }
+<< script
+
+>> document:
+  > heading.1: Contact <
+  > button [part="mode" on.press=@toggle]: {if &toggled { "Reset" } else { "Switch" }} <
+  > form [id="contact" on.submit=@submit]:
+    !> field [name="topic" label="Topic" type=select value="access" options=&topics option.value=slug option.label=title required]
+    !> field [name="email" type=email label="Reply email" help="Optional" maxLength=254 placeholder="you@example.com"]
+    !> field [name="message" label="Message" type=textarea rows=5 required minLength=8 maxLength=2000 validate=validMessage bind=&note on.input=@edited data.autocomplete="off"]
+    !> field [name="updates" type=checkbox label="Send updates" value=false]
+    !> field [name="channel" label="Platform" type=radio value=4 options=&channels option.value=id option.label=name]
+    > button.primary [on.press=@form.submit]: Send <
+    > button [on.press=@form.reset]: Clear <
+  < form
+  > text [part="edits"]: Edits &edits <
+  > text [part="attempts"]: Sent &attempts <
+  > text [part="receipt" aria.live=polite]: &answer <
+  > text [part="length"]: Characters {&note.length} <
+  > disclosure [label="Other fields"]:
+    > form [id="more"]:
+      !> field [name="title" type=text label="Title" value="Read only" readonly]
+      !> field [name="term" type=search label="Find" disabled]
+      !> field [name="site" type=url label="Site"]
+      !> field [name="phone" type=tel label="Phone"]
+      !> field [name="code" type=password label="Code" data.autocomplete="new-password"]
+      !> field [name="date" type=date label="Date" min="2025-01-01"]
+      !> field [name="count" type=number label="Count" value=2 min=0 max=10 step=2]
+      !> field [name="kind" type=select label="Kind" options="First | Second" required]
+      > button [on.press=@form.submit]: Check <
+    < form
+  < disclosure
+<< document

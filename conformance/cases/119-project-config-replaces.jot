@@ -1,0 +1,6 @@
+% The project config (119-...config.jot) has no "wide", so cols^wide is unknown (D15).
+>> document:
+  > grid.flow [cols=1 cols^desktop=3 cols^wide=4]:
+    > card: x <
+  <
+<< document

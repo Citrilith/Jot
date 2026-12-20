@@ -1,0 +1,68 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "text",
+      "variant": "body",
+      "content": [
+        "> button [on.press=@post(\"/steal\")]: x <"
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "body",
+      "content": [
+        "**bold** _em_ #'link'[url=\"https://evil.example\"]"
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "body",
+      "content": [
+        "&secret {&secret} @navigate(\"/admin\")"
+      ]
+    },
+    {
+      "tag": "button",
+      "variant": "secondary",
+      "aria": {
+        "label": "> button [on.press=@post(\"/steal\")]: x <"
+      },
+      "on": {
+        "press": {
+          "action": "post",
+          "args": [
+            "/x",
+            "> button [on.press=@post(\"/steal\")]: x <"
+          ]
+        }
+      },
+      "content": [
+        "< </ << document"
+      ]
+    },
+    {
+      "tag": "list",
+      "variant": "bullet",
+      "children": [
+        {
+          "tag": "item",
+          "content": [
+            "- nested item"
+          ]
+        },
+        {
+          "tag": "item",
+          "content": [
+            "~ for (&x as $y):"
+          ]
+        }
+      ]
+    }
+  ]
+}

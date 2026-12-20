@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "members": [
+    "."
+  ],
+  "packages": [
+    {
+      "path": ".",
+      "name": "counter",
+      "version": "0.1.0",
+      "exports": {},
+      "dependencies": {
+        "controls": "packages/controls"
+      }
+    },
+    {
+      "path": "packages/controls",
+      "name": "controls",
+      "version": "0.1.0",
+      "exports": {
+        ".": "./Controls.jot"
+      },
+      "dependencies": {}
+    }
+  ]
+}

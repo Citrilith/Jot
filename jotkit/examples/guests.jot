@@ -1,0 +1,40 @@
+>> script [type=jot]:
+  type Guest = { id: Int, name: String }
+  type Reservation = { guests: String[]? }
+
+  state people: Guest[] = [{ id: 0, name: "Ada" }, { id: 1, name: "Ben" }]
+  state show = true
+  state locked = false
+  state report = "No changes saved"
+
+  action reverse() { people = people.reverse() }
+  action clear() { people = [] }
+  action toggle() { show = !show }
+  action freeze() { locked = !locked }
+
+  action save(entry: Reservation) {
+    let guests = entry.guests ?? []
+    report = if entry.guests == null { "Guest list absent" }
+      else if guests.length == 0 { "Empty guest list" }
+      else { guests.join(", ") }
+  }
+<< script
+
+>> document:
+  > heading.1: Guests <
+  > form [on.submit=@save]:
+    ~ if (&show):
+      ~ for (&people as $person):
+        !> field [name="guests[]" label="Guest" required value=$person.name disabled=&locked]
+      ~<
+    ~<
+    > button.primary [on.press=@form.submit]: Save list <
+    > flex [dir=row wrap gap=sm]:
+      > button [on.press=@reverse]: Reverse <
+      > button [on.press=@clear]: Clear <
+      > button [on.press=@toggle]: {if &show { "Hide" } else { "Show" }} <
+      > button [on.press=@freeze]: {if &locked { "Unlock" } else { "Lock" }} <
+    < flex
+  < form
+  > text [aria.live=polite]: &report <
+<< document

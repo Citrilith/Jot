@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>%%NAME%% · Jot API reference</title>
+<script>
+  const system = matchMedia('(prefers-color-scheme: dark)')
+  function paint() { document.documentElement.dataset.theme = system.matches ? 'dark' : 'light' }
+  paint()
+  system.addEventListener('change',paint)
+</script>
+<style>
+%%TOKENS%%
+*{box-sizing:border-box}
+body{margin:0;color:var(--light);background:var(--paper);font:450 15px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+[hidden]{display:none!important}
+a{color:inherit;text-decoration:none}
+a:hover{color:var(--gold);text-decoration:underline;text-underline-offset:4px}
+a:focus-visible,input:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
+svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.shell{width:min(1130px,92%);margin:auto}
+.top,.brand,.links,.links a,label,article header,nav a{display:flex;align-items:center}
+.top{border-bottom:1px solid var(--stroke);padding:24px 0;justify-content:space-between;gap:12px}
+.brand,.links a,label{gap:9px}
+.brand{font-size:22px;font-weight:810;letter-spacing:-.045em}
+.brand img{display:block;width:28px;height:32px}
+h1{margin:0;font-size:17px;letter-spacing:-.025em;font-weight:580;color:var(--muted)}
+h1::before{content:'/';font-weight:350;margin-right:10px;color:var(--control-border)}
+.links{gap:24px;color:var(--gold);font-size:14px;font-weight:620}
+.layout{--sidebar:clamp(230px,23vw,286px);display:grid;grid-template-columns:var(--sidebar) minmax(0,1fr);gap:22px clamp(36px,6vw,88px);align-items:start;padding:40px 0 80px}
+aside{grid-column:1;position:sticky;top:20px;max-height:calc(100svh - 40px);display:flex;flex-direction:column;gap:20px;min-width:0}
+label{padding:0 14px;min-height:46px;background:var(--control-surface);border:1px solid var(--control-border);border-radius:13px;color:var(--muted)}
+label:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+input{background:none;color:var(--light);font:inherit;min-width:0;width:100%;border:0;padding:0}
+input:focus-visible{outline:0}
+input::placeholder{color:var(--muted)}
+details{min-height:0}summary{display:none}.arrow{white-space:nowrap}
+nav{max-height:100%;overflow:auto;scrollbar-width:thin;padding:0 6px 7px}
+nav a{padding:7px 11px;justify-content:space-between;gap:6px;line-height:1.42;border-radius:9px;font-weight:540;overflow-wrap:anywhere}
+nav a:hover,nav a[aria-current]{background:var(--accent-bg);color:var(--gold);text-decoration:none}
+nav a.file{padding-top:10px;padding-bottom:10px;font-weight:710;letter-spacing:-.02em}
+nav div+div{margin-top:13px;padding-top:12px;border-top:1px solid var(--stroke)}
+nav small,.line,article small{font-size:12px;color:var(--muted);font-weight:520;white-space:nowrap}
+main{grid-column:2;min-width:0}
+article,section{scroll-margin-top:22px;overflow-wrap:anywhere}
+section+section{margin-top:54px}
+h2,h3,h4,p,pre,dl,dd{margin:0}
+h2{font-size:clamp(30px,3.6vw,44px);line-height:1.14;letter-spacing:-.05em;font-weight:760}
+p,.intro,dd{white-space:pre-wrap;color:var(--muted)}
+.intro{font-size:17px;margin:10px 0 28px}
+article{margin:20px 0 0;padding:24px 27px;border-radius:19px;border:1px solid var(--rim);background:var(--raised);box-shadow:0 4px 14px #152b4310}
+article:target{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus),var(--filter-shadow)}
+article header{gap:10px;justify-content:space-between;margin-bottom:15px}
+h3{font-weight:720;letter-spacing:-.035em;line-height:1.22;font-size:23px;min-width:0}
+article small{font-weight:650;color:var(--success-ink)}
+.line{margin-left:auto;font-variant-numeric:tabular-nums}
+code{font:550 14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--gold)}
+pre{padding:11px 14px;background:var(--control-surface);border-radius:10px;white-space:pre-wrap}
+pre+p,article p+p{margin-top:13px}
+h4{margin:18px 0 7px;font-size:14px;font-weight:680}
+dl div{display:grid;grid-template-columns:minmax(min-content,29%) minmax(0,1fr);gap:18px;padding:9px 0;border-top:1px solid var(--stroke)}
+dl div:last-child{padding-bottom:0}
+dt,dd{min-width:0;overflow-wrap:anywhere}
+.example code{color:var(--success-ink)}
+.deprecated{color:var(--danger-ink)}
+.skip{position:absolute;top:-90px}.skip:focus{top:6px;background:var(--control-surface);padding:10px;z-index:1}
+@media(max-width:760px){
+  .shell{width:calc(100% - 32px)}.top{padding:18px 0;flex-wrap:wrap}
+  .links{gap:16px;font-size:13px}.brand{font-size:20px}.brand img{width:22px;height:26px}h1{font-size:15px}
+  .layout{display:flex;flex-direction:column;gap:26px;padding-top:22px}
+  main,aside{width:100%}aside{position:static;max-height:none;gap:12px}
+  summary{display:list-item;cursor:pointer;font-weight:620;font-size:14px;color:var(--gold);padding:9px 4px}
+  nav{max-height:min(288px,38svh);padding:0 2px}
+  nav a{font-size:14px;min-height:40px}label{font-size:16px}
+  article{padding:19px 17px;border-radius:16px;margin-top:16px}h3{font-size:21px}
+  dl div{grid-template-columns:1fr;gap:3px}
+  .intro{font-size:16px;margin-bottom:22px}
+  code{font-size:13px}
+}
+@media print{aside,.links,.skip{display:none}.layout{display:block}article{break-inside:avoid;box-shadow:none;border:1px solid}}
+</style>
+</head>
+<body>
+<div class="shell">
+<a class="skip" href="#declarations">Skip to declarations</a>
+<header class="top">
+  <div class="brand"><picture><source media="(prefers-color-scheme: dark)" srcset="data:image/svg+xml;base64,%%DARK%%"><img src="data:image/svg+xml;base64,%%LIGHT%%" alt=""></picture>Jot<h1>API reference</h1></div>
+  <div class="links"><a href="API.md" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 14v6h16v-6"/></svg>Markdown</a><a href="api.json" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H7v6l-3 3 3 3v6h2m6-18h2v6l3 3-3 3v6h-2"/></svg>JSON</a></div>
+</header>
+<div class="layout">
+<aside>
+  <label hidden id="search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" placeholder="Search declarations" aria-label="Search declarations" autocomplete="off"></label>
+  <span hidden id="status" role="status"></span>
+%%SCREEN%%
+</div>
+</div>
+<script>
+  const nav = document.querySelector('nav')
+  const index = document.querySelector('details')
+  const small = matchMedia('(max-width:760px)')
+  function compact() { index.open = !small.matches }
+  compact()
+  small.addEventListener('change',compact)
+  const field = document.querySelector('input')
+  const links = [...nav.querySelectorAll('a')]
+  const byId = new Map(links.map(a => [a.hash.slice(1),a]))
+  const articles = [...document.querySelectorAll('article')]
+  const sections = [...document.querySelectorAll('main section')]
+  const content = articles.map(el => [el,(el.dataset.kind+' '+el.textContent).toLowerCase()])
+  function filter() {
+    const terms = field.value.trim().toLowerCase().split(/\s+/)
+    const all = field.value.trim()===''
+    if (!all && !small.matches && document.querySelector('main').getBoundingClientRect().top<0) {
+      document.querySelector('main').scrollIntoView()
+    }
+    let matches = 0
+    for (const [item,text] of content) {
+      item.hidden = !terms.every(t=>text.includes(t))
+      byId.get(item.id).hidden = item.hidden
+      if (!item.hidden) matches++
+    }
+    for (const file of sections) {
+      file.hidden = !all && !file.querySelector('article:not([hidden])')
+      byId.get(file.id).parentElement.hidden = file.hidden
+    }
+    document.querySelector('#empty').hidden = all || matches>0
+    const status = document.querySelector('#status')
+    status.hidden = all
+    status.textContent = matches + (matches===1 ? ' result' : ' results')
+  }
+  function locate() {
+    const id = location.hash.slice(1)
+    const item = document.getElementById(id)
+    if (item?.closest('[hidden]') && byId.has(id)) {
+      field.value = ''
+      filter()
+      item.scrollIntoView()
+    }
+    for (const link of links) {
+      if (link===byId.get(id)) link.setAttribute('aria-current','location')
+      else link.removeAttribute('aria-current')
+    }
+  }
+  document.querySelector('#search').hidden = false
+  field.addEventListener('input',filter)
+  addEventListener('hashchange',locate)
+  locate()
+</script>
+</body>
+</html>

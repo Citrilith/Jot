@@ -1,0 +1,54 @@
+>> script [type=jot]:
+  import { account } from "./feed.jots"
+  import { ApiError } from "app/api"
+
+  state draftName = ""
+  state saving = false
+  state saveError: ApiError? = null
+  derive message = saveError?.message ?? ""
+  derive welcome = "Hello, " + account.displayName
+
+  action clearError() { saveError = null }
+
+  async action save() {
+    if saving { return }
+    let submitted = draftName
+    saving = true
+    saveError = null
+    let updated = await account.rename(submitted.trim()) catch err {
+      if draftName == submitted { saveError = err }
+      saving = false
+      return
+    }
+    if draftName == submitted { draftName = updated.name }
+    saving = false
+  }
+<< script
+
+>> document:
+  ~> boundary:
+    > heading.1: &welcome <
+    > form [key=&account.user.id on.submit=@save]:
+      !> field [name="name" label="New name" bind=&draftName on.input=@clearError required minLength=2]
+      ~> if (&message != ""):
+        > text [aria.live=polite color=danger]: &message <
+      <~
+      > button.primary [on.press=@form.submit disabled=&saving]: {if &saving { "Saving…" } else { "Save name" }} <
+    < form
+    ~> boundary:
+      > text: Notifications &account.notifications.length · Activity &account.activity.length <
+    ~> loading:
+      > text: Loading lists… <
+    ~> catch (err: ApiError):
+      > text: $err.message <
+      > button [on.press=@resource.retry]: Retry lists <
+    <~
+  ~> loading:
+    > text: Loading profile… <
+  ~> refreshing:
+    > text: Checking profile… <
+  ~> catch (err: ApiError):
+    > text: $err.message <
+    > button [on.press=@resource.retry]: Retry profile <
+  <~
+<< document

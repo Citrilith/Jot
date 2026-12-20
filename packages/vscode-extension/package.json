@@ -1,0 +1,160 @@
+{
+  "name": "jotlang-language",
+  "displayName": "JOTLANG Language Support",
+  "description": "Jot and JotScript IntelliSense, signature help and generated API documentation, with highlighting and diagnostics for Joss and JotData.",
+  "version": "0.8.0",
+  "publisher": "jotl",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "jotlang",
+    "jotl",
+    "markup",
+    "html",
+    "templating"
+  ],
+  "icon": "icons/jotl-logo.png",
+  "galleryBanner": {
+    "color": "#0F1D2E",
+    "theme": "dark"
+  },
+  "activationEvents": [],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "jotlang.showApiDocs",
+        "title": "Jot: Show API Reference",
+        "enablement": "editorLangId == jotlang || editorLangId == jotscript"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "jotlang.showApiDocs", "when": "editorLangId == jotlang || editorLangId == jotscript" }
+      ]
+    },
+    "languages": [
+      {
+        "id": "jotlang",
+        "aliases": [
+          "JOTLANG",
+          "JOTL",
+          "jotlang",
+          "jotl"
+        ],
+        "extensions": [
+          ".jot"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/jotl-logo.png",
+          "dark": "./icons/jotl-logo.png"
+        }
+      },
+      {
+        "id": "jotscript",
+        "aliases": ["JotScript"],
+        "extensions": [".jots"],
+        "configuration": "./jotscript-configuration.json"
+      },
+      {
+        "id": "joss",
+        "aliases": ["Joss", "Jot Style Sheet"],
+        "extensions": [".joss", ".jotstyle"],
+        "configuration": "./joss-configuration.json"
+      },
+      {
+        "id": "jotdata",
+        "aliases": ["JotData", "JD"],
+        "extensions": [".jd"]
+      },
+      {
+        "id": "jotlang-v04",
+        "aliases": [
+          "JOTL v0.4",
+          "jotlang-v04"
+        ],
+        "configuration": "./legacy-configuration.json",
+        "icon": {
+          "light": "./icons/jotl-logo.png",
+          "dark": "./icons/jotl-logo.png"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "jotlang",
+        "scopeName": "source.jotlang",
+        "path": "./syntaxes/jotlang.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.jotscript": "jotscript",
+          "meta.embedded.block.joss": "joss"
+        }
+      },
+      {
+        "language": "jotscript",
+        "scopeName": "source.jotscript",
+        "path": "./syntaxes/jotscript.tmLanguage.json"
+      },
+      {
+        "language": "joss",
+        "scopeName": "source.joss",
+        "path": "./syntaxes/joss.tmLanguage.json"
+      },
+      {
+        "language": "jotdata",
+        "scopeName": "source.jotdata",
+        "path": "./syntaxes/jotdata.tmLanguage.json"
+      },
+      {
+        "language": "jotlang-v04",
+        "scopeName": "source.jotlang-v04",
+        "path": "./syntaxes/jotlang-v04.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "type": "object",
+      "title": "JOTLANG",
+      "properties": {
+        "jotlang.trace.server": {
+          "scope": "window",
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Traces the communication between VS Code and the JOTLANG language server."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node ../lsp/build.mjs && node esbuild.js",
+    "watch": "node esbuild.js --watch",
+    "vscode:prepublish": "npm run build",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "node --test test/*.test.cjs",
+    "package": "vsce package --allow-missing-repository --no-dependencies"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.80.0",
+    "@vscode/vsce": "^2.22.0",
+    "esbuild": "^0.28.0",
+    "typescript": "^5.4.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Citrilith/Jot.git"
+  },
+  "license": "MIT"
+}

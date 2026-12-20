@@ -1,0 +1,28 @@
+>> script [type=jot]:
+  import { account } from "./feed.jots"
+  import { ApiError } from "app/api"
+  state note = ""
+  derive title = "Welcome, " + account.displayName
+<< script
+
+>> document:
+  ~> boundary:
+    > heading.1: &title <
+    !> field [label="Personal note" bind=&note]
+    ~> boundary:
+      > text: Notifications &account.notifications.length <
+    ~> loading:
+      > text: Loading notifications… <
+    ~> catch (err: ApiError):
+      > text: $err.message <
+      > button [on.press=@resource.retry]: Retry notifications <
+    <~
+  ~> loading:
+    > text: Loading profile… <
+  ~> refreshing:
+    > text: Checking profile… <
+  ~> catch (err: ApiError):
+    > text: $err.message <
+    > button [on.press=@resource.retry]: Retry profile <
+  <~
+<< document

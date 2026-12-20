@@ -1,0 +1,15 @@
+% Draft §6.1: ..N repeats a track.
+>> document:
+  > grid.fixed [cols="fixed 120px..5"]:
+    > text: five 120px columns <
+  <
+  > grid.fixed [cols="flex..3"]:
+    > text: three equal flex columns <
+  <
+  > grid.fixed [cols="fixed 100px->500px..5"]:
+    > text: five bounded tracks <
+  <
+  > grid.fixed [cols="fixed 60px | flex..2 | fixed 60px"]:
+    > text: mixed <
+  <
+<< document

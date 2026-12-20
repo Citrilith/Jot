@@ -1,0 +1,117 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "image",
+      "attrs": {
+        "src": "tote.jpg",
+        "alt": "Canvas tote",
+        "ratio": 1.3333333333333333,
+        "fit": "contain"
+      }
+    },
+    {
+      "tag": "image",
+      "attrs": {
+        "url": "banner.png",
+        "alt": "Banner",
+        "ratio": 2.5
+      }
+    },
+    {
+      "tag": "image",
+      "attrs": {
+        "src": "logo.png",
+        "alt": "Logo",
+        "width": 120,
+        "height": 40
+      }
+    },
+    {
+      "tag": "text",
+      "variant": "body",
+      "content": [
+        {
+          "tag": "icon",
+          "attrs": {
+            "name": "star"
+          }
+        },
+        " 4.8 from ",
+        {
+          "tag": "avatar",
+          "attrs": {
+            "name": "Ada"
+          }
+        },
+        " Ada"
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "body",
+      "content": [
+        {
+          "tag": "badge",
+          "variant": "neutral",
+          "content": [
+            "Neutral"
+          ]
+        },
+        " ",
+        {
+          "tag": "badge",
+          "variant": "info",
+          "content": [
+            "Info"
+          ]
+        },
+        " ",
+        {
+          "tag": "badge",
+          "variant": "success",
+          "content": [
+            "OK"
+          ]
+        },
+        " ",
+        {
+          "tag": "badge",
+          "variant": "warning",
+          "content": [
+            "Low"
+          ]
+        },
+        " ",
+        {
+          "tag": "badge",
+          "variant": "danger",
+          "content": [
+            "Out"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "body",
+      "content": [
+        "Updated ",
+        {
+          "tag": "time",
+          "attrs": {
+            "value": "2026-04-18T09:30:00Z"
+          },
+          "content": [
+            "this morning"
+          ]
+        }
+      ]
+    }
+  ]
+}

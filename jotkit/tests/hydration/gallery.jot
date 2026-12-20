@@ -1,0 +1,9 @@
+>> document:
+  > heading.1: Field notes <
+  > text: Choose a photograph. <
+  > link [url="/coast.webp" data.gallery="walks" data.photo="coast"]: The coast <
+  > link [url="/ridge.webp" data.gallery="walks" data.photo="ridge"]: Ridge trail <
+  > disclosure [label="About this collection"]:
+    > text: The photos open directly even without scripts. <
+  < disclosure
+<< document
