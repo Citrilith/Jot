@@ -146,3 +146,70 @@ it('refuses to compare reloaded reports that lack private comparison details', (
   const a = snapshot(local(undo))
   expect(() => compareBehavior(JSON.parse(JSON.stringify(a)), a)).toThrow(/original review snapshots/)
 })
+
+it('distinguishes imported signatures and deferred input types from a validated sample', () => {
+  const screen = snapshot(playlist, 'template')
+  expect(screen.coverage?.sample).toBe('none')
+  expect(screen.coverage?.inputs).toMatchObject([{ name: 'tracks', origin: 'declared', value: 'deferred' }])
+  expect(screen.coverage?.handlers).toMatchObject([{
+    name: 'play', origin: 'imported', resolution: 'host', parameters: ['Int'],
+  }])
+  expect(screen.coverage?.handlers[0]?.uses).toHaveLength(2)
+})
+
+it('marks inferred state and typed local declarations separately, including conditional reads', () => {
+  const source = local(undo.replace('Undo', '{if &prompt { "Edit" } else { "Save" }}'))
+    .replace('state volume =', 'state volume: Int =')
+  const screen = snapshot(source)
+  expect(screen.coverage?.inputs).toMatchObject([
+    { name: 'volume', origin: 'declared', type: 'Int', value: 'local' },
+    { name: 'previous', origin: 'inferred', type: 'Int', value: 'local' },
+    { name: 'prompt', origin: 'inferred', type: 'Bool', value: 'local', uses: [{ line: 11 }] },
+  ])
+  expect(screen.coverage?.handlers).toMatchObject([{ name: 'undo', origin: 'declared', resolution: 'local' }])
+})
+
+it('never infers a contract from supplied data or silently reads a nearby file', () => {
+  const dir = mkdtempSync(join(root, 'context-'))
+  const path = join(dir, 'main.jot'), dataFile = join(dir, 'main.data.json')
+  writeFileSync(join(dir, 'jotkit.jd'), '>> jotkit [edition: "0.6" profile: template]')
+  writeFileSync(path, '>> document:\n  > button [part="edit" on.press=@edit(&id)]: &title <\n<<')
+  writeFileSync(dataFile, '{"id":83952,"title":"private title"}')
+  const source = reviewProjectFile(path)
+  expect(source.coverage?.sample).toBe('none')
+  expect(source.coverage?.inputs).toMatchObject([
+    { name: 'id', origin: 'unavailable', type: 'Unknown', value: 'unverified' },
+    { name: 'title', origin: 'unavailable', type: 'Unknown', value: 'unverified' },
+  ])
+  expect(source.coverage?.handlers).toMatchObject([{ name: 'edit', origin: 'unavailable', resolution: 'unknown' }])
+  const untyped = reviewProjectFile(path, { dataFile })
+  expect(untyped.coverage?.sample).toBe('checked')
+  expect(untyped.coverage?.inputs.every(i => i.value === 'unverified')).toBe(true)
+  const contracts = { props: { id: 'Int', title: 'String' }, actions: { edit: ['Int'] } }
+  const valid = reviewProjectFile(path, { ...contracts, dataFile })
+  expect(valid.coverage?.inputs).toMatchObject([
+    { name: 'id', origin: 'supplied', type: 'Int', value: 'validated' },
+    { name: 'title', origin: 'supplied', type: 'String', value: 'validated' },
+  ])
+  expect(valid.coverage?.handlers).toMatchObject([{ name: 'edit', origin: 'supplied', resolution: 'host' }])
+  expect(JSON.stringify(valid)).not.toMatch(/83952|private title/)
+  writeFileSync(dataFile, '{}')
+  const invalid = reviewProjectFile(path, { ...contracts, dataFile })
+  expect(invalid.coverage?.sample).toBe('rejected')
+  expect(invalid.coverage?.inputs.every(i => i.value === 'unverified')).toBe(true)
+  expect(invalid.diagnostics.map(d => d.code)).toEqual(['missing-input', 'missing-input'])
+  expect(compareBehavior(valid, invalid).status).toBe('invalid')
+})
+
+it('keeps untyped reads visible in a branch skipped by the sample', () => {
+  const dir = mkdtempSync(join(root, 'branch-'))
+  const path = join(dir, 'main.jot'), dataFile = join(dir, 'data.jd')
+  writeFileSync(join(dir, 'jotkit.jd'), '>> jotkit [edition: "0.6" profile: template]')
+  writeFileSync(path, '>> document:\n  ~> if (&show):\n    > text: &detail <\n  <~\n<<')
+  writeFileSync(dataFile, '>> [show: false]')
+  const r = reviewProjectFile(path, {dataFile, props: { show: 'Bool' }})
+  expect(r.coverage?.inputs).toMatchObject([
+    { name: 'show', origin: 'supplied', value: 'validated' },
+    { name: 'detail', origin: 'unavailable', value: 'unverified' },
+  ])
+})

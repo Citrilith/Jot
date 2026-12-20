@@ -1,12 +1,14 @@
 // Compare two saved 0.6 screens without running either application.
 import { parseArgs } from 'node:util'
 
-const usage = 'Usage: node jotkit/tools/review.mjs before/main.jot after/main.jot [--json]'
+const usage = `Usage: node jotkit/tools/review.mjs before/main.jot after/main.jot [--data sample.jd] [--json]
+       node jotkit/tools/review.mjs --inspect main.jot [--data sample.jd] [--json]`
 const requirements = 'Use Jot 0.6 with the local or template profile in each jotkit.jd or jotkit.json.'
 const help = `${usage}
 
 ${requirements}
-The report compares event bindings in source. It cannot verify runtime data or host behavior.
+Use --inspect to list input types and handler signatures for one screen.
+Supply a JD or JSON template sample with --data. Host code is never run.
 A valid comparison exits 0 even when behavior changes. Check failures exit 1.
 Use --json for the full control inventory and unmatched locations.`
 
@@ -39,9 +41,40 @@ function describe(side, control, kind) {
   return `  ${side}  ${where(location)}  ${name}${aria}  on.${event} → @${target}(${args})  ·  ${details.join(' · ')}`
 }
 
+function evidence(screen) {
+  if (!screen.coverage) return 'Inspection unavailable. Fix the reported errors and try again.'
+  if (screen.profile === 'local') return 'Local types checked. Live inputs and host effects unverified.'
+  switch (screen.coverage.sample) {
+    case 'checked': return 'Template rendered with the supplied sample. Host effects unverified.'
+    case 'rejected': return 'Sample rejected. Input values unverified.'
+    case 'none': return 'Source checked without sample data. Input values unverified.'
+  }
+}
+
+function inspect(screen) {
+  const lines = [`Jot inspection  ·  ${screen.profile}`, evidence(screen)]
+  for (const d of screen.diagnostics) lines.push(`${where(d)}  ${d.severity}  ${d.code}`)
+  if (screen.coverage) {
+    const {inputs, handlers} = screen.coverage
+    lines.push('', `Inputs and state (${inputs.length})`)
+    for (const input of inputs) {
+      lines.push(`  &${input.name}: ${input.type}  ·  ${input.kind} · ${input.origin} · ${input.value}`)
+    }
+    lines.push('', `Event handlers (${handlers.length})`)
+    for (const handler of handlers) {
+      const params = handler.parameters?.join(', ') ?? '…'
+      const sites = handler.uses.map(s => s.line + ':' + s.column).join(', ')
+      lines.push(`  @${handler.name}(${params})  ·  ${handler.resolution} · ${handler.origin} · ${sites}`)
+    }
+  }
+  return lines.map(printable).join('\n')
+}
+
 function format(report) {
   const { before, after, changes, matched, unmatched } = report
   const lines = [`Jot behavior review  ·  ${before.profile} → ${after.profile}`]
+  if (evidence(before) === evidence(after)) lines.push(evidence(before))
+  else lines.push('Before  ' + evidence(before), 'After   ' + evidence(after))
   for (const side of ['before', 'after']) {
     for (const diagnostic of report[side].diagnostics) {
       lines.push(`${side}  ${where(diagnostic)}  ${diagnostic.severity}  ${diagnostic.code}`)
@@ -84,6 +117,7 @@ async function main() {
   try {
     args = parseArgs({ allowPositionals: true, options: {
       json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      inspect: { type: 'boolean' }, data: { type: 'string' },
     } })
   } catch {
     console.error(usage)
@@ -94,7 +128,7 @@ async function main() {
     console.log(help)
     return 0
   }
-  if (positionals.length !== 2) {
+  if (positionals.length !== (values.inspect ? 1 : 2)) {
     console.error(usage)
     return 2
   }
@@ -104,12 +138,19 @@ async function main() {
     return 1
   }
   try {
-    const report = tools.compareBehavior(tools.reviewProjectFile(positionals[0]), tools.reviewProjectFile(positionals[1]))
+    const read = file => tools.reviewProjectFile(file, {dataFile: values.data})
+    if (values.inspect) {
+      const screen = read(positionals[0])
+      console.log(values.json ? printable(JSON.stringify({ version: 1, ...screen })) : inspect(screen))
+      return screen.diagnostics.some(d => d.severity === 'error') ? 1 : 0
+    }
+    const report = tools.compareBehavior(read(positionals[0]), read(positionals[1]))
     console.log(values.json ? printable(JSON.stringify(report)) : format(report))
     return report.status === 'invalid' ? 1 : 0
   } catch {
     // Filesystem errors can contain absolute paths or fragments of private manifests.
-    console.error('Review unavailable. Check both .jot files. ' + requirements)
+    console.error('Review unavailable. Check the .jot paths. ' + requirements +
+      (values.data !== undefined ? ' Use --data only with templates.' : ''))
     return 1
   }
 }

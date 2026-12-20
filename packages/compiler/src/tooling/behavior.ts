@@ -8,6 +8,8 @@ import { parseExpr } from '../v06/expressions'
 import { BUILTIN_ACTIONS } from '../v06/vocab'
 import { readUnit } from '../jotscript/components'
 import { type Callable, parseDisplay } from '../jotscript/syntax'
+import { collectCoverage, type CheckCoverage, type Contracts } from './coverage'
+import type { JotSymbol } from './symbols'
 
 type Site = Span & { file: string }
 export type ReviewDiagnostic = Site & Pick<Diagnostic, 'code' | 'severity'>
@@ -30,6 +32,8 @@ export interface BehaviorSnapshot {
   profile: 'template' | 'local'
   controls: Control[]
   diagnostics: ReviewDiagnostic[]
+  /** Omitted if source errors prevent inspection. */
+  coverage?: CheckCoverage
 }
 export interface BehaviorChange {
   kind: 'added' | 'removed' | 'action' | 'arguments' | 'label' | 'binding' | 'implementation'
@@ -174,8 +178,9 @@ interface Context {
 }
 
 /** Only called with a successfully checked 0.6 source and the checker's signatures. */
-export function collectControls(source: string, file: string, profile: BehaviorSnapshot['profile'],
-                                actions: Readonly<Record<string, readonly string[]>>): Control[] {
+export function inspectControls(source: string, file: string, profile: BehaviorSnapshot['profile'],
+                                actions: Readonly<Record<string, readonly string[]>>, symbols: JotSymbol[],
+                                schema: Contracts, sample: CheckCoverage['sample']) {
   const src = new SourceText(source, '0.6')
   const tree = parseFile(src, new DiagnosticBag())
   const unit = readUnit(tree, src)
@@ -264,7 +269,7 @@ export function collectControls(source: string, file: string, profile: BehaviorS
     }
   }
   walk(tree.document?.children ?? [], {scope: [], conditions: [], bindings: []})
-  return controls
+  return { controls, coverage: collectCoverage(tree, unit, symbols, controls, actions, schema, sample) }
 }
 
 function comparePair(before: Control, after: Control, changes: BehaviorChange[]) {

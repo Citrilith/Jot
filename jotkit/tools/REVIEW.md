@@ -46,6 +46,17 @@ Expect **Action changed** for one matched site. The first action may write `volu
 
 For an existing project, use two complete checkouts. Each file uses its own project settings, imports and nearest `jotkit.jd` or `jotkit.json`. Use the `local` or `template` profile. The tool reads saved source and never launches either app.
 
+## Inspect one screen
+
+```sh
+node jotkit/tools/review.mjs --inspect ../mixer/before.jot
+node jotkit/tools/review.mjs --inspect conformance/v06/scoreboard.jot --data conformance/v06/scoreboard.json --json
+```
+
+Inspection lists the types behind each value and the signatures behind event handlers. It reports whether the type came from a declaration, import, host contract or local inference. Unknown signatures and untyped reads remain visible. Usage locations refer to the screen markup. The tool does not infer an interface from an example payload.
+
+Only a template accepts `--data`. A single JD or JSON sample can also be used for both sides of a comparison. No data file is loaded implicitly. A successful render validates declared inputs, including those declared through imports. It cannot verify every branch, untyped value or host effect. Rejected data blocks the comparison. A local screen reports its external inputs as deferred, even when their types are known.
+
 ## Read the report
 
 - **Location** points to the event value. Lines and columns start at one. A control with two handlers contributes two sites.
@@ -66,6 +77,8 @@ const after = reviewProjectFile('../mixer/after.jot')
 const report = compareBehavior(before, after)
 console.log(report.status, report.matched, report.changes, report.unmatched)
 ```
+
+For templates, pass `{ dataFile, props, actions }` as the optional second argument of `reviewProjectFile`. Each entry is optional. Host schemas use the same types as `compileTemplate`. For example, `{ props: { id: 'Int' }, actions: { open: ['Int'] } }` supplies a type for `&id` and a signature for `@open`. The resulting `coverage` entry separates the source of a type from whether a sample was checked. It is absent when the source fails checking.
 
 Version 1 of the developer report uses `invalid` when diagnostics block comparison, `partial` when sites lack an identity or have ambiguous matches, and `compared` otherwise. Inspect `changes` and `unmatched` separately. JSON is for reading the result. Compare the original in-memory snapshots because serialized reports omit private comparison data.
 

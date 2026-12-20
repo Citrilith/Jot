@@ -10,7 +10,9 @@ import * as current from './v06'
 import { type StyleSettings, validateSettings } from './v06/presentation'
 import { servicePaths } from './jotscript/services'
 import { checkModule, compileLocal, type ModuleOptions } from './jotscript'
-import { collectControls, type BehaviorSnapshot } from './tooling/behavior'
+import { inspectControls, type BehaviorSnapshot } from './tooling/behavior'
+import { type CheckCoverage, type Contracts } from './tooling/coverage'
+import { outline } from './tooling/symbols'
 import { dataDiagnostic, fileDiagnostic, manifestDiagnostic } from './tooling/check'
 
 export type Edition = '0.5' | '0.6'
@@ -266,9 +268,15 @@ export function compileProjectFile(path: string, options: ProjectOptions = {}): 
 }
 
 export { compareBehavior, type BehaviorReport, type BehaviorSnapshot, type BehaviorChange, type Control } from './tooling/behavior'
+export type { CheckCoverage, CheckedInput, CheckedHandler } from './tooling/coverage'
 
-/** Review a saved 0.6 entry point using its own project boundary. Never load runtime data. */
-export function reviewProjectFile(path: string): BehaviorSnapshot {
+export interface ReviewOptions extends Contracts {
+  /** Explicit template sample. The reviewer never guesses a nearby data file. */
+  dataFile?: string
+}
+
+/** Review a saved 0.6 entry point using its own project boundary. */
+export function reviewProjectFile(path: string, options: ReviewOptions = {}): BehaviorSnapshot {
   path = resolve(path)
   const project = resolveProject(path)
   if (project.edition !== '0.6' || project.profile === 'document' || !path.endsWith('.jot')) {
@@ -279,17 +287,38 @@ export function reviewProjectFile(path: string): BehaviorSnapshot {
   const source = readTextFile(path)
   const settings = projectSettings(path, project)
   const modules = scriptSettings(path, project)
+  if (profile === 'local' && (options.dataFile !== undefined || options.props || options.actions)) {
+    throw new ProjectError(path, 'External samples and contracts require a template screen.')
+  }
+  const {dataFile, props, actions} = options
+  const schema = { props, actions }
+  const declarations = new Map<string, string | undefined>()
+  const readModule = (name: string) => {
+    if (!declarations.has(name)) declarations.set(name, readDeclaration(project, path, name))
+    return declarations.get(name)
+  }
+  const context = { ...settings, ...modules, ...schema, profile, strict: project.strict, readModule }
   const result = profile === 'local'
-    ? compileLocal(source, { ...settings, ...modules, checkOnly: true })
-    : current.compileTemplate(source, {
-        ...settings, strict: project.strict, profile,
-        style: project.style, readStyle: modules.readStyle,
-        readModule: name => readDeclaration(project, path, name),
-      })
-  const diagnostics = result.diagnostics.map(({file: other, code, severity, line, column, endLine, endColumn}) => ({
+    ? compileLocal(source, { ...context, checkOnly: true })
+    : current.compileTemplate(source, context)
+  let problems = result.diagnostics
+  const canInspect = !problems.some(d => d.severity === 'error')
+  let sample: CheckCoverage['sample'] = 'none'
+  if (canInspect && dataFile !== undefined && 'render' in result) {
+    let data: unknown
+    sample = 'rejected'
+    try { data = readDataFile(dataFile) }
+    catch (error) { problems = [...problems, dataDiagnostic(resolve(dataFile), error)] }
+    if (data !== undefined) {
+      const rendered = result.render(data)
+      problems = rendered.diagnostics
+      if (rendered.ir) sample = 'checked'
+    }
+  }
+  const diagnostics = problems.map(({file: other, code, severity, line, column, endLine, endColumn}) => ({
     file: other ? basename(other) : file, code, severity, line, column, endLine, endColumn,
   }))
-  const controls = diagnostics.some(d => d.severity === 'error') ? [] :
-    collectControls(source, file, profile, result.actions)
-  return {profile, controls, diagnostics}
+  if (!canInspect) return {profile, controls: [], diagnostics}
+  const {symbols} = outline(source, context)
+  return {profile, diagnostics, ...inspectControls(source, file, profile, result.actions, symbols, schema, sample)}
 }
