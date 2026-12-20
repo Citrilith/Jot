@@ -59,3 +59,10 @@ jobs:
           cargo test --locked --manifest-path jotkit/cli/Cargo.toml
           node --test jotkit/tests/check-json.mjs
           JOT_NATIVE_REVIEW=jotkit/cli/target/debug/jot node --test jotkit/tests/review.mjs
+      - name: Run compiled app scenarios with the standalone command
+        run: |
+          export PATH="$PWD/jotkit/cli/target/debug:$PATH"
+          jot new "$RUNNER_TEMP/test-counter"
+          jot test "$RUNNER_TEMP/test-counter" --offline
+          jot check jotkit/tests/resources/edit.jot --ux --deny-warnings
+          jot test jotkit/tests/resources/edit.jot --case jotkit/tests/scenarios/profile.test.jd --offline

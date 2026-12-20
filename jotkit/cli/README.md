@@ -19,6 +19,10 @@ New projects use `jotkit.jd` by default. Existing `jotkit.json` projects continu
 
 Use `jot check` on a Jot screen (`.jot`), JotScript module (`.jots`), Joss stylesheet (`.joss`) or JotData document (`.jd`). The old `.jotstyle` extension remains readable. For a template, `--data` accepts JSON or JD. Workspaces, package imports and the `jot add` command are still proposals.
 
+### Run interaction tests
+
+`jot test` runs [headless JD scenarios](TESTING.md) against the compiled local screen. The default counter starter includes an example. Use `jot test --case tests/counter.test.jd --json` for a single case. This build uses Rust and Cargo. A prebuilt native test host can run without them.
+
 ### Check results in other tools
 
 ```sh

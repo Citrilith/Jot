@@ -26,6 +26,8 @@ jot build
 
 For live edits, run `jot dev` and open the printed local address. Save `main.jot` to rebuild. Stop the server with Ctrl+C. For an app with imports, stores or the full Rust compiler, use `jot dev --target web`. Run `jot doctor` to check your local Rust installation.
 
+With Rust and Cargo installed, run `jot test`. The [included test](jotkit/cli/TESTING.md) presses the counter buttons, checks the displayed values and restores a saved count. It opens no windows and runs without Node.
+
 ### Make it yours
 
 Open [the counter source](jotkit/examples/counter.jot) in your own copy at `my-counter/main.jot`. Look for these lines in the script.
@@ -41,7 +43,7 @@ Change `state step = 2` to `state step = 5`. Repeat the build command and reload
 > button.primary [on.press=@add(&step)]: Add &step <
 ```
 
-`&step` reads a value. `@add` calls an action that changes `count`. The derived value `doubled` updates automatically. After one click you should see **5** and **Double is 10**.
+`&step` reads a value. `@add` calls an action that changes `count`. The derived value `doubled` updates automatically. After one click you should see **5** and **Double is 10**. Run `jot test` again to see which step the edit affected. Update `tests/counter.test.jd` with the new label, count, double and restored count when the change is intentional.
 
 ### Check a change
 

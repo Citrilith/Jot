@@ -1048,3 +1048,84 @@ fn hidden_controls_in_templates_get_advice_only_after_a_successful_check() {
         .iter()
         .any(|d| d["code"].as_str().unwrap().starts_with("ux-")));
 }
+
+#[test]
+fn test_validates_every_case_before_building_and_never_executes_jd() {
+    let w = Work::new();
+    w.run(&["new", "fresh"], true);
+    assert!(w
+        .read("fresh/tests/counter.test.jd")
+        .contains("op: restore"));
+    w.run(&["check", "fresh/tests/counter.test.jd"], true);
+    w.write(
+        "fresh/tests/second.test.jd",
+        ">> invalid\n  > steps\n    # [op: press text: Save]\n",
+    );
+    let fail = w.run(&["test", "fresh", "--offline"], false);
+    assert!(String::from_utf8(fail.stderr)
+        .unwrap()
+        .contains("needs an assertion"));
+    w.write(
+        "fresh/tests/second.test.jd",
+        ">> invalid\n  runner: ignored\n  > steps\n    # [op: idle]\n",
+    );
+    let invalid = w.run(&["test", "fresh"], false);
+    assert!(String::from_utf8(invalid.stderr)
+        .unwrap()
+        .contains("steps array"));
+    assert!(!w.0.join("fresh/build").exists());
+    assert_eq!(
+        w.run(&["test", "--runner", "any"], false).status.code(),
+        Some(2)
+    );
+    assert_eq!(
+        w.run(
+            &["test", "fresh", "--case", "s.jd", "--runner", "path"],
+            false
+        )
+        .status
+        .code(),
+        Some(2)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn standalone_test_program_uses_new_handles_and_does_not_echo_model_values() {
+    use std::os::unix::fs::PermissionsExt;
+    let w = Work::new();
+    let trusted = r#"#!/bin/sh
+read -r input || exit 1
+echo '{"ok":true,"view":{"jotl":"0.6","children":[{"tag":"button","content":["Go"],"on":{"press":{"event":42}}}]},"revision":7}'
+read -r input || exit 1
+case "$input" in
+  *'"event":42'*'"revision":7'*) ;;
+  *) exit 1;;
+esac
+echo '{"ok":true,"view":{"jotl":"0.6","children":[{"tag":"heading","content":["secret-response"]}]},"revision":8}'
+"#;
+    let path = w.0.join("runner");
+    w.write("runner", trusted);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+    let test=">> demo\n  > steps\n    # [op: press text: Go]\n    # [op: expect tag: heading text: secret-response]\n";
+    let args = [
+        "test", "--runner", "./runner", "--case", "check.jd", "--json",
+    ];
+    w.write("check.jd", test);
+    let passed = w.run(&args, true);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&passed.stdout).unwrap()["passed"],
+        1
+    );
+    w.write(
+        "check.jd",
+        &test.replace("secret-response", "private-expected"),
+    );
+    let failed = w.run(&args, false);
+    let output = String::from_utf8(failed.stdout).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&output).unwrap()["cases"][0]["failedAt"],
+        2
+    );
+    assert!(!output.contains("secret") && !output.contains("private"));
+}

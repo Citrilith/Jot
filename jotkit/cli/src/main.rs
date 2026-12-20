@@ -7,6 +7,7 @@ mod presentation;
 mod project;
 mod reference;
 mod review;
+mod scenarios;
 mod server;
 mod tools;
 mod web;
@@ -29,6 +30,7 @@ const HELP: &str = r#"Jot 0.6 preview
               drawer, pagination, popover, tabs, toast, tooltip
   jot fmt file.jot [--check | --write]
   jot check [project|file.jot|module.jots|sheet.joss|data.jd] [--data input.json|input.jd] [--ux] [--deny-warnings] [--json]
+  jot test [project|file.jot] [--case scenario.jd] [--offline] [--skeletons] [--json]
   jot inspect [project|file.jot] [--data input.jd] [--json]
   jot review before/main.jot after/main.jot [--data input.jd | --before-data a.jd --after-data b.jd] [--json]
   jot review before.jd after.jd [--json]
@@ -381,6 +383,12 @@ fn create(opts: &Options) -> Result<()> {
         .into());
     }
     let mut sources = vec![("main.jot", code)];
+    if example == "counter" {
+        sources.push((
+            "tests/counter.test.jd",
+            include_str!("../../tests/scenarios/counter.test.jd"),
+        ));
+    }
     if example == "trails" {
         sources.extend([
             (
@@ -417,6 +425,9 @@ fn create(opts: &Options) -> Result<()> {
         fs::create_dir_all(parent)?;
     }
     fs::create_dir(path)?;
+    if example == "counter" {
+        fs::create_dir(path.join("tests"))?;
+    }
     // A new project must not inherit another app's local data just because
     // both ran on the default development port and both used main.jot.
     let preset = matches!(example, "launch" | "market").then_some(example);
@@ -456,6 +467,7 @@ fn run() -> Result<()> {
             println!("jot {} preview", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        "test" => return scenarios::run(args.collect()),
         "doctor" => return tools::doctor(args.collect()),
         "fmt" | "format" => return tools::format(args.collect()),
         "inspect" | "review" => return review::run(command == "inspect", args.collect()),
