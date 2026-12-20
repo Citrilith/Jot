@@ -42,6 +42,12 @@ export function compileLocal(source: string, options: LocalOptions = {}): LocalR
   return compile(source, options)
 }
 
+/** @internal Keep checked models out of the serialized compilation result. */
+export function checkForReview(source: string, options: LocalOptions,
+                              checked: (root: ScriptModel, linker: ScriptLinker) => void): LocalResult {
+  return compile(source, { ...options, checkOnly: true }, undefined, checked)
+}
+
 /** An internal, single-file preview format. It is never accepted as a published document IR. */
 export interface PreviewProgram {
   format: 1
@@ -63,7 +69,8 @@ export function compileExample(source: string, options: StyleOptions = {}): { pr
 }
 
 function compile(source: string, options: LocalOptions,
-                 capture?: (items: Declaration[], document: unknown, stateTypes: SnapshotLayout) => void): LocalResult {
+                 capture?: (items: Declaration[], document: unknown, stateTypes: SnapshotLayout) => void,
+                 checked?: (root: ScriptModel, linker: ScriptLinker) => void): LocalResult {
   const src = new SourceText(source, '0.6')
   const bag = new DiagnosticBag()
   const file = parseFile(src, bag)
@@ -125,6 +132,7 @@ function compile(source: string, options: LocalOptions,
             diagnosticFile: options.hydrationLocations ? options.filename ?? 'main.jot' : undefined })
           .compile(file, capture ? document => capture(unit.items, document, snapshotLayout(model)) : undefined)
         if (view && !bag.hasErrors()) transfers.check()
+        if (view && !bag.hasErrors()) checked?.(model, linker)
         if (view && !bag.hasErrors() && !options.checkOnly) {
           // Only plain screens have all their writable state in the root snapshot.
           // The dev host can use that layout to distinguish a wording edit from

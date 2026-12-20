@@ -1,7 +1,8 @@
 // Shared project inspection. Both revisions live in one compiler context.
 // The caller supplies a separate, confined module reader for each project.
 import * as current from '../v06'
-import { compileLocal, type ModuleOptions } from '../jotscript'
+import { ScriptDependencies } from './dependencies'
+import { checkForReview, type ModuleOptions } from '../jotscript'
 import { inspectControls, type BehaviorSnapshot } from './behavior'
 import { captureSample } from './instances'
 import type { CheckCoverage } from './coverage'
@@ -16,8 +17,9 @@ export function reviewScreen(source: string, path: string, context: ReviewContex
   const file = basename(path)
   const { profile, props, actions } = context
   const schema = { props, actions }
+  let scripts: ScriptDependencies | undefined
   const result = profile === 'local'
-    ? compileLocal(source, { ...context, checkOnly: true })
+    ? checkForReview(source, context, (root, linker) => { scripts = new ScriptDependencies(root, file, linker) })
     : current.compileTemplate(source, context)
   let problems = result.diagnostics
   const canInspect = !problems.some(d => d.severity === 'error')
@@ -42,7 +44,7 @@ export function reviewScreen(source: string, path: string, context: ReviewContex
   }))
   if (!canInspect) return {profile, controls: [], diagnostics}
   const {symbols} = outline(source, context)
-  const snapshot = {profile, diagnostics, ...inspectControls(source, file, profile, result.actions, symbols, schema, sample)}
+  const snapshot = {profile, diagnostics, ...inspectControls(source, file, profile, result.actions, symbols, schema, sample, scripts)}
   if (view) captureSample(snapshot, view, eventLocations)
   return snapshot
 }

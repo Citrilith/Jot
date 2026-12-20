@@ -52,6 +52,14 @@ Inspection lists the types behind each value and the signatures behind event han
 
 Only a template accepts `--data`. A single JD or JSON sample can also be used for both sides of a comparison. No data file is loaded implicitly. A successful render validates declared inputs, including those declared through imports. It cannot verify every branch, untyped value or host effect. Rejected data blocks the comparison. A local screen reports its external inputs as deferred, even when their types are known.
 
+## Follow a change into JotScript
+
+Try `jot inspect jotkit/tests/resources/edit.jot` from the repository root. The profile form reads `account.user` for its key. Its `save` handler calls `account.rename`, which uses `app/api.updateUser`. The inspector lists linked service operations with their declared read or write effect, resource and lifetime. These are possible operations. No request is sent.
+
+`jot review before/ after/` follows checked calls and reads from the same event, including imported helpers, private helpers, store members and display expressions. If two buttons rely on a helper that changes, both can show **Dependency changed** with the new declaration site. A method's direct assignments are listed separately. The JSON report puts the changed declarations in `changes[].dependencies`. A control's own `dependencies` lists its reachable definitions.
+
+The reviewer compares checked declaration bodies, ignoring comments and source movement. A new implementation may be equivalent. Verify the effect with a test. Root-level events and direct markup reads are covered. Inspect child components separately. Presentation-only output, arbitrary host code, the actual request sequence and runtime data are outside this analysis.
+
 ## Compare rendered controls
 
 Try the same sample with two templates, or compare two samples even if the template is unchanged.
@@ -71,8 +79,8 @@ The text report shows up to 12 rendered changes. JSON includes every site, its k
 
 - **Location** points to the event value. Lines and columns start at one. A control with two handlers contributes two sites.
 - **Matching** uses the element, event and scoped identity. Give each control a stable `id`, `data.testid` or `part`. Keys preserve their source type. A loop represents a source pattern, so two buttons with the same role in that loop need distinct identities. A new identity can produce a removal and an addition. Labels, targets, line numbers and generated runtime handles never break a tie.
-- **Changes** distinguish actions, argument sources and types, labels, bindings, direct action implementations, additions and removals. Bindings include conditions, disabled state, explicit accessible names and controlled inputs. `$event` marks an implicit typed payload. Declared parameter types describe what the handler expects.
-- **Effects** list direct assignments in the selected local action, including conditional ones. Host effects are unknown. Check helper calls, imported components, store actions, services and live values separately. A matching result alone cannot establish that the interaction is correct.
+- **Changes** distinguish actions, argument sources and types, labels, bindings, direct action implementations, dependencies, additions and removals. Bindings include conditions, disabled state, explicit accessible names and controlled inputs. `$event` marks an implicit typed payload. Declared parameter types describe what the handler expects.
+- **Effects** list direct assignments in the selected local action, including conditional ones. Host effects are unknown. Check actual I/O, imported components and live values separately. A matching result alone cannot establish that the interaction is correct.
 - **Privacy** matters even for a local report. It includes authored labels, identifiers, file names, numeric and Boolean constants, and symbolic references. String arguments, expression bodies and method bodies stay out of the report. No live data is supplied. Check the contents before sharing.
 
 The command exits `0` for valid comparisons, including edits and unmatched sites. It exits `1` for a failed check or unreadable project and `2` for invalid usage. A failed source check reports diagnostic codes and locations. Use the regular project checker for full messages. Setup and file errors go to standard error.

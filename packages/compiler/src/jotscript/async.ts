@@ -70,10 +70,11 @@ export function storeWrite(model: Expressions, store: StoreDecl, imports: Import
   }
   const resource = quoted(store.name + '.' + slot.name)
   const path = quoted(service.module + '.' + call.name)
-  return `fn plan_${method.name}(&self, ${parameters.join(',')}) -> jotkit::resource::Mutation {
+  const code = `fn plan_${method.name}(&self, ${parameters.join(',')}) -> jotkit::resource::Mutation {
         ${prep}
         jotkit::resource::Mutation::replace::<${rustType(ok)},${rustType(error)}>(${resource}, ${path}, json!([${args.join(',')}]))
     }`
+  return { code, service, operation: call.name, resource: store.name + '.' + slot.name }
 }
 
 export function launchArm(name: string, signature: Signature, receiver = 'self') {

@@ -3,7 +3,7 @@ import type { RenderedComparison } from './instances'
 
 const titles: Record<BehaviorChange['kind'], string> = {
   action: 'Action changed', arguments: 'Arguments changed', label: 'Label changed',
-  binding: 'Binding changed', implementation: 'Implementation changed',
+  dependency: 'Dependency changed', binding: 'Binding changed', implementation: 'Implementation changed',
   added: 'Event added', removed: 'Event removed',
 }
 
@@ -26,6 +26,9 @@ function describe(side: string, control: Control, kind: BehaviorChange['kind']) 
   if (kind === 'implementation' && control.declaration) details.push('declared at ' + where(control.declaration))
   if (control.bindings.length) details.push('reads ' + control.bindings.join(', '))
   if (writes.length) details.push('may write ' + writes.join(', '))
+  for (const dep of [control, ...(control.dependencies ?? [])]) {
+    if (dep.service) details.push(dep.service.effect + ' ' + dep.service.operation + ' (' + dep.service.resource + ')')
+  }
   if (resolution !== 'local' || !control.declaration) details.push('effects unknown')
   return `  ${side}  ${where(location)}  ${name}${aria}  on.${event} → @${target}(${args})  ·  ${details.join(' · ')}`
 }
@@ -54,6 +57,19 @@ export function formatInspection(screen: BehaviorSnapshot) {
       const params = handler.parameters?.join(', ') ?? '…'
       const sites = handler.uses.map(s => s.line + ':' + s.column).join(', ')
       lines.push(`  @${handler.name}(${params})  ·  ${handler.resolution} · ${handler.origin} · ${sites}`)
+    }
+  }
+  if (screen.services?.length) {
+    lines.push('', `Linked service operations (${screen.services.length})`)
+    for (const use of screen.services) lines.push(`  ${use.effect} ${use.operation} · ${use.lifetime} · ${use.resource}`)
+  }
+  const controls = screen.controls.filter(c => c.dependencies?.length || c.service)
+  if (controls.length) {
+    lines.push('', 'Control dependencies')
+    for (const control of controls) {
+      const names = control.dependencies?.map(d => d.name) ?? []
+      if (control.service) names.push(control.service.operation)
+      lines.push(`  ${where(control.location)}  @${control.target} → ${names.join(', ')}`)
     }
   }
   return lines.map(printable).join('\n')
@@ -93,8 +109,11 @@ export function formatReview(report: BehaviorReport) {
       lines.push(!matched ? 'No controls could be matched.'
         : report.rendered ? 'Matched source bindings are unchanged.' : 'No changes among matched controls.')
     }
-    for (const { kind, before, after } of changes) {
+    for (const { kind, before, after, dependencies } of changes) {
       lines.push('', titles[kind] ?? kind)
+      for (const dependency of dependencies ?? []) {
+        lines.push(`  ${dependency.kind} ${dependency.name} at ${where(dependency.location)}`)
+      }
       if (before) lines.push(describe('Before', before, kind))
       if (after) lines.push(describe('After ', after, kind))
       if (!before || !after) continue

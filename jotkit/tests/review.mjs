@@ -250,3 +250,24 @@ test('compares samples independently of source, order and secret values', t => {
   assert.equal(JSON.parse(invalid.stdout).rendered, undefined)
   assert.doesNotMatch(invalid.stdout, /secret-/)
 })
+
+test('follows the same named imports in separate projects without leaking their implementation', t => {
+  const { root, save, run } = fixture(t)
+  const revision = (side, value) => {
+    const file = save(side, local.replace('  state position', '  import { step } from "./step.jots"\n  state position')
+      .replace('position += 1', 'position += step()'))
+    writeFileSync(join(root,side,'step.jots'), 'import { amount } from "./data.jots"\nexport fn step() -> Int { amount }')
+    writeFileSync(join(root,side,'data.jots'), 'export let amount = ' + value)
+    return file
+  }
+  const pair = [revision('before',12341), revision('after',12342)]
+  const report = run(...pair,'--json')
+  const text = run(...pair)
+  assert.equal(report.status,0,report.stderr)
+  assert.equal(text.status,0,text.stderr)
+  assert.match(text.stdout,/Dependency changed\s+let amount at data\.jots:1:/)
+  assert.doesNotMatch(text.stdout + report.stdout,/1234[12]/)
+  const {changes} = JSON.parse(report.stdout)
+  assert.deepEqual(changes.map(c => [c.kind,c.after.target,c.dependencies[0].name]),[['dependency','advance','amount']])
+  assert.deepEqual(JSON.parse(run(pair[1],pair[1],'--json').stdout).changes,[])
+})

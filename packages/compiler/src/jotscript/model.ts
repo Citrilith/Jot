@@ -5,7 +5,7 @@ import type { Declarations } from '../v06/declarations'
 import { ScriptError } from './syntax'
 import type { Block, Callable, Cell, Declaration, Expression, Named, ResourceDecl, StoreDecl } from './syntax'
 import { type Env, Expressions, ReadBindings, arity, binary, coerce, local, readPlace } from './expressions'
-import { type Term, type Type, type Imports, type Store, type RecordType, Types, boundary, copy, equal, problem, quoted, requireType, rustType } from './types'
+import { type Term, type Type, type Imports, type Store, type Service, type RecordType, Types, boundary, copy, equal, problem, quoted, requireType, rustType } from './types'
 import { type HostInputs, inputMethods, inputRecords, inputRust, objectGuard, shape } from './inputs'
 
 const UNIT: Term = { type: 'Unit', code: '()' }
@@ -47,9 +47,11 @@ export class ScriptModel extends Expressions {
   private validators = new Map<string, { name:string; context?:string }>()
   private references = new Map<string, Map<string, Span>>()
   private current?: Map<string, Span>
+  /** Resolved service operations. A write's destination is not a read of that resource. */
+  readonly operations = new Map<string, { service: Service; operation: string; resource: string }>()
   readonly declarations: Declarations = { props: new Map(), actions: new Map() }
 
-  constructor(items: Declaration[], imports: Imports = new Map(), private readonly options: ModelOptions = {}) {
+  constructor(readonly items: Declaration[], readonly imports: Imports = new Map(), private readonly options: ModelOptions = {}) {
     super(options.types ?? new Types(items, imports, options.module), options.inStore || options.local ? 'Screen' : 'Self')
     const { inputs, local } = options
     if (local) {
@@ -114,6 +116,11 @@ export class ScriptModel extends Expressions {
     if (!this.current?.has(name)) this.current?.set(name, at)
   }
 
+  /** Same lexical resolution used by the compiler, before any Rust lowering. */
+  dependencyNames(name: string) {
+    return [...(this.references.get(name)?.keys() ?? [])]
+  }
+
   // Include nested callbacks and conditionals. A local constant cannot
   // smuggle a reactive input into a pure function. Check cycles first so
   // a cycle keeps the diagnostic for the declaration that introduced it.
@@ -167,6 +174,7 @@ export class ScriptModel extends Expressions {
     const env: Env = { vars: new Map(), scope: 'derive', reads }
     const args = d.args.map((arg,i) => this.expression(arg,env,operation.params[i]).code)
     const name = store.name + '.' + d.name
+    this.operations.set(d.name, { service, operation: d.method.name, resource: name })
     const method = service.module + '.' + d.method.name
     const scope = store.scope[0]!.toUpperCase() + store.scope.slice(1)
     const guard = (t: Type) => '|value| ' + (shape(t, '(*value)') ?? 'true')
@@ -226,9 +234,13 @@ export class ScriptModel extends Expressions {
     })
     if (method.async) {
       if (this.options.inStore) {
-        this.writePlans.set(method.name, storeWrite(this, this.options.inStore, imports, method, fn, params, env))
+        const { code, ...operation } = storeWrite(this, this.options.inStore, imports, method, fn, params, env)
+        this.operations.set(method.name, operation)
+        this.writePlans.set(method.name, code)
       } else {
-        this.saves.set(method.name, screenWrite(this, method, fn, params, env))
+        const plan = screenWrite(this, method, fn, params, env)
+        this.reference(plan.target, method.at)
+        this.saves.set(method.name, plan)
       }
       this.declarations.actions.set(method.name, fn.params.map(p => boundary(p.type)))
       return

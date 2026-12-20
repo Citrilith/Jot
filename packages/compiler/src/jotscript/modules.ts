@@ -54,6 +54,10 @@ export class ScriptLinker {
 
   constructor(private options: ModuleOptions) {}
 
+  *linkedModels() {
+    for (const { file, model } of this.loaded.values()) yield { file, model }
+  }
+
   imports(unit: ScriptUnit, from = this.options.filename): Imports {
     const bindings: Imports = new Map()
     for (const spec of unit.imports) {

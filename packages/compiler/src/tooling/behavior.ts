@@ -1,4 +1,5 @@
 /** Static, source-level review. No rendered values, event handles or generated Rust. */
+import { type ScriptDependencies, type Dependency, type ServiceUse, type Trace, changedDependencies, displayInputs } from './dependencies'
 import { pairByIdentity } from './matching'
 import type { BlockChild, ElementNode, InlineNode, Literal } from '../v05/ast'
 import { DiagnosticBag, type Diagnostic, type Span } from '../v05/diagnostics'
@@ -29,6 +30,8 @@ export interface Control {
   bindings: string[]
   /** Syntactic assignments in this action only. They may be conditional. */
   writes: string[]
+  service?: ServiceUse
+  dependencies?: Dependency[]
 }
 export interface BehaviorSnapshot {
   profile: 'template' | 'local'
@@ -36,9 +39,12 @@ export interface BehaviorSnapshot {
   diagnostics: ReviewDiagnostic[]
   /** Omitted if source errors prevent inspection. */
   coverage?: CheckCoverage
+  /** Declared operations linked into this screen. No inference about requests at runtime. */
+  services?: ServiceUse[]
 }
 export interface BehaviorChange {
-  kind: 'added' | 'removed' | 'action' | 'arguments' | 'label' | 'binding' | 'implementation'
+  kind: 'added' | 'removed' | 'action' | 'arguments' | 'label' | 'binding' | 'implementation' | 'dependency'
+  dependencies?: Dependency[]
   before?: Control
   after?: Control
 }
@@ -60,6 +66,7 @@ interface Detail {
   label: string
   binding: string
   implementation?: string
+  dependencies?: Trace
 }
 const details = new WeakMap<Control, Detail>()
 
@@ -127,31 +134,36 @@ function caption(value?: Literal): string | undefined {
   if (value) return value.type === 'string' || value.type === 'ident' ? value.value : symbolic(value)
 }
 
-function visibleLabel(el: ElementNode) {
+function visibleLabel(el: ElementNode, refs?: string[]) {
   // A same-line button body is still a block with a textline child. Do not
   // absorb labels from nested controls such as a button inside a card.
   const inputs: unknown[] = []
-  const lines = el.children.flatMap(n => n.kind === 'textline' ? [label(n.content, inputs)] : [])
-  let text = label(el.content, inputs) || lines.join(' ').trim()
+  const lines = el.children.flatMap(n => n.kind === 'textline' ? [label(n.content, inputs, refs)] : [])
+  let text = label(el.content, inputs, refs) || lines.join(' ').trim()
   if (!text) {
     const fallback = attr(el, 'label')
     text = caption(fallback) ?? ''
+    if (fallback) refs?.push(...displayInputs(fallback))
     if (fallback?.type === 'expr') inputs.push(comparable(fallback))
   }
   return { text, detail: JSON.stringify([text, inputs]) }
 }
 
-function label(nodes: InlineNode[], inputs: unknown[]): string {
+function label(nodes: InlineNode[], inputs: unknown[], refs?: string[]): string {
   return nodes.map(n => {
     switch (n.kind) {
       case 'text': return n.value
-      case 'ref': inputs.push([n.sigil, n.path]); return n.sigil + n.path
+      case 'ref':
+        if (n.sigil === '&') refs?.push(n.path)
+        inputs.push([n.sigil, n.path])
+        return n.sigil + n.path
       case 'expr': {
         const value = { type: 'expr' as const, source: n.source }
+        refs?.push(...displayInputs(value))
         inputs.push(comparable(value))
         return symbolic(value)
       }
-      case 'element': return label(n.content, inputs)
+      case 'element': return label(n.content, inputs, refs)
       case 'action': return ''
     }
   }).join('').replace(/\s+/g, ' ').trim()
@@ -178,17 +190,18 @@ interface Context {
   conditions: unknown[]
   bindings: string[]
   row?: string
+  refs: string[]
 }
 
 /** Only called with a successfully checked 0.6 source and the checker's signatures. */
 export function inspectControls(source: string, file: string, profile: BehaviorSnapshot['profile'],
                                 actions: Readonly<Record<string, readonly string[]>>, symbols: JotSymbol[],
-                                schema: Contracts, sample: CheckCoverage['sample']) {
+                                schema: Contracts, sample: CheckCoverage['sample'], scripts?: ScriptDependencies) {
   const src = new SourceText(source, '0.6')
   const tree = parseFile(src, new DiagnosticBag())
   const unit = readUnit(tree, src)
   const methods = new Map<string, ReturnType<typeof methodInfo>>()
-  for (const d of unit.items) if (d.kind === 'action') methods.set(d.name, methodInfo(d, file))
+  if (!scripts) for (const d of unit.items) if (d.kind === 'action') methods.set(d.name, methodInfo(d, file))
   const controls: Control[] = []
 
   function visit(el: ElementNode, ctx: Context) {
@@ -197,9 +210,11 @@ export function inspectControls(source: string, file: string, profile: BehaviorS
     const scope = [...ctx.scope, ...anchor]
     const conditions = [...ctx.conditions]
     const bindings = [...ctx.bindings]
+    const refs = [...ctx.refs]
     for (const name of ['disabled', 'key']) {
       const value = attr(el, name)
-      if (!value || (name === 'key' && value.type !== 'expr')) continue
+      if (!value || (name === 'key' && value.type !== 'expr' && value.type !== 'ref')) continue
+      if (scripts) refs.push(...displayInputs(value))
       conditions.push([name, comparable(value)])
       bindings.push(name + '=' + symbolic(value))
     }
@@ -207,7 +222,6 @@ export function inspectControls(source: string, file: string, profile: BehaviorS
       if (a.ns !== 'on' || a.value.type !== 'action') continue
       const {name: target, args} = a.value
       const signature = Object.hasOwn(actions, target) ? actions[target] : undefined
-      const local = methods.get(target)
       const builtin = Object.hasOwn(BUILTIN_ACTIONS, target) ||
         profile === 'local' && !signature && (target === 'resource.retry' || target === 'retry')
       const resolution = builtin ? 'builtin' : unit.events.some(e => e.name === target) ? 'component'
@@ -221,7 +235,12 @@ export function inspectControls(source: string, file: string, profile: BehaviorS
       const inputs = el.attrs.filter(a => !a.breakpoint && ['bind', 'value', 'options', 'aria.labelledby'].includes(a.key))
         .sort((left, right) => left.key.localeCompare(right.key))
       const aria = attr(el, 'aria.label')
-      const visible = visibleLabel(el)
+      const sources = scripts ? [...refs, ...args.flatMap(displayInputs), ...inputs.flatMap(a => displayInputs(a.value)),
+        ...(aria ? displayInputs(aria) : [])] : undefined
+      const visible = visibleLabel(el, sources)
+      const trace = sources && scripts?.trace(resolution === 'local' ? target : '', sources)
+      const local = trace?.action ? { declaration: trace.action.info.location, writes: trace.action.writes,
+        implementation: trace.action.body } : methods.get(target)
       const control: Control = {
         identity: anchor.length || ctx.row ? JSON.stringify(scope) : null,
         tag, event: a.name, label: visible.text,
@@ -229,16 +248,19 @@ export function inspectControls(source: string, file: string, profile: BehaviorS
         target, resolution, declaration: local?.declaration, arguments: call,
         bindings: [...bindings, ...inputs.map(input => input.key + '=' + symbolic(input.value))],
         writes: local?.writes ?? [],
+        service: trace?.action?.info.service,
+        dependencies: trace?.dependencies.size ? [...trace.dependencies.values()].map(dep => dep.info) : undefined,
       }
       details.set(control, {
         label: visible.detail,
         args: JSON.stringify([args.map(comparable), call.map(arg => arg.type)]),
         binding: JSON.stringify([conditions, inputs.map(input => [input.key, comparable(input.value)]), aria && comparable(aria)]),
         implementation: local?.implementation,
+        dependencies: trace?.dependencies,
       })
       controls.push(control)
     }
-    const inner = { ...ctx, scope, bindings, conditions }
+    const inner = { ...ctx, scope, bindings, conditions, refs }
     walk(el.children, inner)
     walk(el.content, inner)
   }
@@ -250,7 +272,7 @@ export function inspectControls(source: string, file: string, profile: BehaviorS
         case 'item': case 'textline': walk(n.content, ctx); break
         case 'for': {
           const row = refName(n.list)
-          walk(n.children, { ...ctx, row, scope: [...ctx.scope, 'for:' + row],
+          walk(n.children, { ...ctx, row, refs: row.startsWith('&') ? [...ctx.refs, row.slice(1)] : ctx.refs, scope: [...ctx.scope, 'for:' + row],
             bindings: [...ctx.bindings, '$' + n.item + ' in ' + row] })
           break
         }
@@ -260,6 +282,7 @@ export function inspectControls(source: string, file: string, profile: BehaviorS
             const tests = [...prior, b.cond]
             const inputs = tests.flatMap(t => t ? refsOf(t).map(refName) : [])
             walk(b.children, {...ctx, conditions: [...ctx.conditions, tests],
+              refs: [...ctx.refs, ...inputs.filter(r => r.startsWith('&')).map(r => r.slice(1))],
               bindings: [...ctx.bindings, 'if ' + [...new Set(inputs)].join(', ')] })
             if (b.cond) prior.push(b.cond)
           }
@@ -271,8 +294,9 @@ export function inspectControls(source: string, file: string, profile: BehaviorS
       }
     }
   }
-  walk(tree.document?.children ?? [], {scope: [], conditions: [], bindings: []})
-  return { controls, coverage: collectCoverage(tree, unit, symbols, controls, actions, schema, sample) }
+  walk(tree.document?.children ?? [], {scope: [], conditions: [], bindings: [], refs: []})
+  return { controls, services: scripts?.services.length ? scripts.services : undefined,
+    coverage: collectCoverage(tree, unit, symbols, controls, actions, schema, sample) }
 }
 
 function comparePair(before: Control, after: Control, changes: BehaviorChange[]) {
@@ -280,7 +304,11 @@ function comparePair(before: Control, after: Control, changes: BehaviorChange[])
   if (!left || !right) throw new Error('Compare the original review snapshots in memory.')
   const add = (kind: BehaviorChange['kind']) => changes.push({kind, before, after})
   if (before.target !== after.target || before.resolution !== after.resolution) add('action')
-  else if (left.implementation !== right.implementation) add('implementation')
+  else {
+    if (left.implementation !== right.implementation) add('implementation')
+    const dependencies = changedDependencies(left.dependencies, right.dependencies)
+    if (dependencies.length) changes.push({ kind: 'dependency', before, after, dependencies })
+  }
   if (left.args !== right.args) add('arguments')
   if (left.label !== right.label) add('label')
   if (left.binding !== right.binding || JSON.stringify(before.bindings) !== JSON.stringify(after.bindings)) add('binding')
