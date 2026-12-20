@@ -1,7 +1,7 @@
 /** Opt-in Jot 0.6 source edition. Path resolution belongs to the host. */
 import { readBreakpoints } from '../v05/config'
-import { type Diagnostic, DiagnosticBag, sortDiagnostics } from '../v05/diagnostics'
-import { buildDocument, literalValue } from '../v05/ir'
+import { type Diagnostic, type Span, DiagnosticBag, sortDiagnostics } from '../v05/diagnostics'
+import { buildDocument, literalValue, type IRAction } from '../v05/ir'
 import { parseFile } from '../v05/parser'
 import { SourceText } from '../v05/source'
 import { Expander, dedupe } from '../v05/template'
@@ -30,11 +30,15 @@ export interface TemplateOptions extends InterfaceOptions, TargetOptions, StyleO
 }
 export interface CompileIROptions extends TemplateOptions { data?: unknown }
 export interface CompileIRResult { ir: IRDocument | null; diagnostics: Diagnostic[] }
+export interface RenderOptions extends TargetOptions {
+  /** Developer tooling only. Entries never appear in serialized documents. */
+  eventLocations?: WeakMap<IRAction, Span>
+}
 export interface JotTemplate {
   readonly diagnostics: Diagnostic[]
   readonly ok: boolean
   readonly actions: Readonly<Record<string, readonly string[]>>
-  render(data: unknown, options?: TargetOptions): CompileIRResult
+  render(data: unknown, options?: RenderOptions): CompileIRResult
 }
 
 type SheetOptions = Pick<TemplateOptions, 'filename' | 'projectConfig' | 'projectConfigPath' | 'style'>
@@ -73,7 +77,8 @@ export function compileTemplate(source: string, options: TemplateOptions = {}): 
   check(file, decls, base, options.strict === true, profile)
   checkForms(file, base)
 
-  function build(bag: DiagnosticBag, mode: 'template' | 'rendered', data: unknown, version: IRVersion) {
+  function build(bag: DiagnosticBag, mode: 'template' | 'rendered', data: unknown, version: IRVersion,
+                 locations?: RenderOptions['eventLocations']) {
     const symbolic = mode === 'template'
     const passive = profile === 'document'
     const origins: Origins = new WeakMap()
@@ -107,6 +112,12 @@ export function compileTemplate(source: string, options: TemplateOptions = {}): 
           bag.error('profile-mismatch', 'This interaction needs a local JotKit build.', el.tagSpan)
         }
         origins.set(node, el)
+        if (locations && node.on) {
+          for (const [event, action] of Object.entries(node.on)) {
+            const attr = el.attrs.find(a => a.key === 'on.' + event)
+            if (attr) locations.set(action, attr.valueSpan)
+          }
+        }
         if (!symbolic) forms.finish(el, node, origins, bag)
         validate(el, node, symbolic || passive, bag)
       },
@@ -126,7 +137,7 @@ export function compileTemplate(source: string, options: TemplateOptions = {}): 
       const bag = new DiagnosticBag()
       let data: unknown
       if (profile === 'document') {
-        const ir = build(bag, 'rendered', undefined, renderOptions.targetIR ?? preferred)
+        const ir = build(bag, 'rendered', undefined, renderOptions.targetIR ?? preferred, renderOptions.eventLocations)
         return { ir, diagnostics: dedupe(sortDiagnostics([...diagnostics, ...bag.items])) }
       }
       try {
@@ -144,7 +155,7 @@ export function compileTemplate(source: string, options: TemplateOptions = {}): 
           if (problem) bag.error('type-mismatch', problem, span)
         }
       }
-      const ir = bag.hasErrors() ? null : build(bag, 'rendered', data, renderOptions.targetIR ?? preferred)
+      const ir = bag.hasErrors() ? null : build(bag, 'rendered', data, renderOptions.targetIR ?? preferred, renderOptions.eventLocations)
       return { ir, diagnostics: dedupe(sortDiagnostics([...diagnostics, ...bag.items])) }
     },
   }

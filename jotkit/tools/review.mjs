@@ -1,7 +1,7 @@
 // Compare two saved 0.6 screens without running either application.
 import { parseArgs } from 'node:util'
 
-const usage = `Usage: node jotkit/tools/review.mjs before/main.jot after/main.jot [--data sample.jd] [--json]
+const usage = `Usage: node jotkit/tools/review.mjs before/main.jot after/main.jot [--data sample.jd | --before-data old.jd --after-data new.jd] [--json]
        node jotkit/tools/review.mjs --inspect main.jot [--data sample.jd] [--json]`
 const requirements = 'Use Jot 0.6 with the local or template profile in each jotkit.jd or jotkit.json.'
 const help = `${usage}
@@ -70,6 +70,21 @@ function inspect(screen) {
   return lines.map(printable).join('\n')
 }
 
+function renderedLines({matched, retargetedRows, changes, unmatched}) {
+  const rows = retargetedRows === 1 ? 'row' : 'rows'
+  const lines = ['', `Rendered controls  ·  ${matched} matched · ${retargetedRows} keyed ${rows} changed action or arguments`]
+  for (const {kinds, before, after} of changes.slice(0, 12)) {
+    const site = after ?? before
+    const at = site.location
+    const row = site.rows.length ? 'row ' + site.rows.join('.') + ' · ' : ''
+    const source = at ? ` at ${at.line}:${at.column}` : ''
+    lines.push(`  ${row}${site.tag} on.${site.event}${source} · ${kinds.join(', ')}`)
+  }
+  if (changes.length > 12) lines.push(`  ${changes.length-12} more changes. Use --json for all rows.`)
+  if (unmatched.length) lines.push(`  ${unmatched.length} unmatched rendered sites across both samples.`)
+  return lines
+}
+
 function format(report) {
   const { before, after, changes, matched, unmatched } = report
   const lines = [`Jot behavior review  ·  ${before.profile} → ${after.profile}`]
@@ -85,7 +100,8 @@ function format(report) {
   } else {
     lines.push(`Matched ${matched} event ${matched === 1 ? 'site' : 'sites'}  ·  ${before.controls.length} before, ${after.controls.length} after`)
     if (!changes.length) {
-      lines.push(matched ? 'No changes among matched controls.' : 'No controls could be matched.')
+      lines.push(!matched ? 'No controls could be matched.'
+        : report.rendered ? 'Matched source bindings are unchanged.' : 'No changes among matched controls.')
     }
     for (const { kind, before, after } of changes) {
       lines.push('', titles[kind] ?? kind)
@@ -108,6 +124,7 @@ function format(report) {
       const summary = Object.entries(counts).filter(([, n]) => n).map(([reason, n]) => `${n} ${reason}`)
       lines.push('', `Unmatched event sites across both files  ·  ${summary.join(', ')}. Use --json for locations.`)
     }
+    if (report.rendered) lines.push(...renderedLines(report.rendered))
   }
   return lines.map(printable).join('\n')
 }
@@ -118,6 +135,7 @@ async function main() {
     args = parseArgs({ allowPositionals: true, options: {
       json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
       inspect: { type: 'boolean' }, data: { type: 'string' },
+      'before-data': { type: 'string' }, 'after-data': { type: 'string' },
     } })
   } catch {
     console.error(usage)
@@ -128,7 +146,9 @@ async function main() {
     console.log(help)
     return 0
   }
-  if (positionals.length !== (values.inspect ? 1 : 2)) {
+  const split = values['before-data'] !== undefined || values['after-data'] !== undefined
+  if (positionals.length !== (values.inspect ? 1 : 2) ||
+      (split && (values.inspect || values.data !== undefined || !values['before-data'] || !values['after-data']))) {
     console.error(usage)
     return 2
   }
@@ -138,19 +158,19 @@ async function main() {
     return 1
   }
   try {
-    const read = file => tools.reviewProjectFile(file, {dataFile: values.data})
+    const read = (file, dataFile = values.data) => tools.reviewProjectFile(file, {dataFile})
     if (values.inspect) {
       const screen = read(positionals[0])
       console.log(values.json ? printable(JSON.stringify({ version: 1, ...screen })) : inspect(screen))
       return screen.diagnostics.some(d => d.severity === 'error') ? 1 : 0
     }
-    const report = tools.compareBehavior(read(positionals[0]), read(positionals[1]))
+    const report = tools.compareBehavior(read(positionals[0], values['before-data']), read(positionals[1], values['after-data']))
     console.log(values.json ? printable(JSON.stringify(report)) : format(report))
     return report.status === 'invalid' ? 1 : 0
   } catch {
     // Filesystem errors can contain absolute paths or fragments of private manifests.
     console.error('Review unavailable. Check the .jot paths. ' + requirements +
-      (values.data !== undefined ? ' Use --data only with templates.' : ''))
+      (values.data !== undefined || split ? ' Use sample data only with templates.' : ''))
     return 1
   }
 }

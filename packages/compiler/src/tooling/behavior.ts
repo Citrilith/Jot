@@ -1,4 +1,5 @@
 /** Static, source-level review. No rendered values, event handles or generated Rust. */
+import { pairByIdentity } from './matching'
 import type { BlockChild, ElementNode, InlineNode, Literal } from '../v05/ast'
 import { DiagnosticBag, type Diagnostic, type Span } from '../v05/diagnostics'
 import { refsOf, type Expr } from '../v05/expr'
@@ -10,6 +11,7 @@ import { readUnit } from '../jotscript/components'
 import { type Callable, parseDisplay } from '../jotscript/syntax'
 import { collectCoverage, type CheckCoverage, type Contracts } from './coverage'
 import type { JotSymbol } from './symbols'
+import { compareSamples, type RenderedComparison } from './instances'
 
 type Site = Span & { file: string }
 export type ReviewDiagnostic = Site & Pick<Diagnostic, 'code' | 'severity'>
@@ -44,6 +46,7 @@ export interface BehaviorReport {
   version: 1
   status: 'invalid' | 'partial' | 'compared'
   matched: number
+  rendered?: RenderedComparison
   before: BehaviorSnapshot
   after: BehaviorSnapshot
   changes: BehaviorChange[]
@@ -215,7 +218,7 @@ export function inspectControls(source: string, file: string, profile: BehaviorS
           ['change','input','submit','drop'].includes(a.name)) {
         call.push({ source: '$event', type: signature[args.length]! })
       }
-      const inputs = el.attrs.filter(a => !a.breakpoint && ['bind', 'value', 'options'].includes(a.key))
+      const inputs = el.attrs.filter(a => !a.breakpoint && ['bind', 'value', 'options', 'aria.labelledby'].includes(a.key))
         .sort((left, right) => left.key.localeCompare(right.key))
       const aria = attr(el, 'aria.label')
       const visible = visibleLabel(el)
@@ -286,35 +289,18 @@ function comparePair(before: Control, after: Control, changes: BehaviorChange[])
 export function compareBehavior(before: BehaviorSnapshot, after: BehaviorSnapshot): BehaviorReport {
   const report: BehaviorReport = { version: 1, status: 'invalid', matched: 0, before, after, changes: [], unmatched: [] }
   if ([...before.diagnostics, ...after.diagnostics].some(d => d.severity === 'error')) return report
-  const groups = new Map<string, { before: Control[]; after: Control[] }>()
-  for (const side of ['before','after'] as const) {
-    for (const control of report[side].controls) {
-      if (control.identity === null) {
-        report.unmatched.push({side, control, reason:'unidentified'})
-        continue
-      }
-      const key = JSON.stringify([control.identity, control.tag, control.event])
-      let group = groups.get(key)
-      if (!group) groups.set(key, group = {before:[], after:[]})
-      group[side].push(control)
-    }
-  }
-  for (const group of groups.values()) {
-    if (group.before.length > 1 || group.after.length > 1) {
-      for (const side of ['before','after'] as const) {
-        for (const control of group[side]) {
-          report.unmatched.push({side, control, reason:'ambiguous'})
-        }
-      }
-      continue
-    }
-    const a = group.before[0], b = group.after[0]
+  const { pairs, unmatched } = pairByIdentity(before.controls, after.controls, control =>
+    control.identity === null ? undefined : JSON.stringify([control.identity, control.tag, control.event]))
+  report.unmatched = unmatched.map(({side, item: control, reason}) => ({side, control, reason}))
+  for (const {before: a, after: b} of pairs) {
     if (a && b) {
       report.matched++
       comparePair(a, b, report.changes)
     } else if (a) report.changes.push({kind:'removed',before:a})
     else if (b) report.changes.push({kind:'added',after:b})
   }
-  report.status = report.unmatched.length ? 'partial' : 'compared'
+  const rendered = compareSamples(before, after)
+  if (rendered) report.rendered = rendered
+  report.status = report.unmatched.length || rendered?.unmatched.length ? 'partial' : 'compared'
   return report
 }

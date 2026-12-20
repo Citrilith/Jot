@@ -57,12 +57,27 @@ Inspection lists the types behind each value and the signatures behind event han
 
 Only a template accepts `--data`. A single JD or JSON sample can also be used for both sides of a comparison. No data file is loaded implicitly. A successful render validates declared inputs, including those declared through imports. It cannot verify every branch, untyped value or host effect. Rejected data blocks the comparison. A local screen reports its external inputs as deferred, even when their types are known.
 
+## Compare rendered controls
+
+Try the same sample with two templates, or compare two samples even if the template is unchanged.
+
+```sh
+node jotkit/tools/review.mjs before/main.jot after/main.jot --data rows.jd
+node jotkit/tools/review.mjs before/main.jot after/main.jot --before-data old.jd --after-data new.jd --json
+```
+
+The `rendered` section matches events by the typed key path, named ancestors and the control's own identity. In a keyed row a unique element and event can stand alone. Give two buttons in the same row distinct parts. Name the roots of repeated components so that identical keys in different components stay separate. Missing or ambiguous ownership limits what can be compared.
+
+The row numbers are one-based positions among keyed siblings for locating a change. They never decide identity. Moving an item with its key leaves its bindings intact. Two changed controls in one row count as two changes and one `retargetedRows` entry. This count covers changed actions and arguments, including disabled controls. The comparison also distinguishes labels, explicit accessible names, disabled state, additions and removals. It checks simple label references in the same scope. Test platform accessibility separately.
+
+The text report shows up to 12 rendered changes. JSON includes every site, its key types and any source locations. Neither report prints rendered keys, labels, payload values or handles. A sample only exercises the paths it renders. For an app-specific rule such as “each Play button opens its own album”, compare against the expected album IDs in an independent test.
+
 ## Read the report
 
 - **Location** points to the event value. Lines and columns start at one. A control with two handlers contributes two sites.
 - **Matching** uses the element, event and scoped identity. Give each control a stable `id`, `data.testid` or `part`. Keys preserve their source type. A loop represents a source pattern, so two buttons with the same role in that loop need distinct identities. A new identity can produce a removal and an addition. Labels, targets, line numbers and generated runtime handles never break a tie.
 - **Changes** distinguish actions, argument sources and types, labels, bindings, direct action implementations, additions and removals. Bindings include conditions, disabled state, explicit accessible names and controlled inputs. `$event` marks an implicit typed payload. Declared parameter types describe what the handler expects.
-- **Effects** list direct assignments in the selected local action, including conditional ones. Host effects are unknown. Check helper calls, imported components, store actions, services, live values and repeated instances separately. A matching result alone cannot establish that the interaction is correct.
+- **Effects** list direct assignments in the selected local action, including conditional ones. Host effects are unknown. Check helper calls, imported components, store actions, services and live values separately. A matching result alone cannot establish that the interaction is correct.
 - **Privacy** matters even for a local report. It includes authored labels, identifiers, file names, numeric and Boolean constants, and symbolic references. String arguments, expression bodies and method bodies stay out of the report. No live data is supplied. Check the contents before sharing.
 
 The command exits `0` for valid comparisons, including edits and unmatched sites. It exits `1` for a failed check or unreadable project and `2` for invalid usage. A failed source check reports diagnostic codes and locations. Use the regular project checker for full messages. Setup and file errors go to standard error.
@@ -79,6 +94,15 @@ console.log(report.status, report.matched, report.changes, report.unmatched)
 ```
 
 For templates, pass `{ dataFile, props, actions }` as the optional second argument of `reviewProjectFile`. Each entry is optional. Host schemas use the same types as `compileTemplate`. For example, `{ props: { id: 'Int' }, actions: { open: ['Int'] } }` supplies a type for `&id` and a signature for `@open`. The resulting `coverage` entry separates the source of a type from whether a sample was checked. It is absent when the source fails checking.
+
+For a local app, compare the `view` fields of two checked model responses at the same interaction step. This API uses the supplied document trees directly. It does not run a model or validate untrusted IR.
+
+```js
+import { compareRendered } from 'jotlang/project'
+
+const result = compareRendered(previous.view, current.view)
+console.log(result.retargetedRows, result.changes, result.unmatched)
+```
 
 Version 1 of the developer report uses `invalid` when diagnostics block comparison, `partial` when sites lack an identity or have ambiguous matches, and `compared` otherwise. Inspect `changes` and `unmatched` separately. JSON is for reading the result. Compare the original in-memory snapshots because serialized reports omit private comparison data.
 

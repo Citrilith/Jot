@@ -13,6 +13,7 @@ import { checkModule, compileLocal, type ModuleOptions } from './jotscript'
 import { inspectControls, type BehaviorSnapshot } from './tooling/behavior'
 import { type CheckCoverage, type Contracts } from './tooling/coverage'
 import { outline } from './tooling/symbols'
+import { captureSample } from './tooling/instances'
 import { dataDiagnostic, fileDiagnostic, manifestDiagnostic } from './tooling/check'
 
 export type Edition = '0.5' | '0.6'
@@ -269,6 +270,7 @@ export function compileProjectFile(path: string, options: ProjectOptions = {}): 
 
 export { compareBehavior, type BehaviorReport, type BehaviorSnapshot, type BehaviorChange, type Control } from './tooling/behavior'
 export type { CheckCoverage, CheckedInput, CheckedHandler } from './tooling/coverage'
+export { compareRendered, type RenderedComparison, type RenderedSite, type RenderedEdit } from './tooling/instances'
 
 export interface ReviewOptions extends Contracts {
   /** Explicit template sample. The reviewer never guesses a nearby data file. */
@@ -304,15 +306,20 @@ export function reviewProjectFile(path: string, options: ReviewOptions = {}): Be
   let problems = result.diagnostics
   const canInspect = !problems.some(d => d.severity === 'error')
   let sample: CheckCoverage['sample'] = 'none'
+  let view: current.IRDocument | undefined
+  const eventLocations = new WeakMap<current.IRAction, current.Span>()
   if (canInspect && dataFile !== undefined && 'render' in result) {
     let data: unknown
     sample = 'rejected'
     try { data = readDataFile(dataFile) }
     catch (error) { problems = [...problems, dataDiagnostic(resolve(dataFile), error)] }
     if (data !== undefined) {
-      const rendered = result.render(data)
+      const rendered = result.render(data, { eventLocations })
       problems = rendered.diagnostics
-      if (rendered.ir) sample = 'checked'
+      if (rendered.ir) {
+        sample = 'checked'
+        view = rendered.ir
+      }
     }
   }
   const diagnostics = problems.map(({file: other, code, severity, line, column, endLine, endColumn}) => ({
@@ -320,5 +327,7 @@ export function reviewProjectFile(path: string, options: ReviewOptions = {}): Be
   }))
   if (!canInspect) return {profile, controls: [], diagnostics}
   const {symbols} = outline(source, context)
-  return {profile, diagnostics, ...inspectControls(source, file, profile, result.actions, symbols, schema, sample)}
+  const snapshot = {profile, diagnostics, ...inspectControls(source, file, profile, result.actions, symbols, schema, sample)}
+  if (view) captureSample(snapshot, view, eventLocations)
+  return snapshot
 }
