@@ -1,0 +1,26 @@
+>> props:
+  factor: Int
+<< props
+>> script:
+  import Step from "./Step.jot"
+  event pick(value: Int)
+  state count = 0
+  let amount = 1
+  derive total = factor * count
+  fn twice(value: Int) -> Int { value * 2 }
+  action choose(by: Int) { count += by }
+  action bump() { count += factor }
+  action reject() -> Validation {
+    count += 99
+    return Err("Not saved")
+  }
+<< script
+>> document:
+  > section [part="marker"]:
+    > text [part="value"]: &count · &total · {twice(&count)} <
+    > Step [by=&amount on.step=@choose($event.value)]: <
+    > button [part="bump" on.press=@bump]: Add scale <
+    > button [part="pick" on.press=@pick(&total)]: Choose <
+    > button [part="reject" on.press=@reject]: Reject <
+  < section
+<< document

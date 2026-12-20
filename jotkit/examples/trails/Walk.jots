@@ -1,0 +1,1 @@
+export type Trail = { id: Int, name: String, kind: String, distance: String }

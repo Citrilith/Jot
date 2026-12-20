@@ -1,0 +1,14 @@
+% D19, D21, D23: whitespace, emphasis flanking, trailing closers and items.
+>> document:
+  > text:
+    Lines   join with
+    one space; snake_case_name and 2*3*4 stay plain; ** spaced ** too.
+  <
+  > text: A trailing closer ends this block <
+  > list:
+    - [not an attribute list] stays literal
+    - _emphasis_ and **strong** in an item
+    - an escaped \< at the end \<
+  <
+  > text: Ends with a literal \< <
+<< document

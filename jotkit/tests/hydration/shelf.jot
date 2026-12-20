@@ -1,0 +1,34 @@
+>> script:
+  import Header from "./layout/Header.jot"
+  import Marker from "./layout/Marker.jot"
+  type Story = { id: Int, title: String }
+  state stories: Story[] = [{ id: 7, title: "Spruce" }, { id: 9, title: "Alder" }]
+  state factor = 1
+  state chosen = 0
+  state visible = true
+  action reverse() { stories = stories.reverse() }
+  action duplicate() { stories = [{ id: 7, title: "One" }, { id: 7, title: "Two" }] }
+  action factorUp() { factor += 1 }
+  action choose(amount: Int) { chosen = amount }
+  action hide() { visible = !visible }
+<< script
+
+>> document:
+  > Header [title="Reading room"]: <
+  > main:
+    > button [part="reverse" on.press=@reverse]: Reverse <
+    > button [part="duplicate" on.press=@duplicate]: Duplicate a key <
+    > button [part="factor" on.press=@factorUp]: Change scale <
+    > button [part="hide" on.press=@hide]: Toggle first collection <
+    > text [part="chosen"]: Selection &chosen <
+    ~> for (&stories as $story):
+      > article [part="story"]:
+        > heading.2: $story.title <
+        ~> if (&visible):
+          > Marker [key="bookmark" factor=&factor on.pick=@choose($event.value)]: <
+        <~
+        > Marker [key="margin" factor=2]: <
+      < article
+    <~
+  < main
+<< document

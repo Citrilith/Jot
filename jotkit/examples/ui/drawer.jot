@@ -1,0 +1,43 @@
+>> script:
+  let nearby = "Under 3 km"
+  let moderate = "3 to 5 km"
+  let longer = "Over 5 km"
+  let anyLength = "Any distance"
+  state distance = "Any distance"
+  action choose(limit: String) { distance = limit }
+<< script
+
+>> document:
+  > heading.2: Find a walk <
+  > drawer.primary [part.trigger="accent" label="Filter walks" edge=end title="Walking distance"]:
+    > slot.trigger:
+      > text: Filters · &distance <
+    < slot
+    > button.ghost [part="cove" aria.label=&nearby aria.pressed={&distance == &nearby} on.press=@choose(&nearby)]: /> strong: &nearby </ /> span: Opal Cove · 2.4 km </ <
+    > button.ghost [part="dunes" aria.label=&moderate aria.pressed={&distance == &moderate} on.press=@choose(&moderate)]: /> strong: &moderate </ /> span: Amber Dunes · 3.1 km </ <
+    > button.ghost [part="ridge" aria.label=&longer aria.pressed={&distance == &longer} on.press=@choose(&longer)]: /> strong: &longer </ /> span: Juniper Ridge · 5.8 km </ <
+    > button.ghost [part="all-walks" aria.label=&anyLength aria.pressed={&distance == &anyLength} on.press=@choose(&anyLength)]: /> strong: &anyLength </ /> span: Show all three walks </ <
+  < drawer
+  ~ if (&distance == &anyLength || &distance == &nearby):
+    > card.flat [part="cove"]:
+      > heading.3: Opal Cove <
+      > text: 2.4 km · 45 min <
+    < card
+  ~<
+  ~ if (&distance == &anyLength || &distance == &moderate):
+    > card.flat [part="dunes"]:
+      > heading.3: Amber Dunes <
+      > text: 3.1 km · 1 hr <
+    < card
+  ~<
+  ~ if (&distance == &anyLength || &distance == &longer):
+    > card.flat [part="ridge"]:
+      > heading.3: Juniper Ridge <
+      > text: 5.8 km · 2 hr 15 min <
+    < card
+  ~<
+<< document
+
+>> style:
+  .accent [radius=md]
+<< style

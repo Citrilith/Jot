@@ -1,0 +1,22 @@
+[
+  {
+    "code": "unsupported-directive",
+    "severity": "error",
+    "message": "`>> import` is not part of JOTL v0.5.",
+    "line": 2,
+    "column": 4,
+    "endLine": 2,
+    "endColumn": 10,
+    "hint": "Imports and components are planned (RULEBOOK §19)."
+  },
+  {
+    "code": "component-unsupported",
+    "severity": "error",
+    "message": "`ProductCard` looks like a component; components are not part of JOTL v0.5.",
+    "line": 4,
+    "column": 5,
+    "endLine": 4,
+    "endColumn": 16,
+    "hint": "Components are planned (RULEBOOK §19). Tag names are lowercase."
+  }
+]

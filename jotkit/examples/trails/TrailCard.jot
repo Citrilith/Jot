@@ -1,0 +1,33 @@
+>> props:
+  walk: Trail
+  featured: Bool
+<< props
+
+>> script:
+  import { Trail } from "./Walk.jots"
+  event choose(id: Int)
+<< script
+
+>> style [from="./guide.joss"]
+>> style:
+  .card [pad=md gap=sm radius=md]
+  .value [color=muted fontSize=md]
+<< style
+
+>> document:
+  > card [part="surface" class="card"]:
+    ~ if (&featured):
+      > text [class="caption" color=success]: First stop <
+    ~<
+    > flex [dir=row align=center justify=between gap=sm wrap]:
+      > heading.2 [fontSize=lg fontWeight=bold]: &walk.name <
+      > text [part="distance" class="value"]: &walk.distance <
+    < flex
+    > flex [dir=row align=center gap=sm]:
+      > text [grow=1 class="caption"]: &walk.kind <
+      ~ if (!&featured):
+        > button [size=sm on.press=@choose(&walk.id) aria.label={"Choose " + &walk.name}]: Choose <
+      ~<
+    < flex
+  < card
+<< document

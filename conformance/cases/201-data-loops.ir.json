@@ -1,0 +1,82 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "list",
+      "variant": "bullet",
+      "children": [
+        {
+          "tag": "item",
+          "content": [
+            "0. Canvas tote"
+          ]
+        },
+        {
+          "tag": "item",
+          "content": [
+            "1. Linen apron"
+          ]
+        },
+        {
+          "tag": "item",
+          "content": [
+            "2. Wool throw"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "heading",
+      "variant": "3",
+      "content": [
+        "Bags"
+      ]
+    },
+    {
+      "tag": "flex",
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            {
+              "tag": "badge",
+              "variant": "neutral",
+              "content": [
+                "new"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            {
+              "tag": "badge",
+              "variant": "neutral",
+              "content": [
+                "sale"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "heading",
+      "variant": "3",
+      "content": [
+        "Kitchen"
+      ]
+    },
+    {
+      "tag": "flex"
+    }
+  ]
+}

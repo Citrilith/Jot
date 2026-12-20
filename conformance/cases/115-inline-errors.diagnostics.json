@@ -1,0 +1,22 @@
+[
+  {
+    "code": "missing-colon",
+    "severity": "error",
+    "message": "`/> badge` needs `:` before its content.",
+    "line": 3,
+    "column": 13,
+    "endLine": 3,
+    "endColumn": 27,
+    "hint": "Write `/> badge: … </`, or `/> badge: </` when it is empty."
+  },
+  {
+    "code": "unclosed-inline",
+    "severity": "error",
+    "message": "`/> badge` is not closed with `</` on the same line.",
+    "line": 4,
+    "column": 14,
+    "endLine": 4,
+    "endColumn": 22,
+    "hint": "Inline elements cannot span lines; add `</` before the end of the line."
+  }
+]

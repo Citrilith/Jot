@@ -1,0 +1,27 @@
+>> script [type=jot]:
+  type Player = { id: Int, name: String, score: Int, active: Bool }
+  state players: Player[] = [
+    { id: 0, name: "Ada", score: 6, active: true },
+    { id: 1, name: "Ben", score: 4, active: true },
+    { id: 2, name: "Cy", score: 8, active: false }
+  ]
+
+  fn summary(team: Player[]) -> (Int, Int) {
+    let active = team.filter(p => p.active)
+    let total = active.map(p => p.score).reduce((sum, score) => sum + score, 0)
+    (active.length, total)
+  }
+
+  derive stats = summary(players)
+  action toggle(id: Int) {
+    players = players.map(p => if p.id == id { { ...p, active: !p.active } } else { p })
+  }
+<< script
+
+>> document:
+  > heading.1: Team scores <
+  > text: &stats.0 active · &stats.1 points <
+  ~ for (&players as $player):
+    > button [on.press=@toggle($player.id) aria.pressed=$player.active]: $player.name <
+  ~<
+<< document

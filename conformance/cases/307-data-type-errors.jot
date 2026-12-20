@@ -1,0 +1,10 @@
+% D33–D36: values of the wrong kind for where they are used.
+>> document:
+  ~ for (&user as $x):
+    > text: $x <
+  ~<
+  > text: &user <
+  > text: &tags <
+  > text: {&user.name < 3} <
+  > text: &user.name.first <
+<< document

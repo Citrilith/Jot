@@ -1,0 +1,9 @@
+% Draft §2.3 and §4.9: void tags have no content.
+>> document:
+  !> image [src="hero.jpg" alt="A hero image"]
+  !> break
+  !> divider
+  !> spacer [size=lg]
+  !> icon [name="cart" size=lg]
+  !> avatar [name="Ada Lovelace"]
+<< document

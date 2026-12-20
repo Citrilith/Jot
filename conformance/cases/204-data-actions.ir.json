@@ -1,0 +1,218 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "button",
+      "variant": "secondary",
+      "on": {
+        "press": {
+          "action": "post",
+          "args": [
+            "/cart/add",
+            "tote",
+            0
+          ]
+        }
+      },
+      "content": [
+        "Add Canvas tote"
+      ]
+    },
+    {
+      "tag": "link",
+      "attrs": {
+        "url": "/products/tote"
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "Details"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "card",
+      "variant": "elevated",
+      "on": {
+        "press": {
+          "action": "navigate",
+          "args": [
+            "/products/tote"
+          ]
+        }
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "Canvas tote"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "button",
+      "variant": "secondary",
+      "on": {
+        "press": {
+          "action": "post",
+          "args": [
+            "/cart/add",
+            "apron",
+            1
+          ]
+        }
+      },
+      "content": [
+        "Add Linen apron"
+      ]
+    },
+    {
+      "tag": "link",
+      "attrs": {
+        "url": "/products/apron"
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "Details"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "card",
+      "variant": "elevated",
+      "on": {
+        "press": {
+          "action": "navigate",
+          "args": [
+            "/products/apron"
+          ]
+        }
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "Linen apron"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "button",
+      "variant": "secondary",
+      "on": {
+        "press": {
+          "action": "back"
+        }
+      },
+      "content": [
+        "Back"
+      ]
+    },
+    {
+      "tag": "button",
+      "variant": "secondary",
+      "on": {
+        "press": {
+          "action": "reload"
+        }
+      },
+      "content": [
+        "Refresh"
+      ]
+    },
+    {
+      "tag": "button",
+      "variant": "secondary",
+      "on": {
+        "press": {
+          "action": "open",
+          "args": [
+            "https://example.com/help"
+          ]
+        }
+      },
+      "content": [
+        "Help"
+      ]
+    },
+    {
+      "tag": "button",
+      "variant": "secondary",
+      "on": {
+        "press": {
+          "action": "open",
+          "args": [
+            "mailto:help@example.com"
+          ]
+        }
+      },
+      "content": [
+        "Email us"
+      ]
+    },
+    {
+      "tag": "button",
+      "variant": "secondary",
+      "on": {
+        "press": {
+          "action": "addToWishlist",
+          "args": [
+            "tote",
+            true,
+            null
+          ]
+        }
+      },
+      "content": [
+        "Save"
+      ]
+    },
+    {
+      "tag": "form",
+      "on": {
+        "submit": {
+          "action": "post",
+          "args": [
+            "/checkout"
+          ]
+        }
+      },
+      "children": [
+        {
+          "tag": "field",
+          "attrs": {
+            "type": "email",
+            "name": "email",
+            "label": "Email"
+          }
+        },
+        {
+          "tag": "button",
+          "variant": "primary",
+          "attrs": {
+            "type": "submit"
+          },
+          "content": [
+            "Pay"
+          ]
+        }
+      ]
+    }
+  ]
+}

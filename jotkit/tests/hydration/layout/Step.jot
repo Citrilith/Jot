@@ -1,0 +1,9 @@
+>> props:
+  by: Int
+<< props
+>> script:
+  event step(value: Int)
+<< script
+>> document:
+  > button [part="step" on.press=@step(&by)]: Add one <
+<< document

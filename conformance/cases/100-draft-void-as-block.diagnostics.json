@@ -1,0 +1,22 @@
+[
+  {
+    "code": "wrong-flavor",
+    "severity": "error",
+    "message": "`image` cannot be written as a block.",
+    "line": 3,
+    "column": 3,
+    "endLine": 3,
+    "endColumn": 39,
+    "hint": "`image` has no content; write `!> image [ … ]`."
+  },
+  {
+    "code": "wrong-flavor",
+    "severity": "error",
+    "message": "`field` cannot be written as a block.",
+    "line": 4,
+    "column": 3,
+    "endLine": 4,
+    "endColumn": 51,
+    "hint": "`field` has no content; write `!> field [ … ]`."
+  }
+]

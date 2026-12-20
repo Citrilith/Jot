@@ -1,0 +1,31 @@
+[
+  {
+    "code": "unknown-variant",
+    "severity": "error",
+    "message": "`card` has no variant `hero`.",
+    "line": 4,
+    "column": 12,
+    "endLine": 4,
+    "endColumn": 16,
+    "hint": "Variants: `elevated`, `bordered`, `flat`."
+  },
+  {
+    "code": "unknown-tag",
+    "severity": "error",
+    "message": "Unknown tag `slide`.",
+    "line": 7,
+    "column": 7,
+    "endLine": 7,
+    "endColumn": 12
+  },
+  {
+    "code": "wrong-flavor",
+    "severity": "error",
+    "message": "`avatar` cannot be written as a block.",
+    "line": 10,
+    "column": 5,
+    "endLine": 10,
+    "endColumn": 14,
+    "hint": "`avatar` has no content; write `!> avatar [ … ]`."
+  }
+]

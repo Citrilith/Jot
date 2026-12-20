@@ -1,0 +1,19 @@
+{
+  "products": [
+    {
+      "id": "tote",
+      "name": "Canvas tote",
+      "url": "/products/tote",
+      "path": "/products/tote"
+    },
+    {
+      "id": "apron",
+      "name": "Linen apron",
+      "url": "/products/apron",
+      "path": "/products/apron"
+    }
+  ],
+  "wish": {
+    "note": null
+  }
+}

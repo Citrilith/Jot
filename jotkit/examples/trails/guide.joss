@@ -1,0 +1,3 @@
+% Shared only by files that import this sheet.
+.caption [color=muted fontSize=sm fontWeight=semibold]
+.notice [bg=surface color=primary borderColor=success radius=md]

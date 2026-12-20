@@ -1,0 +1,51 @@
+[
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`&user` is an object, not a list.",
+    "line": 3,
+    "column": 3,
+    "endLine": 3,
+    "endColumn": 23,
+    "hint": "`~ for` repeats its body for each item of a list."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`&user` is an object and cannot be shown as text.",
+    "line": 6,
+    "column": 11,
+    "endLine": 6,
+    "endColumn": 16,
+    "hint": "Reference one of its fields, as in `&product.name`."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`&tags` is a list and cannot be shown as text.",
+    "line": 7,
+    "column": 11,
+    "endLine": 7,
+    "endColumn": 16,
+    "hint": "Repeat its items with `~ for`."
+  },
+  {
+    "code": "invalid-expression",
+    "severity": "error",
+    "message": "`<` compares two numbers or two texts, not text and a number.",
+    "line": 8,
+    "column": 11,
+    "endLine": 8,
+    "endColumn": 27,
+    "hint": "Give the data loader’s values the same kind (D36)."
+  },
+  {
+    "code": "unresolved-reference",
+    "severity": "error",
+    "message": "`&user.name.first` is not in the data: `&user.name` is text.",
+    "line": 9,
+    "column": 11,
+    "endLine": 9,
+    "endColumn": 27
+  }
+]

@@ -1,0 +1,9 @@
+% Draft §5.3: accessibility attributes.
+>> document:
+  > button [aria.label="Close dialog" aria.pressed=&isActive]: X <
+  !> image [src="chart.png" aria.label="Q3 revenue chart"]
+  > text [aria.live="polite" aria.hidden=false aria.role="status"]: Saved <
+  > section [aria.expanded=true]:
+    > text: Open <
+  <
+<< document

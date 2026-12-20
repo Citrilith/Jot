@@ -1,0 +1,6 @@
+% D33: a value from data must suit the attribute it fills.
+>> document:
+  > grid [cols=&layout.cols gap=&layout.gap]: x <
+  > button [disabled=&user.name]: x <
+  !> image [src=&hero.url alt=&hero.size]
+<< document

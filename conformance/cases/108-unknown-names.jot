@@ -1,0 +1,12 @@
+% Unknown tags, variants, attributes, namespaces and events are errors, with suggestions when close (D11, D28).
+>> document:
+  > buton: Typo <
+  > card.raised: Unknown variant <
+  > flex [direction=row]:
+    > text: Unknown attribute <
+  <
+  > text [foo.bar=1]: Unknown namespace <
+  > button [on.hover=@x]: Unknown event <
+  > button [aria.foo="x"]: Unknown aria name <
+  > button [on.submit=@save]: Submit belongs to form <
+<< document

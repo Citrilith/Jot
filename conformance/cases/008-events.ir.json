@@ -1,0 +1,151 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "button",
+      "variant": "primary",
+      "on": {
+        "press": {
+          "action": "addToCart",
+          "args": [
+            42,
+            "tote"
+          ]
+        }
+      },
+      "aria": {
+        "label": "Add tote"
+      },
+      "data": {
+        "testid": "add"
+      },
+      "content": [
+        "Add"
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "body",
+      "content": [
+        "Read the ",
+        {
+          "tag": "link",
+          "attrs": {
+            "url": "https://example.com/docs"
+          },
+          "content": [
+            "docs"
+          ]
+        },
+        " first."
+      ]
+    },
+    {
+      "tag": "link",
+      "attrs": {
+        "url": "/products/tote"
+      },
+      "data": {
+        "testid": "blocklink"
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Canvas tote"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "card",
+      "variant": "elevated",
+      "on": {
+        "press": {
+          "action": "openCard"
+        }
+      },
+      "data": {
+        "testid": "pressable"
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "Pressable card"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "icon",
+      "attrs": {
+        "name": "sparkle"
+      },
+      "data": {
+        "testid": "icon"
+      }
+    },
+    {
+      "tag": "form",
+      "on": {
+        "submit": {
+          "action": "subscribe"
+        }
+      },
+      "data": {
+        "testid": "form"
+      },
+      "children": [
+        {
+          "tag": "field",
+          "attrs": {
+            "type": "email",
+            "name": "email",
+            "label": "Email"
+          },
+          "data": {
+            "testid": "email"
+          }
+        },
+        {
+          "tag": "field",
+          "attrs": {
+            "type": "checkbox",
+            "name": "terms",
+            "label": "I agree"
+          },
+          "data": {
+            "testid": "terms"
+          }
+        },
+        {
+          "tag": "button",
+          "variant": "primary",
+          "attrs": {
+            "type": "submit"
+          },
+          "data": {
+            "testid": "submit"
+          },
+          "content": [
+            "Subscribe"
+          ]
+        }
+      ]
+    }
+  ]
+}

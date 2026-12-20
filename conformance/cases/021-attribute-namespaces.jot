@@ -1,0 +1,4 @@
+% Draft §3.2: attribute namespaces always take a qualifier.
+>> document:
+  > button [on.press=@handler data.testid="value" aria.label="description"]: Go <
+<< document

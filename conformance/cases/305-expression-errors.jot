@@ -1,0 +1,11 @@
+% D36: expressions have no arithmetic, calls, assignment or bare words.
+>> document:
+  > text: {&count + 1} <
+  > text: {format(&price)} <
+  ~ if (&a = 1):
+  ~<
+  > text: {total} <
+  > text: {&a < &b < &c} <
+  > text: {@go} <
+  > text: {&a ==} <
+<< document

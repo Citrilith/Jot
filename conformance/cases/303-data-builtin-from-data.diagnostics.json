@@ -1,0 +1,22 @@
+[
+  {
+    "code": "invalid-action",
+    "severity": "error",
+    "message": "`https://evil.example/` is not a path on this server.",
+    "line": 4,
+    "column": 24,
+    "endLine": 4,
+    "endColumn": 42,
+    "hint": "Paths start with `/`, as in `\"/products/tote\"`; use `@open(url)` for other sites."
+  },
+  {
+    "code": "invalid-action",
+    "severity": "error",
+    "message": "`javascript:alert(1)` is not a URL that `@open` can open.",
+    "line": 6,
+    "column": 22,
+    "endLine": 6,
+    "endColumn": 34,
+    "hint": "Use an `https://`, `http://`, `mailto:` or `tel:` URL; for screens on this server use `@navigate(\"/path\")`."
+  }
+]

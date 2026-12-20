@@ -1,0 +1,13 @@
+>> actions:
+  inspect(id: Int)
+<< actions
+
+>> document:
+  ~ if (&players.length > 0):
+    ~ for (&players as $player, $i):
+      > button [on.press=@inspect($player.id)]: {$i + 1}. $player.name <
+    ~<
+  ~ else:
+    > text: No players yet <
+  ~<
+<< document

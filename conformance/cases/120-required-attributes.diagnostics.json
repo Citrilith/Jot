@@ -1,0 +1,32 @@
+[
+  {
+    "code": "missing-attribute",
+    "severity": "error",
+    "message": "`image` needs `src` or `url`.",
+    "line": 3,
+    "column": 6,
+    "endLine": 3,
+    "endColumn": 11,
+    "hint": "Add `[src=\"…\"]`."
+  },
+  {
+    "code": "missing-attribute",
+    "severity": "error",
+    "message": "`link` needs `url`.",
+    "line": 4,
+    "column": 5,
+    "endLine": 4,
+    "endColumn": 9,
+    "hint": "Add `[url=\"…\"]`."
+  },
+  {
+    "code": "missing-attribute",
+    "severity": "error",
+    "message": "`icon` needs `name`.",
+    "line": 7,
+    "column": 14,
+    "endLine": 7,
+    "endColumn": 18,
+    "hint": "Add `[name=\"…\"]`."
+  }
+]

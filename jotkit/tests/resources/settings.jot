@@ -1,0 +1,27 @@
+>> script [type=jot]:
+  import { account } from "./feed.jots"
+  import { ApiError } from "app/api"
+  derive title = "Settings for " + account.displayName
+<< script
+
+>> document:
+  ~> boundary:
+    > heading.1: &title <
+    > text: Account &account.user.id <
+    ~> boundary:
+      > text: Activity &account.activity.length <
+    ~> loading:
+      > text: Loading activity… <
+    ~> catch (err: ApiError):
+      > text: $err.message <
+      > button [on.press=@resource.retry]: Retry activity <
+    <~
+  ~> loading:
+    > text: Loading profile… <
+  ~> refreshing:
+    > text: Checking profile… <
+  ~> catch (err: ApiError):
+    > text: $err.message <
+    > button [on.press=@resource.retry]: Retry profile <
+  <~
+<< document

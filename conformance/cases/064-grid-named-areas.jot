@@ -1,0 +1,17 @@
+% Draft §6.1 named areas, verbatim apart from the placeholder text.
+>> document:
+  > grid.fixed [
+    cols="fixed 250px | flex"
+    rows="fixed 60px | flex | fixed 80px"
+    areas="
+      nav header
+      nav main
+      nav footer
+    "
+  ]:
+    > nav [area=nav]: ... <
+    > header [area=header]: ... <
+    > main [area=main]: ... <
+    > footer [area=footer]: ... <
+  <
+<< document

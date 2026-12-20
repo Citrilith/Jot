@@ -1,0 +1,115 @@
+/* The gallery is independently usable on a static page. Override the custom
+   properties on an ancestor to follow a reader's current chapter palette. */
+dialog[data-jot-gallery] {
+  --edge:clamp(8px,3.5vmin,36px);
+  --surface:var(--jot-gallery-surface,#fbfaf6);
+  --ink:var(--jot-gallery-ink,#23272a);
+  --muted:var(--jot-gallery-muted,#49525a);
+  --accent:var(--jot-gallery-accent,#2a6489);
+  position:fixed; inset:0; margin:0; padding:0;
+  border:0; max-width:none; max-height:none; width:100%; height:100%; height:100dvh;
+  overflow:hidden; overscroll-behavior:contain; background:transparent;
+  font:inherit; color:var(--ink);
+}
+dialog[data-jot-gallery][open] { display:grid; place-items:center }
+dialog[data-jot-gallery]::backdrop { background:#07111bce; backdrop-filter:blur(8px) }
+dialog[data-jot-gallery],dialog[data-jot-gallery] * { box-sizing:border-box }
+dialog[data-jot-gallery][hidden],dialog[data-jot-gallery] [hidden] { display:none!important }
+dialog[data-jot-gallery] [data-piece=image-stage] {
+  position:relative; display:grid; grid-template-rows:minmax(0,1fr) auto;
+  background:var(--jot-gallery-matte,#0c1218); isolation:isolate;
+  width:100%; height:100%; min-width:0; min-height:0; overflow:hidden;
+}
+dialog[data-jot-gallery] [data-piece=image-stage][data-viewer=lightbox] {
+  --box-width:min(1140px,calc(100vw - 2 * var(--edge) - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  width:var(--box-width);
+  display:flex; flex-direction:column; height:auto;
+  max-height:calc(100dvh - 2 * var(--edge) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  border-radius:var(--jot-gallery-radius,clamp(12px,2.5vmin,22px));
+  box-shadow:0 18px 80px #03091266,0 0 0 1px #ffffff38;
+}
+dialog[data-jot-gallery] [data-viewer=lightbox] [data-piece=image-area] {
+  flex:0 1 auto; width:100%; height:calc(var(--box-width) / var(--photo-ratio,1.8));
+}
+dialog[data-jot-gallery] [data-viewer=lightbox] [data-piece=image-footer] { flex:none }
+dialog[data-jot-gallery] [data-piece=image-backdrop] { display:none }
+dialog[data-jot-gallery] [data-piece=image-area] {
+  display:grid; grid-template:minmax(0,1fr)/minmax(0,1fr); place-items:center; min-height:0;
+  overflow:hidden; overscroll-behavior:contain; touch-action:pinch-zoom;
+  user-select:none; -webkit-user-select:none; direction:ltr; color:white;
+}
+dialog[data-jot-gallery] [data-piece=image] {
+  display:block; width:100%; height:100%; max-width:none; max-height:none;
+  margin:0; object-fit:contain; pointer-events:none; -webkit-user-drag:none;
+}
+dialog[data-jot-gallery] [data-piece=image-area][data-zoom] {
+  overflow:auto; touch-action:pan-x pan-y pinch-zoom; cursor:grab; place-items:start;
+}
+dialog[data-jot-gallery] [data-piece=image-area][data-zoom]:active { cursor:grabbing }
+dialog[data-jot-gallery] [data-piece=image-header] {
+  display:flex; align-items:center; justify-content:end; gap:8px; position:absolute;
+  inset:0 0 auto; color:white; background:linear-gradient(#050c1659,transparent);
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 22px max(12px,env(safe-area-inset-left));
+  pointer-events:none;
+}
+dialog[data-jot-gallery] [data-piece=position] {
+  margin-inline-end:auto; padding:6px 12px; border-radius:999px; background:#0b1522ba;
+  color:white; font:600 14px/1.4 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+}
+dialog[data-jot-gallery] button[data-piece] {
+  display:grid; place-items:center; flex:none; width:44px; height:44px; min-width:0; min-height:0;
+  margin:0; padding:0; border:1px solid #ffffff6b; border-radius:50%;
+  font:inherit; line-height:1; color:white; background:#0b1522ba; cursor:pointer;
+  pointer-events:auto; touch-action:manipulation; box-shadow:none;
+}
+dialog[data-jot-gallery] button[data-piece] svg { display:block; width:22px; height:22px; margin:0 }
+dialog[data-jot-gallery] button[data-piece]:disabled { cursor:default; opacity:.45 }
+dialog[data-jot-gallery] button[data-piece]:enabled:hover { background:#233951; border-color:currentColor }
+dialog[data-jot-gallery] button[data-piece]:focus-visible { outline:3px solid white; outline-offset:2px; box-shadow:0 0 0 6px #162a3a }
+dialog[data-jot-gallery] [data-piece=image-footer] {
+  display:flex; align-items:center; gap:clamp(12px,2.5vw,36px);
+  background:var(--surface); color:var(--ink);
+  padding:clamp(14px,2.7vmin,30px) clamp(14px,3.2vw,40px);
+  padding-bottom:max(clamp(14px,2.7vmin,30px),env(safe-area-inset-bottom));
+}
+dialog[data-jot-gallery] [data-piece=image-footer] button[data-arrow] {
+  background:transparent; color:var(--ink); border:1px solid color-mix(in srgb,var(--ink) 30%,transparent);
+}
+dialog[data-jot-gallery] button[data-arrow]:dir(rtl) svg { transform:scaleX(-1) }
+dialog[data-jot-gallery] [data-piece=image-footer] button[data-arrow]:enabled:hover { color:white; background:var(--accent) }
+dialog[data-jot-gallery] [data-piece=image-description] {
+  flex:1; min-width:0; max-height:min(30dvh,15rem); overflow:auto; overscroll-behavior:contain;
+  overflow-wrap:anywhere; scrollbar-width:thin;
+}
+dialog[data-jot-gallery] [data-piece=caption] {
+  margin:0; font-family:inherit; color:inherit; font-size:clamp(1.15rem,2.5vw,1.75rem); font-weight:650; line-height:1.18;
+}
+dialog[data-jot-gallery] [data-piece=image-details] {
+  margin:.45em 0 0; color:var(--muted); font-size:clamp(.95rem,1.5vw,1.125rem); line-height:1.45;
+}
+dialog[data-jot-gallery] [data-quiet] [data-piece=image-header] { opacity:0 }
+dialog[data-jot-gallery] [data-quiet] [data-piece=image-header] button { pointer-events:none }
+@media (max-width:580px) and (min-height:500px) {
+  dialog[data-jot-gallery] [data-piece=image-footer] {
+    display:grid; grid-template-columns:1fr 1fr; gap:14px; padding-inline:20px;
+  }
+  dialog[data-jot-gallery] [data-piece=image-description] { grid-column:1/-1; grid-row:1; max-height:30dvh }
+  dialog[data-jot-gallery] [data-piece=forward] { justify-self:end }
+}
+@media (max-height:499px) {
+  dialog[data-jot-gallery] [data-piece=image-footer] { padding-block:10px }
+  dialog[data-jot-gallery] [data-piece=image-description] { max-height:27dvh }
+  dialog[data-jot-gallery] [data-piece=image-header] { padding-block:8px }
+}
+@media (prefers-color-scheme:dark) {
+  dialog[data-jot-gallery] {
+    --surface:var(--jot-gallery-surface,#192531); --ink:var(--jot-gallery-ink,#f3f6fa);
+    --muted:var(--jot-gallery-muted,#c5d2e0); --accent:var(--jot-gallery-accent,#316b93);
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  dialog[data-jot-gallery] [data-piece=image-header] { transition:opacity .15s }
+}
+@media (forced-colors:active) {
+  dialog[data-jot-gallery] button[data-piece] { border-color:ButtonText }
+}

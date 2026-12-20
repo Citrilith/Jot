@@ -1,0 +1,10 @@
+>> script [type=jot]:
+  import { workspace } from "./data.jots"
+<< script
+
+>> document:
+  > flex [gap=sm]:
+    > heading.2: Welcome to &workspace.title <
+    > text: Choose Edit to rename the workspace. The heading and Settings read the same store. <
+  < flex
+<< document

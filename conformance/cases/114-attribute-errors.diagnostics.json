@@ -1,0 +1,41 @@
+[
+  {
+    "code": "invalid-syntax",
+    "severity": "error",
+    "message": "Spaces are not allowed around `=` in attributes.",
+    "line": 3,
+    "column": 16,
+    "endLine": 3,
+    "endColumn": 19,
+    "hint": "Write `align=…`."
+  },
+  {
+    "code": "duplicate-attribute",
+    "severity": "error",
+    "message": "`align` is set twice.",
+    "line": 4,
+    "column": 23,
+    "endLine": 4,
+    "endColumn": 28
+  },
+  {
+    "code": "unclosed-block",
+    "severity": "error",
+    "message": "`text` is not closed.",
+    "line": 5,
+    "column": 3,
+    "endLine": 5,
+    "endColumn": 22,
+    "hint": "Add `<` or `< text` after its content."
+  },
+  {
+    "code": "unclosed-attributes",
+    "severity": "error",
+    "message": "The attribute list is not closed with `]`.",
+    "line": 5,
+    "column": 10,
+    "endLine": 5,
+    "endColumn": 11,
+    "hint": "Add `]` after the last attribute."
+  }
+]

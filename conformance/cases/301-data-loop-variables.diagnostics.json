@@ -1,0 +1,32 @@
+[
+  {
+    "code": "unknown-variable",
+    "severity": "error",
+    "message": "`$product` is not a loop variable here.",
+    "line": 3,
+    "column": 11,
+    "endLine": 3,
+    "endColumn": 24,
+    "hint": "Loop variables are declared by `~ for (&list as $name):` and used inside that loop. Use `&` for data."
+  },
+  {
+    "code": "shadowed-variable",
+    "severity": "error",
+    "message": "`$product` is already a loop variable here.",
+    "line": 5,
+    "column": 5,
+    "endLine": 5,
+    "endColumn": 39,
+    "hint": "Choose another name for the inner loop."
+  },
+  {
+    "code": "unknown-variable",
+    "severity": "error",
+    "message": "`$product` is not a loop variable here.",
+    "line": 9,
+    "column": 22,
+    "endLine": 9,
+    "endColumn": 53,
+    "hint": "Loop variables are declared by `~ for (&list as $name):` and used inside that loop. Use `&` for data."
+  }
+]

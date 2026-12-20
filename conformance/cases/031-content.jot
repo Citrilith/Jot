@@ -1,0 +1,27 @@
+% Draft §4.2: headings, text variants, lists, inline code and fenced code blocks.
+>> document:
+  > heading.1: One <
+  > heading.2: Two <
+  > heading.3: Three <
+  > heading.4: Four <
+  > heading.5: Five <
+  > heading.6 [align=center]: Six <
+  > text.lead: Lead text <
+  > text.muted: Muted text <
+  > text.caption: Caption text <
+  > text [align=end]: Body text with `inline code` <
+  > list:
+    - Bullet one
+    - Bullet **two**
+  <
+  > list.number [gap=sm]:
+    - First
+    - Second
+  <
+  > list.none:
+    - No marker
+  <
+  ```ts
+  const total = items.reduce((sum, item) => sum + item.price, 0)
+  ```
+<< document

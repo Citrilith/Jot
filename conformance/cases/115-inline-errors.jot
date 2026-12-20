@@ -1,0 +1,6 @@
+% Inline errors: missing colons and unclosed inline tags.
+>> document:
+  > text: a /> badge.info no colon </ here <
+  > text: an /> badge.info: unclosed badge <
+  > text: fine after the errors <
+<< document

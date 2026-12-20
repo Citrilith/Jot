@@ -1,0 +1,22 @@
+[
+  {
+    "code": "legacy-syntax",
+    "severity": "error",
+    "message": "`codeblock` is not a JOTL v0.5 tag.",
+    "line": 3,
+    "column": 5,
+    "endLine": 3,
+    "endColumn": 14,
+    "hint": "Write a fenced block with ```` ``` ````."
+  },
+  {
+    "code": "wrong-flavor",
+    "severity": "error",
+    "message": "`code` cannot be written as a block.",
+    "line": 6,
+    "column": 3,
+    "endLine": 6,
+    "endColumn": 10,
+    "hint": "`code` goes inside text: `/> code: … </`."
+  }
+]

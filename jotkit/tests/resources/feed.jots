@@ -1,0 +1,15 @@
+import { api, ApiError, User, Notice, Activity } from "app/api"
+
+@session
+export store account {
+  resource user: Result<User, ApiError> = await api.getCurrentUser()
+  derive displayName = user.name
+  resource notifications: Result<Notice[], ApiError> = await api.notifications(user.id)
+  resource activity: Result<Activity[], ApiError> = await api.activity(user.id)
+
+  async action rename(name: String) -> Result<User, ApiError> {
+    let updated = try await api.updateUser({ name })
+    user.set(updated)
+    updated
+  }
+}

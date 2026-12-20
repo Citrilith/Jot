@@ -1,0 +1,18 @@
+% Draft §6.2: every grid.flow cols form.
+>> document:
+  > grid.flow [cols="fit 250px"]:
+    > card: as many 250px-wide items as fit <
+  <
+  > grid.flow [cols="fit 250px->400px"]:
+    > card: with a maximum item size <
+  <
+  > grid.flow [cols="fit 250px max 4"]:
+    > card: with a maximum count per row <
+  <
+  > grid.flow [cols=4]:
+    > card: exactly 4 per row, collapsing when too narrow <
+  <
+  > grid.flow [cols="4 250px" rows="fixed 120px"]:
+    > card: prefer 4, min 250px <
+  <
+<< document

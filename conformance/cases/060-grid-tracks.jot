@@ -1,0 +1,14 @@
+% Draft §6.1: fixed and flex tracks for columns and rows.
+>> document:
+  > grid.fixed [cols="fixed 250px | flex | fixed 80px" rows="fixed 60px | flex | fixed 80px"]:
+    > text: 1 <
+    > text: 2 <
+    > text: 3 <
+    > text: 4 <
+    > text: 5 <
+    > text: 6 <
+    > text: 7 <
+    > text: 8 <
+    > text: 9 <
+  <
+<< document

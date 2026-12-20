@@ -1,0 +1,3 @@
+% Shared only by views that import this file.
+.panel [pad=md pad^tablet=lg gap=sm]
+.distance [color=accent fontWeight=bold fontSize=lg fontSize^tablet=xl]

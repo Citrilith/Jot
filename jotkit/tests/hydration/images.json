@@ -1,0 +1,11 @@
+{
+  "/coast.svg": {
+    "sizes": "(max-width: 800px) 100vw, 800px",
+    "sources": [
+      { "src": "/coast-400.svg?v=1&crop=sea", "width": 400 },
+      { "src": "/coast-800.svg", "width": 800 },
+      { "src": "/coast-1200.svg", "width": 1200 },
+      { "src": "/coast-1600.svg", "width": 1600 }
+    ]
+  }
+}

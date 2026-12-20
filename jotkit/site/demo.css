@@ -1,0 +1,58 @@
+/* Example-specific layout on top of the shared Citrilith Luma controls.
+   The illustration follows the value published by the running Jot model. */
+.demo {
+  width:100%; min-height:100%; container-type:inline-size; display:grid; align-content:center;
+  background:var(--paper); color:var(--light); padding:22px; font-family:var(--sans);
+}
+.demo>.jot-screen { width:100%; max-width:422px; margin:auto; gap:16px; align-content:center }
+.demo .jot-screen h1 { font-size:30px }
+.demo .jot-screen button { min-height:46px; font-size:15px; padding:10px 15px }
+.demo .jot-screen [data-jot=grid] button { font-size:21px; min-height:43px; padding:6px; aspect-ratio:1.1; line-height:1.05 }
+.demo .jot-screen label,.demo .jot-screen small { line-height:1.3 }
+.demo .jot-screen [data-jot=field] { gap:5px }
+.demo .jot-screen [data-jot=form] { gap:13px }
+.demo .jot-screen [data-jot=flex] button { padding-inline:7px }
+.demo .jot-error { font-size:14px; text-align:center; max-width:390px; justify-self:center }
+.demo[data-sample=water]>.jot-screen { text-align:center; gap:12px; max-width:324px }
+.demo[data-sample=water] h1 { font-size:29px; font-weight:750; color:var(--light); line-height:1.1 }
+.demo[data-sample=water] h1+p { font-size:14px; margin-top:-6px; color:var(--muted); letter-spacing:-.01em }
+.demo[data-sample=water] .jot-screen [data-gauge] {
+  position:relative; isolation:isolate; overflow:hidden; align-self:center; justify-self:center;
+  display:grid; place-items:center; width:min(86cqw,202px); aspect-ratio:1; margin:15px 0;
+  border-radius:50%; font-size:40px; font-weight:650; letter-spacing:-2px; color:#142f50;
+  background:linear-gradient(140deg,#f5fbff,#d8eeff); border:5px solid var(--control-surface);
+  box-shadow:var(--shadow),0 0 0 1px var(--stroke),inset 4px 4px 13px #6183a533;
+  font-variant-numeric:tabular-nums; white-space:nowrap
+}
+.demo [data-gauge]::before,.demo [data-gauge]::after { content:""; position:absolute; width:210%;
+  left:-62%; height:120%; top:calc(100% - var(--fill) - 20px); z-index:-1;
+  background:var(--sky) center top/100% 100% no-repeat; transition:top .48s ease-in-out }
+.demo [data-gauge]::after { left:-9%; top:calc(100% - var(--fill) - 6px);
+  background:radial-gradient(circle at 34% 45%, #fff8 1.8px, transparent 2.6px),
+    radial-gradient(circle at 42% 35%, #fff9 2.1px, transparent 2.9px),
+    radial-gradient(circle at 14% 40%, #fff8 3px, transparent 4px),
+    radial-gradient(circle at 17% 33%, #fff8 1.5px, transparent 2.3px),
+    var(--ocean) center top/100% 100% no-repeat }
+.demo[data-sample=water] button { display:flex; align-items:center; justify-content:center; gap:7px;
+  border-radius:14px; min-height:47px; font-weight:700; font-size:16px }
+.demo[data-sample=water] button[data-variant=primary]::before,
+.demo[data-sample=water] button[data-variant=ghost]::before { content:""; width:19px; height:19px;
+  background:currentColor; mask:var(--i-plus) center/contain no-repeat }
+.demo[data-sample=water] button[data-variant=ghost] { min-height:39px; font-size:14px; padding:4px 10px; margin-top:-4px }
+.demo[data-sample=water] button[data-variant=ghost]::before { mask-image:var(--i-undo); width:16px; height:16px }
+.demo[data-sample=pairs] .jot-screen { gap:13px }
+.demo[data-sample=pairs] .jot-screen [aria-live] { font-size:14px; line-height:1.35; min-height:2.7em; text-wrap:pretty }
+.demo[data-sample=pairs] .jot-screen [data-variant=lead] { font-size:16px; margin-top:-6px }
+.demo[data-sample=pairs] .jot-screen [data-jot=grid] { margin-block:5px }
+.demo[data-sample=registration] h1 { margin-bottom:4px }
+.demo[data-sample=registration] form { gap:14px }
+@media (prefers-reduced-motion:reduce) { .demo *,.demo *::before,.demo *::after { transition:none!important } }
+@container (min-width:480px) {
+  .demo>.jot-screen { --jot-sm:14px; gap:22px; max-width:472px; padding:44px; border-radius:24px;
+    border:1px solid var(--rim); box-shadow:var(--shadow); background:var(--raised) }
+  .demo[data-sample=water]>.jot-screen { max-width:440px }
+  .demo[data-sample=water] .jot-screen [data-gauge] { width:min(280px,48cqw); font-size:56px; margin-block:35px }
+  .demo .jot-screen h1 { font-size:36px }
+  .demo .jot-screen button { min-height:54px; font-size:18px }
+  .demo .jot-screen p { font-size:18px }
+}

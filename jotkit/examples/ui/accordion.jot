@@ -1,0 +1,18 @@
+>> document:
+  > heading.2: Before you go <
+  > accordion:
+    > disclosure [part.trigger="accent" part="meeting" label="Where do we meet?" open]:
+      > text: At the blue gate beside the lighthouse. <
+    < disclosure
+    > disclosure [part.trigger="accent" part="distance" label="How far is the walk?"]:
+      > text: The loop is 2.4 km. Allow an hour for beach stops. <
+    < disclosure
+    > disclosure [part.trigger="accent" part="dogs" label="Can I bring my dog?"]:
+      > text: Yes. Keep dogs on a lead around the shorebirds. <
+    < disclosure
+  < accordion
+<< document
+
+>> style:
+  .accent [radius=md]
+<< style

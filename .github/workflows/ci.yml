@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jot-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Jot checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked dependencies and build workspaces
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          npm run typecheck
+      - name: Test compiler, editors, server and Solid
+        run: |
+          npm test --workspace jotlang --workspace jotlang-lsp --workspace jotlang-language --workspace jotlang-server --workspace solid-jotlang
+          node --test spec/drafts/packages/checks/contract.test.mjs
+      - name: Test JotKit and build the preview interpreter
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo test --locked --manifest-path jotkit/Cargo.toml --all-features
+          cargo build --release --locked --target wasm32-unknown-unknown --manifest-path jotkit/play/Cargo.toml
+      - name: Check the getting started app
+        run: |
+          npm run jot -- new "$RUNNER_TEMP/my-counter" --example counter
+          test -f "$RUNNER_TEMP/my-counter/jotkit.jd"
+          npm run jot -- check "$RUNNER_TEMP/my-counter/main.jot"
+          npm run jot -- build "$RUNNER_TEMP/my-counter/main.jot" --target web -o "$RUNNER_TEMP/my-counter/build/main" --release
+          test -s "$RUNNER_TEMP/my-counter/build/main/index.html"
+          npm run jot -- check examples/trail/main.jot
+      - name: Test the native CLI
+        # Reuse the browser adapter and locked esbuild to avoid a separate Bun install.
+        run: |
+          node_modules/.bin/esbuild jotkit/cli/compiler.ts --bundle --platform=browser --format=iife --minify --outfile="$RUNNER_TEMP/compiler.js"
+          export JOT_COMPILER_BUNDLE="$RUNNER_TEMP/compiler.js"
+          export JOT_DOM_BUNDLE="$PWD/packages/compiler/dist/jotkit/host/dom.mjs"
+          cargo test --locked --manifest-path jotkit/cli/Cargo.toml

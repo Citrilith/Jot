@@ -1,0 +1,42 @@
+>> script [type=jot]:
+  type CountError = { code: String }
+
+  fn remaining(total: Int, cleared: Int) -> Result<Int, CountError> {
+    if total < 0 || cleared < 0 { return Err({ code:"Negative" }) }
+    if cleared > total { return Err({ code:"TooMany" }) }
+    total - cleared
+  }
+
+  fn lastPair(total: Int, cleared: Int) -> Result<Bool, CountError> {
+    let left = try remaining(total, cleared)
+    left == 1
+  }
+
+  fn caption(total: Int, cleared: Int) -> String {
+    let last = lastPair(total, cleared) catch issue {
+      return issue.code
+    }
+    if last { "Last pair" } else { "Keep going" }
+  }
+
+  fn plusOne(n: Int) -> Int { n + 1 }
+  state count = 0
+  action add(by: Int) { count += by }
+  action reset() { count = 0 }
+  derive one = remaining(6, 5) catch 0
+  derive valid = caption(6, 5)
+  derive invalid = caption(6, 7)
+  derive negative = caption(-1, 0)
+  derive wrapped = plusOne(2147483647)
+  derive recovered = remaining(1, 2) catch issue { issue.code.length }
+<< script
+
+>> document:
+  > heading.1: &count <
+  > button [on.press=@add(5)]: Add five <
+  > button [on.press=@add(-1)]: Subtract one <
+  > button [on.press=@reset]: Reset <
+  > text: &one &valid &invalid &negative <
+  > text: &wrapped <
+  > text: &recovered <
+<< document

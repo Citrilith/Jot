@@ -1,0 +1,16 @@
+% Order confirmation: /orders/:id.
+>> meta [title="Thank you"]
+>> document:
+  > card.elevated [pad=lg gap=md]:
+    > heading.2: Thank you, &order.name! <
+    > text.lead: Order &order.number is confirmed. <
+    > text.muted: A receipt is on its way to &order.email.{&order.gift ? " We’ll wrap it as a gift." : ""} <
+    > list:
+      ~ for (&order.items as $item):
+        - $item.name × $item.qty — $item.lineLabel
+      ~<
+    <
+    > text: **Total: &order.totalLabel** <
+    > button.primary [on.press=@navigate("/") data.testid="home"]: Back to the shop <
+  <
+<< document

@@ -1,0 +1,23 @@
+% D17: where % starts a comment, and where it is literal text.
+%{
+  A block comment before the document.
+%}
+>> document: % after a directive opener
+  > section [pad=md]: % after an attribute list
+    > text: 50% off, and 100% literal in running text <
+    > text: % a comment at the start of the content
+      Real content on the next line.
+    <
+    > flex [
+      dir=row   % inside an attribute list
+      %{ a block comment
+         inside the list %}
+      gap=sm
+    ]:
+      > button: One < % after a closer
+      > button: Two <
+    <
+  < section % after a named closer
+  % a comment line between blocks
+  > text: Escaped \% sign <
+<< document

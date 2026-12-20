@@ -1,0 +1,33 @@
+{
+  "name": "jotlang-lsp",
+  "version": "0.8.0",
+  "description": "Jot language server for versioned .jot projects with embedded JotScript and legacy JOTL modes.",
+  "main": "dist/server.js",
+  "bin": {
+    "jotlang-lsp": "./dist/server.js"
+  },
+  "files": [
+    "dist/",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "test": "node --test dist/test/*.test.js",
+    "typecheck": "tsc -p .",
+    "dev": "node build.mjs --watch"
+  },
+  "dependencies": {
+    "vscode-languageserver": "^9.0.1",
+    "vscode-languageserver-textdocument": "^1.0.11"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "esbuild": "^0.28.0",
+    "typescript": "^5.4.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT"
+}

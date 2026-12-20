@@ -1,0 +1,9 @@
+{
+  "layout": { "columns": 2, "gap": "md", "pad": "12px" },
+  "products": [
+    { "id": "tote", "name": "Canvas tote", "image": "https://example.com/tote.jpg", "soldOut": false, "label": "Add Canvas tote" },
+    { "id": "apron", "name": "Linen apron", "image": "https://example.com/apron.jpg", "soldOut": true, "label": null }
+  ],
+  "query": "linen",
+  "placeholder": null
+}

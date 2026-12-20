@@ -1,0 +1,19 @@
+>> script [type=jot]:
+  state draft = "Jacob"
+  state name = "Jacob"
+
+  fn checked(input: String) -> Result<String, String> {
+    if input.length < 2 { return Err("Enter at least two characters.") }
+    input
+  }
+
+  action save() -> Validation {
+    name = try checked(draft)
+  }
+<< script
+
+>> document:
+  > heading.1: Hello, &name <
+  !> field [label="Your name" bind=&draft]
+  > button.primary [on.press=@save]: Save <
+<< document

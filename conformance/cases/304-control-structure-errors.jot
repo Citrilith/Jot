@@ -1,0 +1,27 @@
+% D34–D35: control-flow structure errors.
+>> document:
+  ~ else:
+    > text: no if <
+  ~<
+  ~ if (&a):
+    > text: a <
+  ~ else:
+    > text: b <
+  ~ else if (&c):
+    > text: c <
+  ~<
+  ~ for (&items in $item):
+    > text: $item <
+  ~<
+  ~ for &items as $item:
+    > text: $item <
+  ~<
+  ~ while (&a):
+  ~<
+  ~ if (&a)
+  ~<
+  > card:
+    ~ if (&a):
+      > text: never closed <
+  <
+<< document

@@ -1,0 +1,5 @@
+% Draft §5.1 verbatim: image and field are void tags, so the block form is an error (D4).
+>> document:
+  > image [src="logo.png" alt="Logo"]: <
+  > field [type=email required=true name="email"]: <
+<< document

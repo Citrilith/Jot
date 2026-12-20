@@ -1,0 +1,20 @@
+% Draft §4.6 and D7: headers then entry rows, one item per cell.
+>> document:
+  > table:
+    > headers:
+      - Name
+      - Price
+      - Stock
+    <
+    > entry:
+      - Canvas tote
+      - **$48**
+      - 12
+    <
+    > entry:
+      - Linen shirt
+      - $72
+      - /> badge.danger: Sold out </
+    <
+  <
+<< document

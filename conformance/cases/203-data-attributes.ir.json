@@ -1,0 +1,93 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "grid",
+      "variant": "fixed",
+      "attrs": {
+        "cols": [
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          }
+        ],
+        "gap": "md",
+        "pad": 12
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "tote"
+          },
+          "children": [
+            {
+              "tag": "image",
+              "attrs": {
+                "src": "https://example.com/tote.jpg",
+                "alt": "Canvas tote"
+              }
+            },
+            {
+              "tag": "button",
+              "variant": "primary",
+              "attrs": {
+                "disabled": false
+              },
+              "aria": {
+                "label": "Add Canvas tote"
+              },
+              "content": [
+                "Add"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "apron"
+          },
+          "children": [
+            {
+              "tag": "image",
+              "attrs": {
+                "src": "https://example.com/apron.jpg",
+                "alt": "Linen apron"
+              }
+            },
+            {
+              "tag": "button",
+              "variant": "primary",
+              "attrs": {
+                "disabled": true
+              },
+              "content": [
+                "Add"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "field",
+      "attrs": {
+        "type": "text",
+        "name": "q",
+        "value": "linen"
+      }
+    }
+  ]
+}

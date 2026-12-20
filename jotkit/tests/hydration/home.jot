@@ -1,0 +1,49 @@
+>> script:
+  type Project = { id: Int, name: String, category: String, url: String }
+  let projects: Project[] = [
+    { id: 1, name: "Maps & Trails", category: "Tools", url: "/maps?view=all&sort=name" },
+    { id: 2, name: "Sam's \"<Puzzle>\"", category: "Games", url: "/puzzle" }
+  ]
+  state category = "All"
+  derive visible = projects.filter(p => category == "All" || p.category == category)
+  action show(name: String) { category = name }
+<< script
+
+>> document:
+  > header:
+    > heading.1: Weekend projects <
+    > link [url="#projects"]: Browse projects <
+  < header
+  > main:
+    > section [id="projects"]:
+      > heading.2: Projects <
+      > flex [dir=row part="filters" aria.role=group aria.label="Show projects by type"]:
+        > button [on.press=@show("All") aria.pressed={&category == "All"}]: All <
+        > button [on.press=@show("Games") aria.pressed={&category == "Games"}]: Games <
+      < flex
+      ~ for (&visible as $p):
+        > article [key=$p.id]:
+          > heading.3: /> link [url=$p.url aria.label=$p.name]: $p.name </ <
+        < article
+      ~<
+    < section
+  < main
+  > footer:
+    > dialog [label="About the puzzle" title="Puzzle preview" cancel="Close"]:
+      > slot.trigger:
+        > text: Preview <
+      < slot
+      > link [url="/puzzle" data.fallback=true]: Open the puzzle <
+    < dialog
+    > disclosure [label="How do I start?"]:
+      > text: Use the project link. <
+    < disclosure
+    > disclosure [label="Help & support" open]:
+      > slot.trigger:
+        > text: Help & support <
+      < slot
+      > link [url="/help"]: Contact us <
+    < disclosure
+    > flex [part="contactForm"]: <
+  < footer
+<< document

@@ -1,0 +1,12 @@
+[
+  {
+    "code": "unexpected-closer",
+    "severity": "error",
+    "message": "An item line cannot close its list.",
+    "line": 5,
+    "column": 11,
+    "endLine": 5,
+    "endColumn": 12,
+    "hint": "Put `<` on its own line, or escape a literal `<` as `\\<`."
+  }
+]

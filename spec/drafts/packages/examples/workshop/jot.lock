@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "members": [
+    "apps/scoreboard",
+    "packages/controls",
+    "packages/scoring"
+  ],
+  "packages": [
+    {
+      "path": "apps/scoreboard",
+      "name": "scoreboard",
+      "version": "0.1.0",
+      "exports": {},
+      "dependencies": {
+        "controls": "packages/controls",
+        "score": "packages/scoring"
+      }
+    },
+    {
+      "path": "packages/controls",
+      "name": "@workshop/controls",
+      "version": "0.2.0",
+      "exports": {
+        "move": "./Move.jot",
+        "theme": "./theme.joss"
+      },
+      "dependencies": {
+        "points": "packages/scoring"
+      }
+    },
+    {
+      "path": "packages/scoring",
+      "name": "@workshop/scoring",
+      "version": "0.3.1",
+      "exports": {
+        ".": "./score.jots"
+      },
+      "dependencies": {}
+    }
+  ]
+}

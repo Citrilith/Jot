@@ -1,0 +1,33 @@
+>> script [type=jot]:
+  import { account } from "./feed.jots"
+  import { ApiError } from "app/api"
+  state connected = false
+  state label: String? = "Guest"
+  derive title = label ?? account.displayName
+  derive hasUpdates = connected && account.notifications.length > 0
+  derive ready = !connected || account.activity.length > 0
+  action enter() { connected = true }
+  action leave() { connected = false }
+  action load() { label = null }
+<< script
+
+>> document:
+  > button [on.press=@enter]: Connect <
+  > button [on.press=@leave]: Pause <
+  > button [on.press=@load]: Load profile <
+  ~> boundary:
+    ~> boundary:
+      > text: &title <
+      > text: {if &connected { &account.user.name } else { "Offline" }} <
+      > text: Updates &hasUpdates <
+      > text: Ready &ready <
+    ~> catch (error: String):
+      > text: $error <
+    <~
+  ~> loading:
+    > text: Please wait <
+  ~> catch (error: ApiError):
+    > text: $error.message <
+    > button [on.press=@retry]: Retry <
+  <~
+<< document

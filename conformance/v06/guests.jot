@@ -1,0 +1,19 @@
+>> props:
+  editing: Bool
+  guests: { id: Int, name: String }[]
+<< props
+
+>> actions:
+  save()
+<< actions
+
+>> document:
+  > form [on.submit=@save]:
+    ~ if (&editing):
+      ~ for (&guests as $guest):
+        !> field [name="guests[]" value=$guest.name label="Guest" required]
+      ~<
+    ~<
+    > button.primary [on.press=@form.submit]: Save <
+  < form
+<< document

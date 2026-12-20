@@ -1,71 +1,78 @@
 # Jot
 
-**Build modern applications with a family of focused languages.**
+Build an app with a `.jot` screen, local state and typed actions. JotKit compiles the app logic to Rust for native hosts or WebAssembly for browsers. The same counter can run as a standalone web page or drive a SwiftUI view.
 
-Jot describes application structure, JOSS styles it, and JOTS adds behavior. JotData provides standalone structured data. Rust and WebAssembly integration are planned for applications that need more computational power.
+**Jot 0.6 is a developer preview.** Start from this checkout for the current compiler and examples. The [0.5 server and Flutter path](packages/server/README.md) remains available.
 
-## The language family
+[Build your first app](#build-your-first-app) · [Examples](jotkit/examples) · [Language guide](spec/family.md) · [Contribute](CONTRIBUTING.md)
 
-| Language | Extension | Purpose | Status |
-| --- | --- | --- | --- |
-| Jot | `.jot` | Declarative markup | Existing implementation; migration pending |
-| JOSS | `.joss` | Jot Style Sheets | Specification recovery pending |
-| JOTS | `.jots` | JotScript, standalone or embedded in Jot | Specification recovery pending |
-| JD | `.jd` | JotData, general-purpose structured data | 0.1 specification finalized; migration pending |
-| MJD | `.mjd` | Compact data serialization | Experimental |
+## Build your first app
 
-## Getting started
-
-This repository is being consolidated. There is not yet an installable unified Jot SDK or project generator here. The existing TypeScript reference compiler can be explored in the [original JOT-Language repository](https://github.com/gmango-ai/JOT-Language).
-
-### Try the existing markup compiler
-
-Install Git, Node.js and npm, then run:
+Use Git, **Node.js 24** with npm, and [stable Rust with rustup](https://rustup.rs/). Use a terminal in the folder where you keep projects. The commands create sibling folders named `Jot` for the tools and `my-counter` for your app. Choose an unused app name.
 
 ```sh
-git clone https://github.com/gmango-ai/JOT-Language.git
-cd JOT-Language
-npm install
-npm run build
-npm run dev
+git clone https://github.com/Citrilith/Jot.git
+cd Jot
+npm ci --workspace jotlang
+rustup target add wasm32-unknown-unknown
+npm run jot -- new ../my-counter --example counter
+npm run jot -- check ../my-counter/main.jot
+npm run jot -- build ../my-counter/main.jot --target web -o ../my-counter/build/main --release
 ```
 
-These commands are documented by the original repository. They launch its development playground, not the planned unified native framework. Consult its [specification](https://github.com/gmango-ai/JOT-Language/blob/main/spec/RULEBOOK.md) and [examples](https://github.com/gmango-ai/JOT-Language/tree/main/examples) for markup syntax. The commands have not been independently rerun during this migration.
+**Open `my-counter/build/main/index.html` in a browser.** Click **Add 2**. The count becomes **2** and the line below reads **Double is 4**. Click **Reset**. The page works offline once built.
 
-### Try JotData syntax
+The install step builds the local CLI. The first web build can take a few minutes while Cargo downloads and compiles dependencies. Run the commands from `Jot`. If your npm settings skip installation scripts, run `npm run build:cli` before the first `npm run jot` command. Use `npm run jot -- doctor` to check your Rust setup.
 
-Create a file named `settings.jd`:
+### Make it yours
 
-```text
->> settings
-  title: My first Jot project
-  offline: true
-  # window [width: 1280 height: 720]
-  > features | Search | Settings
+Open [the counter source](jotkit/examples/counter.jot) in your own copy at `my-counter/main.jot`. Look for these lines in the script.
+
+```jot
+state count = 0
+state step = 2
 ```
 
-JD is standalone and does not require the Jot renderer. This example illustrates finalized JD 0.1 syntax; a reader installation command will be added when the implementation is migrated.
+Change `state step = 2` to `state step = 5`. Repeat the build command and reload the page. One edit changes both what the button says and what it does.
 
-### Editor support
+```jot
+> button.primary [on.press=@add(&step)]: Add &step <
+```
 
-The original repository includes a VS Code extension and language server. To package the existing extension after building the workspaces:
+`&step` reads a value. `@add` calls an action that changes `count`. The derived value `doubled` updates automatically. After one click you should see **5** and **Double is 10**.
+
+For live edits, run the following in `Jot` and open the printed local address. Save `main.jot` to rebuild. Stop the server with Ctrl+C.
 
 ```sh
-cd packages/vscode-extension
-npm run build
-npx vsce package --allow-missing-repository --no-dependencies
+npm run jot -- dev ../my-counter/main.jot --port 0
 ```
 
-Install the resulting VSIX using VS Code's Extensions: Install from VSIX command. Zed support was previously started and is pending recovery. No marketplace availability is claimed here.
+## Try a four-file app
 
-## Project direction
+[Trail log](examples/trail) tracks walking distance. Build it and open `Jot/build/trail/index.html`. Press **Add a loop** to go from 0 km to 2 km.
 
-A modern Jot application can separate markup, style, script and data into dedicated files, or embed JotScript within markup. Native Rust and portable WASM modules are planned extension targets, not additional Jot languages. Exact integration APIs will be documented after their specifications are recovered or approved.
+```sh
+npm run jot -- build examples/trail/main.jot --target web -o build/trail --release
+```
 
-## Repository development
+| File | What to try |
+| --- | --- |
+| [main.jot](examples/trail/main.jot) | Change the heading and button text in the screen. |
+| [distance.jots](examples/trail/distance.jots) | Change the loop length in a shared JotScript function. |
+| [trail.joss](examples/trail/trail.joss) | Adjust spacing and type in a Joss stylesheet. |
+| [jotkit.jd](examples/trail/jotkit.jd) | See how JotData selects the edition, local profile and style checks. |
 
-The intended layout separates normative specifications (`spec/`), experiments (`proposals/`), conformance fixtures (`conformance/`), implementations and editor tooling. Each language will be independently versioned. Existing assets will be audited before migration; the original Gmango repository remains unchanged.
+New projects use `jotkit.jd`. Existing `jotkit.json` projects still work. Keep one manifest per folder. Joss uses `.joss` and the compiler also accepts older `.jotstyle` files.
 
-## Contributing
+## Where to go next
 
-Open an issue to discuss a language proposal or report a bug. Do not treat experimental syntax as normative. Contribution policies, CI checks and release instructions will be added as repository governance is established.
+- **Build another app** with `npm run jot -- new --list`. Explore [matching pairs and undo](jotkit/examples/pairs.jot), [forms](jotkit/examples/registration.jot) or [a component gallery](jotkit/examples/trails.jot).
+- **Use an editor** with [IntelliSense, diagnostics and API docs in VS Code or Cursor](packages/vscode-extension/README.md#installation). The [Zed extension](packages/zed-extension) targets 0.5.
+- **Choose a target** in the [JotKit guide](jotkit/README.md). The [native CLI](jotkit/cli/README.md) includes a local server, static HTML and hydration. Native graphical apps need a platform host. See [SwiftUI](jotkit/apple/JotView.swift) and [Flutter](flutter/jotl_flutter/README.md). Signing and distribution remain platform work.
+- **Read the language guides** for [Jot](spec/EDITION-0.6.md), [JotScript](spec/JOTSCRIPT.md), [Joss](spec/JOTSTYLE.md) and [JD](spec/JOTDATA.md). [Package installation, workspace resolution and lockfiles](spec/drafts/packages/README.md) are proposals. The preview supports local file imports.
+
+## Help shape Jot
+
+[Report a bug, ask a question or propose a change](https://github.com/Citrilith/Jot/issues/new/choose). Small fixes can go straight to a pull request. Discuss a new language rule before implementing it. The [contribution guide](CONTRIBUTING.md) covers the checks and review process. Report vulnerabilities [privately](SECURITY.md).
+
+[MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md) · [Source history](docs/RECOVERY.md)

@@ -1,0 +1,17 @@
+node_modules/
+/build/
+dist/
+.rename-jotlang.py
+
+# Local build products, editor packages and developer settings
+.DS_Store
+*.vsix
+packages/vscode-extension/out/
+packages/lsp/out/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.mobileprovision

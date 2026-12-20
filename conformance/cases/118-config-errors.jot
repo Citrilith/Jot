@@ -1,0 +1,14 @@
+% Config errors: px only, known sections only, unique names (D15).
+>> config:
+  breakpoints {
+    tablet: 48em
+    desktop: 1024px
+    desktop: 1100px
+  }
+  colors {
+    brand: "#ff0000"
+  }
+<<
+>> document:
+  > text: body <
+<< document

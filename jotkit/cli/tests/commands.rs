@@ -1,0 +1,842 @@
+//! These are distribution tests. Every child runs with an empty PATH.
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Read, Write},
+    net::TcpStream,
+    path::{Path, PathBuf},
+    process::{Child, Command, Output, Stdio},
+    sync::atomic::{AtomicUsize, Ordering},
+    thread::sleep,
+    time::{Duration, Instant},
+};
+
+struct Work(PathBuf);
+impl Work {
+    fn new() -> Self {
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "jot cli {} {}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::SeqCst)
+        ));
+        fs::create_dir(&root).unwrap();
+        Self(root)
+    }
+    fn write(&self, file: &str, text: &str) {
+        fs::write(self.0.join(file), text).unwrap()
+    }
+    fn read(&self, file: &str) -> String {
+        fs::read_to_string(self.0.join(file)).unwrap()
+    }
+    fn command(&self, args: &[&str]) -> Command {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_jot"));
+        cmd.args(args)
+            .current_dir(&self.0)
+            .env("PATH", self.0.join("no tools"))
+            .env_remove("NODE_PATH");
+        cmd
+    }
+    fn run(&self, args: &[&str], ok: bool) -> Output {
+        let result = self.command(args).output().unwrap();
+        assert_eq!(
+            result.status.success(),
+            ok,
+            "{args:?}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        result
+    }
+}
+impl Drop for Work {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap()
+    }
+}
+
+#[test]
+fn docs_follow_checked_imports_and_use_only_the_declared_sources() {
+    let w = Work::new();
+    w.run(&["new", "walk", "--example", "trails"], true);
+    w.write("walk/unrelated.jots", "this file should not be read");
+    w.run(&["docs", "walk"], true);
+    let api: Value = serde_json::from_str(&w.read("walk/build/docs/api.json")).unwrap();
+    let pages = api["files"].as_array().unwrap();
+    assert_eq!(pages.len(), 4);
+    assert_eq!(pages[0]["file"], "main.jot");
+    assert!(pages
+        .iter()
+        .any(|p| p["file"] == "trails/TrailCard.jot" && p["symbols"][2]["kind"] == "event"));
+    let md = w.read("walk/build/docs/API.md");
+    assert_eq!(md.matches("type Trail =").count(), 1);
+    assert!(md.contains("event choose(id: Int)"));
+    assert!(!md.contains(w.0.to_str().unwrap()));
+    w.run(&["docs", "walk/trails/Walk.jots", "-o", "direct"], true);
+    let direct: Value = serde_json::from_str(&w.read("direct/api.json")).unwrap();
+    assert_eq!(direct["files"][0]["symbols"][0]["exported"], true);
+    assert_eq!(direct["files"].as_array().unwrap().len(), 1);
+    w.run(
+        &["build", "walk/trails/Walk.jots", "--target", "preview"],
+        false,
+    );
+}
+
+#[test]
+fn docs_keep_examples_inert_and_leave_good_outputs_alone_on_type_errors() {
+    let w = Work::new();
+    w.write("jotkit.json", r#"{"edition":"0.6","profile":"local"}"#);
+    w.write(
+        "main.jot",
+        r#"%% Scoring
+>> script:
+  import { twice } from "./math.jots"
+  state player = "hidden-initializer"
+  derive total = twice(3)
+<<
+>> document:
+  > text: &total <
+<<"#,
+    );
+    w.write(
+        "math.jots",
+        r#"import { bonus } from "./bonus.jots"
+%% Double the score. [run](command:bad)
+%% @param n Points before the bonus.
+%% @returns New score.
+%% @example </script><img src=x onerror=bad()>
+export fn twice(n: Int) -> Int { bonus(n) + n }"#,
+    );
+    w.write("bonus.jots", "export fn bonus(n: Int) -> Int { n }");
+    w.run(&["docs"], true);
+    let html = w.read("build/docs/index.html");
+    assert!(html.contains(r##"href="#file-math.jots--twice""##));
+    assert!(html.contains(r#"id="file-math.jots--twice""#));
+    assert!(html.contains("Points before the bonus."));
+    assert!(html.contains("New score."));
+    assert!(html.contains("&lt;/script&gt;&lt;img"));
+    assert!(!html.contains("<img src=x"));
+    let md = w.read("build/docs/API.md");
+    assert!(!md.contains("](command:"));
+    let json = w.read("build/docs/api.json");
+    let api: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(api["files"].as_array().unwrap().len(), 3);
+    for text in [&json, &md, &html] {
+        assert!(!text.contains("hidden-initializer"));
+        assert!(!text.contains("bonus(n) + n"));
+        assert!(!text.contains(w.0.to_str().unwrap()));
+    }
+    w.run(&["docs"], true);
+    assert_eq!(w.read("build/docs/index.html"), html);
+    w.write("bonus.jots", "export fn bonus(n: Int) -> Int { false }");
+    w.run(&["docs"], false);
+    assert_eq!(w.read("build/docs/index.html"), html);
+    assert_eq!(w.read("build/docs/api.json"), json);
+}
+
+#[test]
+fn docs_have_their_own_output_and_never_replace_an_app_or_unowned_files() {
+    let w = Work::new();
+    w.run(&["new", "app", "--example", "pairs"], true);
+    w.run(&["docs", "app", "-o", "ref"], true);
+    assert!(w
+        .read("ref/API.md")
+        .contains("@choose($tile.id, $tile.points)"));
+    w.run(&["build", "app", "-o", "ref"], false);
+    w.run(&["build", "app", "-o", "preview"], true);
+    let before = w.read("preview/index.html");
+    w.run(&["docs", "app", "-o", "preview"], false);
+    assert_eq!(w.read("preview/index.html"), before);
+    w.run(&["docs", "app", "-o", "app"], false);
+    w.run(&["docs", "app", "--data", "missing.json"], false);
+    w.run(&["docs", "app", "--target", "web"], false);
+    assert!(!w.0.join("app/api.json").exists());
+    #[cfg(unix)]
+    {
+        fs::rename(w.0.join("ref/index.html"), w.0.join("ref/old.html")).unwrap();
+        std::os::unix::fs::symlink(w.0.join("preview/index.html"), w.0.join("ref/index.html"))
+            .unwrap();
+        w.run(&["docs", "app", "-o", "ref"], false);
+        assert_eq!(w.read("preview/index.html"), before);
+    }
+}
+
+#[test]
+fn prerender_is_for_compiled_local_screens_only() {
+    let w = Work::new();
+    w.run(&["new", "app"], true);
+    for flags in [
+        &["--target", "preview"][..],
+        &["--target", "native"],
+        &["--persist"],
+        &["--shell", "host.html"],
+    ] {
+        let mut args = vec!["build", "app", "--prerender"];
+        args.extend(flags);
+        let out = w.run(&args, false);
+        assert!(String::from_utf8_lossy(&out.stderr).contains("--prerender"));
+    }
+    assert!(!w.0.join("app/build").exists());
+}
+
+#[test]
+fn preview_matrix_is_opt_in_and_never_changes_the_shipping_page() {
+    let w = Work::new();
+    w.run(&["new", "app", "--example", "market"], true);
+    for flags in [
+        &["--target", "wasm"][..],
+        &["--target", "rust"],
+        &["--persist"],
+        &["--shell", "host.html"],
+    ] {
+        let mut args = vec!["build", "app", "--previews"];
+        args.extend(flags);
+        let out = w.run(&args, false);
+        assert!(String::from_utf8_lossy(&out.stderr).contains("--previews"));
+    }
+    let mut args = vec!["build", "app", "--target", "preview", "-o", "out"];
+    w.run(&args, true);
+    let index = w.read("out/index.html");
+    assert!(!w.0.join("out/previews.html").exists());
+    args.extend(["--previews", "--report"]);
+    w.run(&args, true);
+    assert_eq!(w.read("out/index.html"), index);
+    let preview = w.read("out/previews.html");
+    assert_eq!(preview.matches("sandbox=\"allow-scripts\"").count(), 2);
+    assert!(!preview.contains("allow-same-origin"));
+    let encoded = preview
+        .split_once("const source = ")
+        .unwrap()
+        .1
+        .lines()
+        .next()
+        .unwrap();
+    assert!(!encoded.contains('<'));
+    assert_eq!(serde_json::from_str::<String>(encoded).unwrap(), index);
+    let report: Value = serde_json::from_str(&w.read("out/bundle.json")).unwrap();
+    assert_eq!(report["pageBytes"], index.len());
+    assert_eq!(report["files"][1]["role"], "development");
+    assert_eq!(report["files"][1]["bytes"], preview.len());
+}
+
+#[test]
+fn standalone_preview_and_source_crate_need_no_toolchain() {
+    let w = Work::new();
+    for example in [
+        "counter",
+        "profile",
+        "players",
+        "pairs",
+        "registration",
+        "market",
+        "launch",
+        "accordion",
+        "breadcrumbs",
+        "carousel",
+        "dialog",
+        "disclosure",
+        "drag",
+        "drawer",
+        "pagination",
+        "popover",
+        "tabs",
+        "toast",
+        "tooltip",
+    ] {
+        w.run(&["new", example, "--example", example], true);
+        let file = format!("{example}/main.jot");
+        let fresh = w.read(&file);
+        assert!(
+            !fresh.lines().any(|line| {
+                let marker = line.trim_start();
+                marker.starts_with("~ ") || marker.starts_with("~<")
+            }),
+            "{example}"
+        );
+        if example == "launch" {
+            assert!(fresh.contains("~> if (") && fresh.contains("<~"));
+        }
+        let dir = format!("out-{example}");
+        w.run(&["check", &file], true);
+        w.run(&["build", &file, "-t", "preview", "-o", &dir], true);
+        let html = w.read(&format!("{dir}/index.html"));
+        assert!(html.contains("AGFzbQ") && !html.contains("<script src="));
+        w.run(&["build", &file, "-t", "rust", "-o", &dir], true);
+        assert!(w
+            .read(&format!("{dir}/screen.rs"))
+            .contains("impl Model for Screen"));
+        assert!(w
+            .read(&format!("{dir}/runtime/src/lib.rs"))
+            .contains("pub trait Model"));
+        w.run(&["new", example], false);
+    }
+    w.run(
+        &[
+            "build",
+            "pairs/main.jot",
+            "-o",
+            "out-counter",
+            "-t",
+            "preview",
+        ],
+        false,
+    );
+    w.run(
+        &[
+            "build",
+            "players/main.jot",
+            "-o",
+            "profile",
+            "-t",
+            "preview",
+        ],
+        false,
+    );
+    w.run(&["build", "players/main.jot", "-t", "web"], false);
+}
+
+#[test]
+fn help_and_project_instructions_work_with_spaces_and_apostrophes() {
+    let w = Work::new();
+    for cmd in ["new", "check", "build", "dev", "serve"] {
+        let help = w.run(&[cmd, "untouched", "--help"], true);
+        assert!(String::from_utf8_lossy(&help.stdout).contains("Jot 0.6 preview"));
+    }
+    assert!(!w.0.join("untouched").exists());
+    let name = "Jacob's First App";
+    let made = w.run(&["new", name], true);
+    assert!(String::from_utf8_lossy(&made.stdout).contains(r" dev 'Jacob'\''s First App'"));
+    let src = w.read("Jacob's First App/main.jot");
+    let again = w.run(&["new", name], false);
+    assert!(String::from_utf8_lossy(&again.stderr).contains("already exists"));
+    assert_eq!(w.read("Jacob's First App/main.jot"), src);
+    w.run(&["check", name], true);
+    w.run(&["build", name], true);
+}
+
+#[test]
+fn jd_settings_and_json_agree_and_nested_projects_stay_private() {
+    let w = Work::new();
+    let jd = ">> jotkit [edition: \"0.6\" profile: document strict: true]\n  # style\n    # tokens [colors: require]\n";
+    let json = r#"{"edition":"0.6","profile":"document","strict":true,"style":{"tokens":{"colors":"require"}}}"#;
+    w.write("jotkit.jd", jd);
+    fs::create_dir(w.0.join("theme")).unwrap();
+    w.write(
+        "page.jot",
+        ">> style [from=\"./theme/base.joss\"]\n>> document:\n> text [class=\"base\"]: Hi <\n<<",
+    );
+    w.write("theme/base.joss", ".base [color=accent]");
+    w.run(&["build", "page.jot"], true);
+    let first = w.read("build/page/index.html");
+    w.write("theme/base.joss", ".base [color=\"#175395\"]");
+    w.run(&["check", "page.jot"], false);
+    w.run(&["check", "theme/base.joss"], false);
+    w.write("theme/base.joss", ".base [color=accent]");
+    w.write("theme/jotkit.jd", jd);
+    w.run(&["check", "page.jot"], false);
+    fs::remove_file(w.0.join("theme/jotkit.jd")).unwrap();
+    w.write("jotkit.json", json);
+    let conflict = w.run(&["check", "page.jot"], false);
+    assert!(String::from_utf8_lossy(&conflict.stderr).contains("both jotkit.jd and jotkit.json"));
+    fs::remove_file(w.0.join("jotkit.jd")).unwrap();
+    w.run(&["check", "jotkit.json"], true);
+    w.run(&["build", "page.jot"], true);
+    assert_eq!(first, w.read("build/page/index.html"));
+    w.write(
+        "jotkit.json",
+        r#"{"edition":"0.6","profile":"local","pr\u006ffile":"document"}"#,
+    );
+    w.run(&["check", "page.jot"], false);
+}
+
+#[test]
+fn jd_data_resolves_relative_imports_but_manifests_are_self_contained() {
+    let w = Work::new();
+    w.write(
+        "jotkit.jd",
+        ">> jotkit [edition: \"0.6\" profile: template]",
+    );
+    w.write("page.jot", ">> document:\n> text: &name <\n<<");
+    w.write("values.jd", ">> labels\n  name: Green Lake");
+    let imported = ">> import [texts: \"./values.jd\"]\n>> settings\n  name: &texts.name";
+    w.write("input.jd", imported);
+    w.run(&["check", "input.jd"], true);
+    w.run(&["build", "page.jot", "--data", "input.jd"], true);
+    assert!(w.read("build/page/index.html").contains("Green Lake"));
+    w.write("input.jd", ">> values\n  code: 007");
+    w.run(&["check", "input.jd"], false);
+    for invalid in [
+        imported,
+        ">> jotkit [edition: 0.6]",
+        ">> jotkit [edition: \"0.6\" edition: \"0.5\"]",
+    ] {
+        w.write("jotkit.jd", invalid);
+        w.run(&["check", "page.jot"], false);
+    }
+}
+
+#[test]
+fn shared_component_starter_is_complete() {
+    let w = Work::new();
+    w.run(&["new", "walks", "--example", "trails"], true);
+    w.run(&["check", "walks/main.jot"], true);
+    w.run(&["check", "walks/trails/guide.joss"], true);
+    w.run(&["check", "walks/trails/Walk.jots"], true);
+    w.run(&["check", "walks/jotkit.jd"], true);
+    assert!(!w.0.join("walks/jotkit.json").exists());
+    assert!(w.read("walks/trails/TrailCard.jot").contains("<~"));
+    let preview = w.run(&["build", "walks"], false);
+    let issue = String::from_utf8_lossy(&preview.stderr);
+    assert!(issue.contains("preview-import") && issue.contains("--target web"));
+    assert!(!issue.contains("missing-module"));
+    w.run(
+        &["build", "walks/main.jot", "-t", "rust", "-o", "walks/build"],
+        true,
+    );
+    let code = w.read("walks/build/screen.rs");
+    assert!(code.contains("accent") && code.contains("muted"));
+    fs::rename(
+        w.0.join("walks/trails/Walk.jots"),
+        w.0.join("walks/trails/Gone.jots"),
+    )
+    .unwrap();
+    let missing = w.run(&["build", "walks"], false);
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("missing-module"));
+    fs::rename(
+        w.0.join("walks/trails/Gone.jots"),
+        w.0.join("walks/trails/Walk.jots"),
+    )
+    .unwrap();
+    w.write("walks/trails/guide.joss", ".caption [color=bad]");
+    w.run(&["check", "walks/main.jot"], false);
+}
+
+#[test]
+fn named_styles_are_checked_and_rendered_offline_without_code_injection() {
+    let w = Work::new();
+    let template = r#">> style [from="./trail.jotstyle"]
+>> document:
+  > flex [dir=col pad=sm]:
+    > text [class="score" fontSize^tablet=20px]: Home <
+    > text [class="score" fontSize^tablet=20px]: Away <
+  < flex
+<< document
+"#;
+    w.write("jotkit.json", r#"{"edition":"0.6","profile":"document","style":{"tokens":{"colors":"require","spacing":"warn"}}}"#);
+    w.write("page.jot", template);
+    w.write(
+        "trail.jotstyle",
+        ".score [color=accent gap=6px radius=md bg=surface fontWeight=bold fontSize^640px=xl]",
+    );
+    let result = w.run(&["build", "page.jot"], true);
+    let output = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        output.contains("trail.jotstyle") && output.contains("style-token"),
+        "{output}"
+    );
+    let page = w.read("build/page/index.html");
+    assert!(page.contains("color:var(--jot-color-accent);"));
+    assert!(page.contains("background:var(--jot-color-surface);"));
+    assert!(page.contains("font-weight:700;"));
+    assert!(page.contains("@media(min-width:640px)"));
+    assert_eq!(page.matches("font-size:1.25rem;").count(), 1);
+    assert_eq!(page.matches("data-jot-style=\"1\">").count(), 2);
+    assert!(!page.contains("<script"));
+    w.write("trail.jotstyle", ".score [color=\"#175395\"]");
+    w.run(&["check", "page.jot"], false);
+    w.write("jotkit.json", r#"{"edition":"0.6","profile":"local"}"#);
+    w.run(
+        &["build", "page.jot", "-t", "preview", "-o", "single"],
+        true,
+    );
+    w.run(&["build", "page.jot", "-t", "rust", "-o", "native"], true);
+    w.write("trail.jotstyle", ".score [color=\"</style><script>\"]");
+    w.run(&["check", "page.jot"], false);
+    w.write(
+        "jotkit.json",
+        r#"{"edition":"0.6","profile":"local","style":{"tokens":{"colors":"unknown"}}}"#,
+    );
+    let error = w.run(&["check", "page.jot"], false);
+    assert!(String::from_utf8_lossy(&error.stderr).contains("style.tokens.colors"));
+    assert_eq!(w.read("build/page/index.html"), page);
+}
+
+#[test]
+fn template_data_is_escaped_and_measured_without_a_browser() {
+    let w = Work::new();
+    w.write(
+        "jotkit.json",
+        r#"{"edition":"0.6","profile":"template","strict":true}"#,
+    );
+    w.write("page.jot",">> props:\n  title: String\n  mark: String\n<< props\n>> document:\n  > heading.1: &title <\n  > text: &mark.length · &mark.byteLength · &mark.codePoints · &mark.utf16Length <\n<< document\n");
+    w.write(
+        "data.json",
+        &json!({"title":"A <script> & B", "mark":"👩‍💻"}).to_string(),
+    );
+    w.run(&["check", "page.jot"], true);
+    w.run(&["build", "page.jot", "--data", "data.json"], true);
+    let page = w.read("build/page/index.html");
+    assert!(page.contains("A &lt;script&gt; &amp; B"));
+    assert!(page.contains("1 · 11 · 3 · 5"), "{page}");
+    assert!(!page.contains("<script"));
+    w.run(
+        &[
+            "build",
+            "page.jot",
+            "--data",
+            "data.json",
+            "-t",
+            "auto",
+            "--report",
+            "-o",
+            "auto",
+        ],
+        true,
+    );
+    assert_eq!(page, w.read("auto/index.html"));
+    let report: Value = serde_json::from_str(&w.read("auto/bundle.json")).unwrap();
+    assert_eq!(report["selection"]["mode"], "html");
+    assert_eq!(report["selection"]["embeddedWasmBytes"], 0);
+    w.write("data.json", r#"{"title":false,"mark":7}"#);
+    w.run(&["build", "page.jot", "--data", "data.json"], false);
+    assert_eq!(w.read("build/page/index.html"), page);
+}
+
+#[test]
+fn template_progress_is_labeled_and_checks_its_range() {
+    let w = Work::new();
+    w.write(
+        "jotkit.json",
+        r#"{"edition":"0.6","profile":"template","strict":true}"#,
+    );
+    w.write("bar.jot",">> props:\n  done: Int\n<< props\n>> document:\n  !> progress [value=&done max=4 aria.label=\"Tests & review\"]\n<< document\n");
+    w.write("data.json", r#"{"done":3}"#);
+    w.run(&["build", "bar.jot", "--data", "data.json"], true);
+    let html = w.read("build/bar/index.html");
+    assert!(html.contains(r#"aria-label="Tests &amp; review" value="3" max="4"></progress>"#));
+    w.write("data.json", r#"{"done":5}"#);
+    w.run(&["build", "bar.jot", "--data", "data.json"], false);
+    assert_eq!(w.read("build/bar/index.html"), html);
+}
+
+#[test]
+fn modules_are_resolved_relative_to_the_importer_in_one_project() {
+    let w = Work::new();
+    w.run(&["new", "app"], true);
+    w.write("app/main.jot",">> script [type=jot]:\n  import { number } from \"./lib/value.jots\"\n<< script\n>> document:\n  > text: &number <\n<< document\n");
+    fs::create_dir(w.0.join("app/lib")).unwrap();
+    w.run(&["check", "app/main.jot"], false);
+    w.write("app/lib/value.jots", "export let number = 42\n");
+    w.run(&["check", "app/main.jot"], true);
+    w.run(&["build", "app/main.jot", "--target", "rust"], true);
+    w.write(
+        "app/lib/jotkit.json",
+        r#"{"edition":"0.6","profile":"local"}"#,
+    );
+    w.run(&["check", "app/main.jot"], false);
+    let other = w
+        .read("app/main.jot")
+        .replace("./lib/value.jots", "../other.jots");
+    w.write("app/main.jot", &other);
+    w.write("other.jots", "export let number = 42\n");
+    w.run(&["check", "app/main.jot"], false);
+    w.write("app/jotkit.json", r#"{"edition":"0.5","profile":"local"}"#);
+    w.run(&["check", "app/main.jot"], false);
+}
+
+#[cfg(unix)]
+#[test]
+fn reject_source_and_output_symlinks() {
+    let w = Work::new();
+    w.run(&["new", "app"], true);
+    std::os::unix::fs::symlink("app/main.jot", w.0.join("alias.jot")).unwrap();
+    w.run(&["check", "alias.jot"], false);
+    w.run(&["build", "app/main.jot", "-t", "rust"], true);
+    w.write("keep", "unchanged");
+    std::os::unix::fs::symlink("../../keep", w.0.join("build/main/index.html")).unwrap();
+    w.run(&["build", "app/main.jot", "-t", "preview"], false);
+    assert_eq!(w.read("keep"), "unchanged");
+}
+
+#[test]
+fn all_local_examples_and_the_website_pass_offline_checks() {
+    let w = Work::new();
+    let kit = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    for file in fs::read_dir(kit.join("examples")).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_some_and(|s| s == "jot") {
+            w.run(&["check", path.to_str().unwrap()], true);
+        }
+    }
+    for site in ["site/index.jot", "site/components.jot"] {
+        if !kit.join(site).exists() {
+            continue;
+        }
+        w.run(&["check", kit.join(site).to_str().unwrap()], true);
+    }
+}
+
+struct Server(Child, u16);
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+impl Server {
+    fn start(w: &Work, args: &[&str]) -> Self {
+        let mut server = Self(
+            w.command(args)
+                .args(["--port", "0"])
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap(),
+            0,
+        );
+        let mut line = String::new();
+        BufReader::new(server.0.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        server.1 = line
+            .split("127.0.0.1:")
+            .nth(1)
+            .expect("expected a loopback URL")
+            .split('/')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        server
+    }
+    fn get(&self, path: &str, local: bool, status: u16) -> String {
+        let mut conn = TcpStream::connect(("127.0.0.1", self.1)).unwrap();
+        conn.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        let host = if local {
+            format!("127.0.0.1:{}", self.1)
+        } else {
+            String::from("other.invalid")
+        };
+        write!(
+            conn,
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        let mut response = String::new();
+        conn.read_to_string(&mut response).unwrap();
+        assert!(
+            response.starts_with(&format!("HTTP/1.1 {status} ")),
+            "{}",
+            response.lines().next().unwrap_or("?")
+        );
+        response.split_once("\r\n\r\n").unwrap().1.to_string()
+    }
+    fn wait(&self, after: u64) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(6);
+        loop {
+            let status: Value = serde_json::from_str(&self.get("/_jot/status", true, 200)).unwrap();
+            if status["revision"].as_u64().unwrap() > after {
+                return status;
+            }
+            assert!(Instant::now() < deadline, "no revision after {after}");
+            sleep(Duration::from_millis(75));
+        }
+    }
+}
+
+#[test]
+fn loopback_dev_keeps_last_success_and_reloads_repaired_files() {
+    let w = Work::new();
+    w.run(&["new", "demo"], true);
+    let source = w.read("demo/main.jot");
+    let server = Server::start(&w, &["dev", "demo/main.jot"]);
+    let first = server.get("/", true, 200);
+    assert!(first.contains("AGFzbQ") && first.contains("_jot/status"));
+    assert!(first.contains("jot.dev.session"));
+    server.get("/_jot/update", false, 403);
+    let update = server.get("/_jot/update", true, 200);
+    let pending: Value = serde_json::from_str(&update).unwrap();
+    assert_eq!(pending["page"], 1);
+    assert!(pending["boot"].is_string());
+    assert!(pending["model"]["program"]["stateTypes"].is_object());
+    assert!(pending["model"]["wasm"].is_null());
+    assert!(!update.contains(w.0.to_str().unwrap()));
+    server.get("/", false, 403);
+    server.get("/main.jot", true, 404);
+    server.get("/Cargo.toml", true, 404);
+    w.write("demo/main.jot", &source.replace("@add(", "@bad("));
+    let issue = server.wait(1);
+    assert!(issue["error"].as_str().unwrap().contains("bad"));
+    assert_eq!(server.get("/", true, 200), first);
+    assert_eq!(server.get("/_jot/update", true, 200), update);
+    w.write("demo/main.jot", &source.replace("Double is", "Twice is"));
+    let recovered = server.wait(issue["revision"].as_u64().unwrap());
+    assert!(recovered["error"].is_null());
+    assert!(server.get("/", true, 200).contains("Twice is"));
+    let latest: Value = serde_json::from_str(&server.get("/_jot/update", true, 200)).unwrap();
+    assert_eq!(latest["page"], recovered["page"]);
+    assert_eq!(latest["boot"], pending["boot"]);
+    assert_eq!(latest["model"]["id"], pending["model"]["id"]);
+    assert!(latest["model"]["program"].to_string().contains("Twice is"));
+    w.write("demo/jotkit.jd", ">> jotkit\n  edition:");
+    let error = server.wait(recovered["revision"].as_u64().unwrap());
+    assert!(error["error"].is_string());
+    w.write(
+        "demo/jotkit.jd",
+        ">> jotkit [edition: \"0.6\" profile: local]",
+    );
+    assert!(server.wait(error["revision"].as_u64().unwrap())["error"].is_null());
+}
+
+#[test]
+fn loopback_serve_shares_one_explicit_html_file() {
+    let w = Work::new();
+    w.write("index.html", "<!doctype html><title>Test</title>");
+    let server = Server::start(&w, &["serve", "index.html"]);
+    assert_eq!(server.get("/", true, 200), w.read("index.html"));
+    assert_eq!(server.get("/index.html", true, 200), w.read("index.html"));
+    server.get("/_jot/status", true, 404);
+    server.get("/_jot/update", true, 404);
+    server.get("/secret", true, 404);
+}
+
+#[test]
+fn loopback_server_renders_changes_without_disclosing_private_data() {
+    let w = Work::new();
+    w.write("jotkit.json", r#"{"edition":"0.6","profile":"template"}"#);
+    w.write("page.jot",">> props:\n  title: String\n<< props\n>> document:\n  > heading.1: &title <\n<< document\n");
+    w.write("data.json", r#"{"title":"Morning","private":"hidden"}"#);
+    let server = Server::start(&w, &["serve", "page.jot", "--data", "data.json"]);
+    assert!(server.get("/", true, 200).contains("Morning"));
+    let ir: Value = serde_json::from_str(&server.get("/document.json", true, 200)).unwrap();
+    assert_eq!(ir["children"][0]["content"][0], "Morning");
+    assert!(!ir.to_string().contains("hidden"));
+    w.write("data.json", r#"{"title":"Evening <script>"}"#);
+    assert!(server
+        .get("/", true, 200)
+        .contains("Evening &lt;script&gt;"));
+    w.write("data.json", r#"{"title":123}"#);
+    assert!(!server.get("/", true, 503).contains("page.jot"));
+    w.write("data.json", r#"{"title":"Recovered"}"#);
+    assert!(server.get("/", true, 200).contains("Recovered"));
+    server.get("/data.json", true, 404);
+    server.get("/document.json", false, 403);
+}
+
+#[test]
+fn compiled_resources_use_only_the_project_service_contract_without_node() {
+    let w = Work::new();
+    fs::create_dir(w.0.join("ui")).unwrap();
+    w.write(
+        "jotkit.json",
+        include_str!("../../tests/resources/jotkit.json"),
+    );
+    w.write("api.json", include_str!("../../tests/resources/api.json"));
+    w.write(
+        "ui/feed.jot",
+        include_str!("../../tests/resources/feed.jot"),
+    );
+    w.write(
+        "ui/feed.jots",
+        include_str!("../../tests/resources/feed.jots"),
+    );
+    w.run(&["check", "ui/feed.jot"], true);
+    w.run(&["build", "ui/feed.jot", "-t", "rust", "-o", "out"], true);
+    let program = w.read("out/screen.rs");
+    assert!(program.contains("app/api.getCurrentUser"));
+    assert!(program.contains("fn render_with"));
+    assert!(!program.contains("app/api.updateUser"));
+    w.write(
+        "ui/edit.jot",
+        include_str!("../../tests/resources/edit.jot"),
+    );
+    w.run(&["check", "ui/edit.jot"], true);
+    w.run(&["build", "ui/edit.jot", "-t", "rust", "-o", "edit"], true);
+    let editor = w.read("edit/screen.rs");
+    assert!(editor.contains("app/api.updateUser"));
+    assert!(editor.contains("fn resume("));
+    assert!(w
+        .read("edit/runtime/src/mutations.rs")
+        .contains("struct Mutation"));
+    assert!(w
+        .read("out/runtime/src/loads.rs")
+        .contains("struct Boundary"));
+    let wrong = w
+        .read("ui/feed.jots")
+        .replace("api.getCurrentUser()", "api.updateUser()");
+    w.write("ui/feed.jots", &wrong);
+    let error = w.run(&["check", "ui/feed.jot"], false);
+    assert!(String::from_utf8_lossy(&error.stderr).contains("only call a read"));
+    let broken = w.read("jotkit.json").replace("./api.json", "../api.json");
+    w.write("jotkit.json", &broken);
+    let error = w.run(&["check", "ui/feed.jot"], false);
+    assert!(String::from_utf8_lossy(&error.stderr).contains("inside the project"));
+}
+
+#[test]
+fn directory_workflow_builds_with_an_empty_path_and_scopes_preview_saves() {
+    let w = Work::new();
+    w.run(&["new", "Flight Plan", "--example", "launch"], true);
+    w.run(&["new", "Other", "--example", "launch"], true);
+    w.run(&["check", "Flight Plan"], true);
+    w.run(&["build", "Flight Plan", "--persist"], true);
+    let key = |html: &str| -> String {
+        html.split_once("storageKey:\"")
+            .unwrap()
+            .1
+            .split('"')
+            .next()
+            .unwrap()
+            .into()
+    };
+    let app = w.read("Flight Plan/build/preview/index.html");
+    let original = key(&app);
+    assert!(!app.contains("jot.dev.session") && !app.contains("/_jot/update"));
+    assert!(original.starts_with("jotkit:preview:"));
+    assert!(app.contains("stateTypes") && !app.contains("<script src="));
+    assert!(!app.contains(w.0.to_str().unwrap()));
+    let model = w.read("Flight Plan/main.jot");
+    w.write(
+        "Flight Plan/main.jot",
+        &model.replace("Tide launch", "Flight plan"),
+    );
+    for args in [&["check"][..], &["build", "--persist"]] {
+        assert!(w
+            .command(args)
+            .current_dir(w.0.join("Flight Plan"))
+            .status()
+            .unwrap()
+            .success());
+    }
+    let built = w.read("Flight Plan/build/preview/index.html");
+    assert!(built.contains("Flight plan"));
+    assert_eq!(key(&built), original);
+    w.run(&["build", "Other", "--persist"], true);
+    assert_ne!(key(&w.read("Other/build/preview/index.html")), original);
+    w.run(&["build", "Flight Plan"], true);
+    assert_eq!(key(&w.read("Flight Plan/build/preview/index.html")), "");
+    let bad = w.run(
+        &["build", "Flight Plan", "--persist", "-t", "native"],
+        false,
+    );
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("--persist"));
+    w.run(&["check"], false);
+    w.run(&["new"], false);
+    w.write(
+        "Other/jotkit.jd",
+        r#">> jotkit [edition: "0.6" profile: local appId: "<script>"]"#,
+    );
+    w.run(&["build", "Other", "--persist"], false);
+}
+
+#[test]
+fn loopback_preview_accepts_the_project_directory_and_persists_only_when_requested() {
+    let w = Work::new();
+    w.run(&["new", "app"], true);
+    let session = Server::start(&w, &["dev", "app", "--persist"]);
+    let html = session.get("/", true, 200);
+    assert!(html.contains("storageKey:\"jotkit:preview:"));
+    assert!(html.contains("stateTypes"));
+    session.get("/jotkit.json", true, 404);
+    session.get("/jotkit.jd", true, 404);
+    let other = Server::start(&w, &["dev", "app"]);
+    assert!(other.get("/", true, 200).contains("storageKey:\"\""));
+}

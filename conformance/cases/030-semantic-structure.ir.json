@@ -1,0 +1,122 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "header",
+      "children": [
+        {
+          "tag": "nav",
+          "children": [
+            {
+              "tag": "brand",
+              "content": [
+                "Lumen"
+              ]
+            },
+            {
+              "tag": "links",
+              "attrs": {
+                "gap": "md"
+              },
+              "children": [
+                {
+                  "tag": "item",
+                  "content": [
+                    {
+                      "tag": "link",
+                      "attrs": {
+                        "url": "/shop"
+                      },
+                      "content": [
+                        "Shop"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "tag": "item",
+                  "content": [
+                    {
+                      "tag": "link",
+                      "attrs": {
+                        "url": "/about"
+                      },
+                      "content": [
+                        "About"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "main",
+      "children": [
+        {
+          "tag": "article",
+          "children": [
+            {
+              "tag": "heading",
+              "variant": "1",
+              "content": [
+                "Article"
+              ]
+            },
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Body."
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "aside",
+          "children": [
+            {
+              "tag": "text",
+              "variant": "muted",
+              "content": [
+                "Related"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "section",
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Section"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "footer",
+      "children": [
+        {
+          "tag": "text",
+          "variant": "caption",
+          "content": [
+            "© 2026 Lumen"
+          ]
+        }
+      ]
+    }
+  ]
+}

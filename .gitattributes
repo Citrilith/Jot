@@ -1,0 +1,4 @@
+packages/tree-sitter-jotl/src/parser.c linguist-generated=true
+packages/tree-sitter-jotl/src/grammar.json linguist-generated=true
+packages/tree-sitter-jotl/src/node-types.json linguist-generated=true
+packages/tree-sitter-jotl/src/tree_sitter/** linguist-generated=true

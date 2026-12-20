@@ -1,0 +1,92 @@
+[
+  {
+    "code": "invalid-action",
+    "severity": "error",
+    "message": "`@navigate` takes 1 argument.",
+    "line": 3,
+    "column": 22,
+    "endLine": 3,
+    "endColumn": 31,
+    "hint": "Write `@navigate(\"/products/tote\")`."
+  },
+  {
+    "code": "invalid-action",
+    "severity": "error",
+    "message": "`products` is not a path on this server.",
+    "line": 4,
+    "column": 22,
+    "endLine": 4,
+    "endColumn": 43,
+    "hint": "Paths start with `/`, as in `\"/products/tote\"`; use `@open(url)` for other sites."
+  },
+  {
+    "code": "invalid-action",
+    "severity": "error",
+    "message": "`https://evil.example/` is not a path on this server.",
+    "line": 5,
+    "column": 22,
+    "endLine": 5,
+    "endColumn": 56,
+    "hint": "Paths start with `/`, as in `\"/products/tote\"`; use `@open(url)` for other sites."
+  },
+  {
+    "code": "invalid-action",
+    "severity": "error",
+    "message": "`//evil.example/x` is not a path on this server.",
+    "line": 6,
+    "column": 22,
+    "endLine": 6,
+    "endColumn": 51,
+    "hint": "Paths start with `/`, as in `\"/products/tote\"`; use `@open(url)` for other sites."
+  },
+  {
+    "code": "invalid-action",
+    "severity": "error",
+    "message": "`@back` takes 0 arguments.",
+    "line": 7,
+    "column": 22,
+    "endLine": 7,
+    "endColumn": 30,
+    "hint": "Write `@back`."
+  },
+  {
+    "code": "invalid-action",
+    "severity": "error",
+    "message": "`javascript:alert(1)` is not a URL that `@open` can open.",
+    "line": 8,
+    "column": 22,
+    "endLine": 8,
+    "endColumn": 50,
+    "hint": "Use an `https://`, `http://`, `mailto:` or `tel:` URL; for screens on this server use `@navigate(\"/path\")`."
+  },
+  {
+    "code": "invalid-action",
+    "severity": "error",
+    "message": "`/relative` is not a URL that `@open` can open.",
+    "line": 9,
+    "column": 22,
+    "endLine": 9,
+    "endColumn": 40,
+    "hint": "Use an `https://`, `http://`, `mailto:` or `tel:` URL; for screens on this server use `@navigate(\"/path\")`."
+  },
+  {
+    "code": "invalid-action",
+    "severity": "error",
+    "message": "`@post` takes at least 1 argument.",
+    "line": 10,
+    "column": 22,
+    "endLine": 10,
+    "endColumn": 27,
+    "hint": "Write `@post(\"/cart/add\", $product.id)`."
+  },
+  {
+    "code": "invalid-action",
+    "severity": "error",
+    "message": "The first argument of `@post` is a quoted path.",
+    "line": 11,
+    "column": 22,
+    "endLine": 11,
+    "endColumn": 31,
+    "hint": "Write `@post(\"/cart/add\", $product.id)`."
+  }
+]

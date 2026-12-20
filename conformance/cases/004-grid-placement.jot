@@ -1,0 +1,10 @@
+% Inclusive 1-based placement, spans and automatic placement (D8f, D8h, D8i).
+>> document:
+  > grid.fixed [cols=4 gap=sm data.testid="grid"]:
+    > text [col=2->4 data.testid="wide"]: Columns 2 to 4 <
+    > text [data.testid="auto1"]: Auto <
+    > text [span=2 data.testid="span2"]: Span 2 <
+    > text [span=full data.testid="full"]: Full row <
+    > text [col=4 row=1 data.testid="pinned"]: Pinned (placed first) <
+  < grid.fixed
+<< document

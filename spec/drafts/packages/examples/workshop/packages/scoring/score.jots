@@ -1,0 +1,9 @@
+%% Moves completed by one player.
+export type Score = { moves: Int }
+
+%% Return a score with the extra moves.
+%% @param score Current total.
+%% @param by Number of moves.
+export fn add(score: Score, by: Int) -> Score {
+  { moves: score.moves + by }
+}

@@ -1,0 +1,84 @@
+{
+  "type": "object",
+  "properties": {
+    "reply": {
+      "type": "string"
+    },
+    "plan": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "checklist",
+                  "choice",
+                  "counter",
+                  "note"
+                ]
+              },
+              "heading": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "selected": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "selected"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "value": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "heading",
+              "body",
+              "rows",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "title",
+        "blocks"
+      ],
+      "additionalProperties": false
+    },
+    "revision": {
+      "type": "integer",
+      "description": "Exact current revision from screen state. Never guess."
+    }
+  },
+  "required": [
+    "reply",
+    "plan",
+    "revision"
+  ],
+  "additionalProperties": false
+}

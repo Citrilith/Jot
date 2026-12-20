@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JotKit · Local preview</title>
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/dev.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="brand"><span aria-hidden="true"></span>JotKit</div>
+    <span id="source"></span>
+    <div id="signal" role="status" data-state="building">Connecting</div>
+  </header>
+  <section class="tools" aria-label="View controls">
+    <div class="size" role="group" aria-label="Preview width">
+      <button data-size="390" aria-pressed="true">Phone</button>
+      <button data-size="820" aria-pressed="false">Tablet</button>
+      <button data-size="0" aria-pressed="false">Fill</button>
+    </div>
+    <output id="width"></output>
+    <button id="reset" disabled>Reset model</button>
+    <button id="inspect" aria-pressed="false" aria-controls="inspector">Inspect</button>
+  </section>
+  <div id="report" hidden>
+    <strong id="summary">Check your source</strong>
+    <pre id="diagnostic" role="alert"></pre>
+  </div>
+  <div class="workspace">
+    <section id="stage" aria-label="Local preview">
+      <main id="surface"><p>Building the first screen…</p></main>
+      <p id="note" role="status"></p>
+    </section>
+    <aside id="inspector" hidden>
+      <div>Live view <span id="revision"></span></div>
+      <pre id="tree"></pre>
+    </aside>
+  </div>
+  <script type="module" src="/dev.mjs"></script>
+</body>
+</html>

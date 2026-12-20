@@ -1,0 +1,136 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "grid",
+      "variant": "flow",
+      "attrs": {
+        "cols": {
+          "mode": "count",
+          "max": 3
+        },
+        "gap": "sm"
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "attrs": {
+            "span": 2
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "two slots"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "one"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "attrs": {
+            "span": "full"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "full row"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "grid",
+      "variant": "fixed",
+      "attrs": {
+        "cols": [
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          }
+        ],
+        "gap": "sm"
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "attrs": {
+            "span": 2
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "two columns"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "one"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "attrs": {
+            "span": "full"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "full row"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

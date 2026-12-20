@@ -1,0 +1,15 @@
+<header class="tools">
+  <span class="word" aria-label="Jot">Jot</span>
+  <button id="source" title="Download the original Jot source" aria-label="Download launch.jot">launch.jot</button>
+  <button id="remember" role="switch" aria-checked="false" disabled>Save locally</button>
+</header>
+<p id="notice" role="status"></p>
+<main id="app" data-sample="launch" class="demo"></main>
+<dialog id="forget" aria-labelledby="forget-heading" aria-describedby="forget-text">
+  <h2 id="forget-heading">Remove the saved board?</h2>
+  <p id="forget-text">Your work stays open in this tab. If you remove the copy in this browser, reloading will start a new board.</p>
+  <form method="dialog">
+    <button value="cancel" autofocus>Keep saving</button>
+    <button value="remove">Remove copy</button>
+  </form>
+</dialog>

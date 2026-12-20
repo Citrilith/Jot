@@ -1,0 +1,20 @@
+>> script [type=jot]:
+  state glasses = 5
+  let goal = 8
+
+  action drink() {
+    if glasses < goal { glasses += 1 }
+  }
+
+  action undo() {
+    if glasses > 0 { glasses -= 1 }
+  }
+<< script
+
+>> document:
+  > heading.1: Water tracker <
+  > text: Daily goal · &goal glasses <
+  > text [part="water"]: &glasses / &goal <
+  > button.primary [on.press=@drink]: Add a glass <
+  > button.ghost [on.press=@undo]: Undo <
+<< document

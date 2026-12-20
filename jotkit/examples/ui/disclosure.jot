@@ -1,0 +1,12 @@
+>> document:
+  > heading.2: Juniper Ridge <
+  > text: 5.8 km · Summit walk <
+  > disclosure [part.trigger="accent" label="Route details"]:
+    > text: Climb through the pines, cross the wooden bridge, then turn left at the fork. <
+    > text: /> strong: Elevation gain </ 280 m <
+  < disclosure
+<< document
+
+>> style:
+  .accent [radius=md]
+<< style

@@ -1,0 +1,241 @@
+>> script [type=jot]:
+  type Example = { id: String, label: String, group: String, summary: String, tip: String, before: String, after: String }
+  type Section = { id: String, items: Example[] }
+
+  type Layout = { id: String, owner: String, label: String, active: Bool, code: String, tip: String, before: String, after: String }
+  let standard: Layout = { id:"", owner:"", label:"", active:false, code:"", tip:"", before:"", after:"" }
+  // The first entry in each group matches the starter file.
+  state layouts: Layout[] = [
+    { id: "classic", owner: "carousel", label: "Classic", active: true, code: "carousel.slideshow",
+      tip: "", before: "", after: "" },
+    { id: "cards", owner: "carousel", label: "Cards", active: false, code: "carousel.snap",
+      tip: "Tap a card’s picture to open its lightbox. Try viewer=full to keep the cards and open pictures with larger arrows.", before: " fullscreen ", after: " viewer=full " },
+    { id: "gallery", owner: "carousel", label: "Gallery", active: false, code: "carousel.gallery",
+      tip: "Open a picture and choose another from the filmstrip. Try hiding the arrows on the carousel below.", before: "carousel.gallery [controls", after: "carousel.gallery [controls=false" },
+    { id: "spotlight", owner: "carousel", label: "Spotlight", active: false, code: "carousel.spotlight",
+      tip: "The overlay uses the text in each card. Tap the picture to hide it. Try turning off loop to stop at each end.", before: " loop aria.label", after: " aria.label" },
+    { id: "right", owner: "drawer", label: "Right", active: true, code: "edge=end",
+      tip: "", before: "", after: "" },
+    { id: "left", owner: "drawer", label: "Left", active: false, code: "edge=start width=320px",
+      tip: "The start edge follows the reading direction. Try changing the panel width. It still fits a small screen.", before: "width=320px", after: "width=420px" },
+    { id: "sheet", owner: "drawer", label: "Sheet", active: false, code: "edge=bottom",
+      tip: "Try keeping the sheet open after choosing a distance. The selected walk updates immediately.", before: "edge=bottom", after: "edge=bottom keepOpen cancel=\"Done\"" },
+    { id: "floating", owner: "drawer", label: "Float", active: false, code: "edge=end presentation=floating width=334px",
+      tip: "A floating panel leaves space around its edges. Move it to the bottom to try a floating sheet.", before: "edge=end", after: "edge=bottom" },
+    { id: "full", owner: "drawer", label: "Full", active: false, code: "edge=bottom presentation=full keepOpen cancel=\"Done\"",
+      tip: "Keep the panel open while changing your selection. Remove keepOpen to close it after each choice.", before: " keepOpen cancel=\"Done\"", after: " cancel=\"Close\"" },
+    { id: "segmented", owner: "tabs", label: "Segmented", active: true, code: "> tabs [",
+      tip: "", before: "", after: "" },
+    { id: "underline", owner: "tabs", label: "Line", active: false, code: "> tabs.underline [",
+      tip: "", before: "", after: "" },
+    { id: "pills", owner: "tabs", label: "Pills", active: false, code: "> tabs.pills [",
+      tip: "", before: "", after: "" },
+    { id: "tiles", owner: "tabs", label: "Tiles", active: false, code: "> tabs.tiles [",
+      tip: "", before: "", after: "" },
+    { id: "grouped", owner: "accordion", label: "Grouped", active: true, code: "> accordion:",
+      tip: "", before: "", after: "" },
+    { id: "cards", owner: "accordion", label: "Cards", active: false, code: "> accordion.cards:",
+      tip: "Turn on multiple, then open a second question. Each card expands independently.", before: "> accordion.cards:", after: "> accordion.cards [multiple]:" },
+    { id: "plain", owner: "accordion", label: "Plain", active: false, code: "> accordion.plain:",
+      tip: "Let visitors compare answers by opening more than one at a time.", before: "> accordion.plain:", after: "> accordion.plain [multiple]:" },
+    { id: "numbers", owner: "pagination", label: "1 2 3 … 24", active: true, code: "pagination [window=3 ",
+      tip: "", before: "", after: "" },
+    { id: "ends", owner: "pagination", label: "1 … 24", active: false, code: "pagination [window=1 ",
+      tip: "Start and end stay visible. Increase the window to show more pages around the current one.", before: "window=1", after: "window=3" },
+    { id: "count", owner: "pagination", label: "1 / 24", active: false, code: "pagination.compact [",
+      tip: "Use a count for a small space. Try changing the Previous and Next labels.", before: "pagination.compact [", after: "pagination.compact [previous=\"Back\" next=\"More\" " }
+  ]
+
+  let groups = ["Layout", "Navigation", "Overlays", "Feedback", "Interaction"]
+  let start: Example = {
+      id: "carousel", label: "Carousel", group: "Layout",
+      summary: "Tap a picture to open it. Switch layouts to try a lightbox, thumbnails or an overlay with trail details.",
+      tip: "Replace the next arrow with your own Jot content. The carousel still handles the click, key presses and slide position.",
+      before: "  < carousel", after: "    > slot.next:\n      > text: Explore → <\n    < slot\n  < carousel"
+    }
+  let catalog: Example[] = [
+    start,
+    {
+      id: "accordion", label: "Accordion", group: "Layout",
+      summary: "Open a question to see its answer. The other answer closes automatically.",
+      tip: "Add multiple to the accordion and open a second question. Both answers can stay visible.",
+      before: "> accordion:", after: "> accordion [multiple]:"
+    },
+    {
+      id: "disclosure", label: "Disclosure", group: "Layout",
+      summary: "Reveal a little extra detail without leaving the page.",
+      tip: "Add open to show the route details when the screen first loads.",
+      before: "label=\"Route details\"", after: "label=\"Route details\" open"
+    },
+    {
+      id: "breadcrumbs", label: "Breadcrumbs", group: "Navigation",
+      summary: "Use the path to go up a level, then choose a different walk.",
+      tip: "Replace the separator with a small Jot text slot. The screen reader still hears only the trail.",
+      before: "> breadcrumbs [separator=\"›\"]:", after: "> breadcrumbs:\n    > slot.separator:\n      > text: / <\n    < slot"
+    },
+    {
+      id: "tabs", label: "Tabs", group: "Navigation",
+      summary: "Check off a packing item and switch tabs. Your list stays put. Try the left and right arrow keys, too.",
+      tip: "Mark Packing as selected. It becomes the first panel you see, without any script.",
+      before: "label=\"Packing\"", after: "label=\"Packing\" selected"
+    },
+    {
+      id: "pagination", label: "Pagination", group: "Navigation",
+      summary: "Jump to page 24 or step through the walks. The same page number selects two trails and moves the controls.",
+      tip: "Switch from 1 2 3 … 24 to 1 … 24. Step forward to see how the current page stays in view.",
+      before: "window=3", after: "window=1"
+    },
+    {
+      id: "popover", label: "Popover", group: "Overlays",
+      summary: "Change who can see a walk. Tap outside or press Escape to close the popover.",
+      tip: "Replace the trigger with a slot that includes the current choice. Pick a new audience and watch it update.",
+      before: "    > button.ghost [part=\"private\"", after: "    > slot.trigger:\n      > text: Share · &view <\n    < slot\n    > button.ghost [part=\"private\""
+    },
+    {
+      id: "drawer", label: "Drawer", group: "Overlays",
+      summary: "Choose a distance to filter the walks. Open the drawer again to show all three.",
+      tip: "Change the edge from end to bottom, then open the filters again to try a bottom sheet.",
+      before: "edge=end", after: "edge=bottom"
+    },
+    {
+      id: "dialog", label: "Dialog", group: "Overlays",
+      summary: "Ask for confirmation before removing a saved walk. Cancel or restore it to try again.",
+      tip: "Change the cancel label. Escape and the cancel button still close the dialog without removing the walk.",
+      before: "cancel=\"Keep walk\"", after: "cancel=\"Go back\""
+    },
+    {
+      id: "toast", label: "Toast", group: "Feedback",
+      summary: "Save a walk, then undo it from the notification. Hover or focus pauses its timer.",
+      tip: "Remove the duration and save the walk. A toast with an action stays open by default.",
+      before: "duration=8s on.dismiss", after: "on.dismiss"
+    },
+    {
+      id: "tooltip", label: "Tooltip", group: "Feedback",
+      summary: "Tap the help icon to read a hint without following the walk. On a computer, hover or focus the button.",
+      tip: "Make the title react to your choice. Follow the walk, then open the hint again.",
+      before: "tooltip.title=\"Trail updates\"", after: "tooltip.title={if &following { \"Following\" } else { \"Not following\" }}"
+    },
+    {
+      id: "drag", label: "Drag and drop", group: "Interaction",
+      summary: "Drag a card to the other list or use its grip to choose a destination. Watch the totals update.",
+      tip: "Add a third destination. The automatic move menu and the drop targets both include it.",
+      before: "[\"Today\", \"Done\"]", after: "[\"Today\", \"Later\", \"Done\"]"
+    }
+  ]
+
+  state selected = "carousel"
+  state query = ""
+  state phone = false
+  state dark = false
+  state intent = ""
+  state serial = 0
+  state before = ""
+  state after = ""
+
+  fn section(name: String, items: Example[]) -> Section {
+    { id: name, items: items.filter(item => item.group == name) }
+  }
+
+  derive search = query.trim().toLowerCase()
+  derive matches = catalog.filter(item => (item.group + " " + item.label + " " + item.id).toLowerCase().contains(search))
+  derive sections = groups.map(group => section(group, matches)).filter(group => group.items.length > 0)
+  derive current = catalog.filter(item => item.id == selected).last() ?? start
+
+  derive choices = layouts.filter(item => item.owner == selected)
+  derive choice = choices.filter(item => item.active).last() ?? standard
+  derive instruction = if choice.tip == "" { current.tip } else { choice.tip }
+
+  action chooseLayout(id: String) {
+    layouts = layouts.map(item => if item.owner == selected { { ...item, active: item.id == id } } else { item })
+  }
+  action choose(id: String) { selected = id }
+  action clear() { query = "" }
+  action resize(small: Bool) { phone = small }
+  action theme() { dark = !dark }
+  action edit() {
+    before = if choice.before == "" { current.before } else { choice.before }
+    after = if choice.before == "" { current.after } else { choice.after }
+    intent = "edit"
+    serial += 1
+  }
+  action request(command: String) {
+    intent = command
+    serial += 1
+  }
+<< script
+
+>> document:
+  > header [part="mast"]:
+    > text [part="brand"]: Jot <
+    > text [part="family"]: Components <
+    > button.ghost [part="back" aria.label="Lessons" on.press=@request("lessons")]: Lessons <
+    > button.ghost [part="theme" on.press=@theme aria.label="Dark theme" aria.pressed=&dark]: <
+    > button.primary [part="save" aria.label="Save web app" on.press=@request("web")]: Save web app <
+  < header
+  > main [part="layout"]:
+    > nav [part="menu" aria.label="Components"]:
+      !> field [part="search" label="Find a component" placeholder="Search" bind=&query]
+      ~ for (&sections as $section):
+        > section [part="group"]:
+          > heading.2: $section.id <
+          ~ for ($section.items as $example):
+            > button.ghost [on.press=@choose($example.id) aria.pressed={$example.id == &selected}]: $example.label <
+          ~<
+        < section
+      ~<
+      ~ if (&matches.length == 0):
+        > text: No matches <
+        > button.link [on.press=@clear]: Clear search <
+      ~<
+    < nav
+    > section [part="detail"]:
+      !> field [type=select part="picker" label="Component" options=&catalog option.label=label option.value=id bind=&selected]
+      > heading.1: &current.label <
+      > text [part="summary"]: &current.summary <
+      ~ if (&choices.length > 0):
+        > flex [part="versions" dir=row aria.label="Layout"]:
+          ~ for (&choices as $choice):
+            > button.ghost [part="version" on.press=@chooseLayout($choice.id) aria.pressed=$choice.active]: $choice.label <
+          ~<
+        < flex
+      ~<
+      > section [part="workspace"]:
+        > section [part="preview" aria.label="Preview"]:
+          > flex [part="tools" dir=row align=center]:
+            > text [part="live"]: Live preview <
+            > popover.ghost [part="customize" label="Style" title="Example theme"]:
+              > button.ghost [part="luma" on.press=@request("luma")]: Citrilith <
+              > button.ghost [part="ocean" on.press=@request("ocean")]: Ocean <
+              > button.ghost [part="juniper" on.press=@request("juniper")]: Juniper <
+              > button.ghost [part="sunset" on.press=@request("sunset")]: Sunset <
+              > button.ghost [part="iris" on.press=@request("iris")]: Iris <
+              > button.ghost [part="graphite" on.press=@request("graphite")]: Graphite <
+              > button.ghost [part="custom" on.press=@request("custom")]: Edit style <
+            < popover
+            > button [part="wide" on.press=@resize(false) aria.label="Full width" aria.pressed={!&phone}]: <
+            > button [part="phone" on.press=@resize(true) aria.label="Phone" aria.pressed=&phone]: <
+          < flex
+          > section [part="stage"]: <
+        < section
+        > section [part="source" aria.label="Source editor"]:
+          > flex [part="tools" dir=row align=center]:
+            > text [part="filename"]: {&selected + ".jot"} <
+            > button [part="reset" on.press=@request("reset") aria.label="Reset source"]: <
+            > button [part="copy" on.press=@request("copy") aria.label="Copy source"]: <
+            > button [part="download" on.press=@request("download") aria.label="Download Jot file"]: <
+            > button.primary [part="run" on.press=@request("run")]: Run <
+          < flex
+          > flex [part="editor"]: <
+          > flex [part="feedback"]: <
+        < section
+      < section
+      > article [part="tip"]:
+        > section:
+          > heading.2: Make it yours <
+          > text: &instruction <
+        < section
+        > button [part="edit" on.press=@edit]: Try edit <
+      < article
+    < section
+  < main
+<< document

@@ -1,0 +1,4 @@
+% D37: `bind` is client state; a server template sets the initial value instead.
+>> document:
+  !> field [type=text name="q" bind=&query]
+<< document

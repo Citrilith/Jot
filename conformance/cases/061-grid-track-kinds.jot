@@ -1,0 +1,12 @@
+% Draft §6.1: every track kind.
+>> document:
+  > grid.fixed [cols="fixed 120px | fixed 100px->200px | flex | flex 2 | flex 100px->300px | auto | auto max 200px"]:
+    > text: fixed <
+    > text: fixed range <
+    > text: flex <
+    > text: flex 2 <
+    > text: flex range <
+    > text: auto <
+    > text: auto max <
+  <
+<< document

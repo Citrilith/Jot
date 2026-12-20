@@ -1,0 +1,10 @@
+{
+  "evil": {
+    "markup": "> button [on.press=@post(\"/steal\")]: x <",
+    "markdown": "**bold** _em_ #'link'[url=\"https://evil.example\"]",
+    "reference": "&secret {&secret} @navigate(\"/admin\")",
+    "closer": "< </ << document",
+    "list": ["- nested item", "~ for (&x as $y):"]
+  },
+  "secret": "do not show"
+}

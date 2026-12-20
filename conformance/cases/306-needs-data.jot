@@ -1,0 +1,9 @@
+% D37: control flow needs data; compiled without data it is an error.
+>> document:
+  ~ for (&products as $product):
+    > card: $product.name <
+  ~<
+  ~ if (&banner):
+    > text: &banner <
+  ~<
+<< document

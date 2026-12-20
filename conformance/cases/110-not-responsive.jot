@@ -1,0 +1,4 @@
+% Identity, events, data and aria attributes cannot have breakpoint overrides (D5).
+>> document:
+  > button [id="buy" id^tablet="buy2" on.press=@a on.press^desktop=@b data.x="1" data.x^tablet="2" aria.label="Buy" aria.label^tablet="Buy now"]: Buy <
+<< document

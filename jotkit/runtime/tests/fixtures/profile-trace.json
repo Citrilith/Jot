@@ -1,0 +1,302 @@
+[
+  {
+    "step": 1,
+    "label": "Three screens subscribe",
+    "event": {
+      "op": "mount",
+      "owner": "A",
+      "read": "r1"
+    },
+    "expected": {
+      "session": "A",
+      "screens": {
+        "home": null,
+        "profile": null,
+        "settings": null
+      },
+      "draft": null,
+      "formError": null,
+      "userGets": 1,
+      "listGets": 0,
+      "writes": 0,
+      "phase": "loading"
+    }
+  },
+  {
+    "step": 2,
+    "label": "Sam arrives and both lists can start",
+    "event": {
+      "op": "readOk",
+      "read": "r1",
+      "id": "u1",
+      "name": "Sam"
+    },
+    "expected": {
+      "session": "A",
+      "screens": {
+        "home": "Sam",
+        "profile": "Sam",
+        "settings": "Sam"
+      },
+      "draft": "Sam",
+      "formError": null,
+      "userGets": 1,
+      "listGets": 2,
+      "writes": 0,
+      "phase": "ready"
+    }
+  },
+  {
+    "step": 3,
+    "label": "Refresh the same account",
+    "event": {
+      "op": "refresh",
+      "read": "r2"
+    },
+    "expected": {
+      "session": "A",
+      "screens": {
+        "home": "Sam",
+        "profile": "Sam",
+        "settings": "Sam"
+      },
+      "draft": "Sam",
+      "formError": null,
+      "userGets": 2,
+      "listGets": 2,
+      "writes": 0,
+      "phase": "refreshing"
+    }
+  },
+  {
+    "step": 4,
+    "label": "Submit “mira” and supersede the refresh",
+    "event": {
+      "op": "submit",
+      "write": "w1",
+      "draft": "mira"
+    },
+    "expected": {
+      "session": "A",
+      "screens": {
+        "home": "Sam",
+        "profile": "Sam",
+        "settings": "Sam"
+      },
+      "draft": "mira",
+      "formError": null,
+      "userGets": 2,
+      "listGets": 2,
+      "writes": 1,
+      "phase": "saving"
+    }
+  },
+  {
+    "step": 5,
+    "label": "The server confirms “Mira”",
+    "event": {
+      "op": "writeOk",
+      "write": "w1",
+      "id": "u1",
+      "name": "Mira"
+    },
+    "expected": {
+      "session": "A",
+      "screens": {
+        "home": "Mira",
+        "profile": "Mira",
+        "settings": "Mira"
+      },
+      "draft": "Mira",
+      "formError": null,
+      "userGets": 2,
+      "listGets": 2,
+      "writes": 1,
+      "phase": "ready"
+    }
+  },
+  {
+    "step": 6,
+    "label": "The old refresh returns “Sam”",
+    "event": {
+      "op": "readOk",
+      "read": "r2",
+      "id": "u1",
+      "name": "Sam"
+    },
+    "expected": {
+      "session": "A",
+      "screens": {
+        "home": "Mira",
+        "profile": "Mira",
+        "settings": "Mira"
+      },
+      "draft": "Mira",
+      "formError": null,
+      "userGets": 2,
+      "listGets": 2,
+      "writes": 1,
+      "phase": "ready"
+    }
+  },
+  {
+    "step": 7,
+    "label": "Submit another name",
+    "event": {
+      "op": "submit",
+      "write": "w2",
+      "draft": "Kai"
+    },
+    "expected": {
+      "session": "A",
+      "screens": {
+        "home": "Mira",
+        "profile": "Mira",
+        "settings": "Mira"
+      },
+      "draft": "Kai",
+      "formError": null,
+      "userGets": 2,
+      "listGets": 2,
+      "writes": 2,
+      "phase": "saving"
+    }
+  },
+  {
+    "step": 8,
+    "label": "The server rejects the edit",
+    "event": {
+      "op": "writeErr",
+      "write": "w2",
+      "message": "Name unavailable"
+    },
+    "expected": {
+      "session": "A",
+      "screens": {
+        "home": "Mira",
+        "profile": "Mira",
+        "settings": "Mira"
+      },
+      "draft": "Kai",
+      "formError": "Name unavailable",
+      "userGets": 2,
+      "listGets": 2,
+      "writes": 2,
+      "phase": "ready"
+    }
+  },
+  {
+    "step": 9,
+    "label": "A new refresh starts",
+    "event": {
+      "op": "refresh",
+      "read": "r3"
+    },
+    "expected": {
+      "session": "A",
+      "screens": {
+        "home": "Mira",
+        "profile": "Mira",
+        "settings": "Mira"
+      },
+      "draft": "Kai",
+      "formError": "Name unavailable",
+      "userGets": 3,
+      "listGets": 2,
+      "writes": 2,
+      "phase": "refreshing"
+    }
+  },
+  {
+    "step": 10,
+    "label": "Sign out and dispose the session",
+    "event": {
+      "op": "logout"
+    },
+    "expected": {
+      "session": null,
+      "screens": {
+        "home": null,
+        "profile": null,
+        "settings": null
+      },
+      "draft": null,
+      "formError": null,
+      "userGets": 3,
+      "listGets": 2,
+      "writes": 2,
+      "phase": "signed out"
+    }
+  },
+  {
+    "step": 11,
+    "label": "A second session mounts",
+    "event": {
+      "op": "mount",
+      "owner": "B",
+      "read": "r4"
+    },
+    "expected": {
+      "session": "B",
+      "screens": {
+        "home": null,
+        "profile": null,
+        "settings": null
+      },
+      "draft": null,
+      "formError": null,
+      "userGets": 4,
+      "listGets": 2,
+      "writes": 2,
+      "phase": "loading"
+    }
+  },
+  {
+    "step": 12,
+    "label": "Session A responds after logout",
+    "event": {
+      "op": "readOk",
+      "read": "r3",
+      "id": "u1",
+      "name": "Mira"
+    },
+    "expected": {
+      "session": "B",
+      "screens": {
+        "home": null,
+        "profile": null,
+        "settings": null
+      },
+      "draft": null,
+      "formError": null,
+      "userGets": 4,
+      "listGets": 2,
+      "writes": 2,
+      "phase": "loading"
+    }
+  },
+  {
+    "step": 13,
+    "label": "Session B receives its own data",
+    "event": {
+      "op": "readOk",
+      "read": "r4",
+      "id": "u2",
+      "name": "Ari"
+    },
+    "expected": {
+      "session": "B",
+      "screens": {
+        "home": "Ari",
+        "profile": "Ari",
+        "settings": "Ari"
+      },
+      "draft": "Ari",
+      "formError": null,
+      "userGets": 4,
+      "listGets": 4,
+      "writes": 2,
+      "phase": "ready"
+    }
+  }
+]

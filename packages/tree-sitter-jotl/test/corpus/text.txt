@@ -1,0 +1,255 @@
+==================
+References, actions and expressions
+==================
+
+>> document:
+  > text: Hello &user.firstName, {&count > 0 ? "some" : "none"} and $item.name <
+  > button [on.press=@post("/cart/add", $p.id, 1) aria.label="Add"]: Add <
+  > button [on.press=@reload]: @reload now <
+<<
+
+---
+
+(document
+  (directive
+    (directive_name)
+    (block
+      (block_open
+        (tag
+          (tag_name)))
+      (text
+        (data_ref)
+        (expression
+          (data_ref)
+          (operator)
+          (number)
+          (operator)
+          (string)
+          (operator)
+          (string))
+        (variable))
+      (close))
+    (block
+      (block_open
+        (tag
+          (tag_name))
+        (attributes
+          (attribute
+            (attribute_key
+              (namespace)
+              (attribute_name))
+            (action
+              (action_name)
+              (arguments
+                (string)
+                (variable)
+                (number))))
+          (attribute
+            (attribute_key
+              (namespace)
+              (attribute_name))
+            (string))))
+      (text)
+      (close))
+    (block
+      (block_open
+        (tag
+          (tag_name))
+        (attributes
+          (attribute
+            (attribute_key
+              (namespace)
+              (attribute_name))
+            (action
+              (action_name)))))
+      (text
+        (action
+          (action_name)))
+      (close))
+    (directive_end)))
+
+==================
+Literal sigils (D19)
+==================
+
+>> document:
+  > text: R&D, ada@example.com and $48 are plain text. <
+  > text: 50% off, a < b and snake_case_name <
+<<
+
+---
+
+(document
+  (directive
+    (directive_name)
+    (block
+      (block_open
+        (tag
+          (tag_name)))
+      (text)
+      (close))
+    (block
+      (block_open
+        (tag
+          (tag_name)))
+      (text)
+      (close))
+    (directive_end)))
+
+==================
+Markdown sigils, escapes, inline elements and links
+==================
+
+>> document:
+  > text: **Bold**, _soft_ and `code` \* \<
+    with #'a link'[url="/about"] and /> link [url="/x"]: inline </ <
+<<
+
+---
+
+(document
+  (directive
+    (directive_name)
+    (block
+      (block_open
+        (tag
+          (tag_name)))
+      (text
+        (strong)
+        (emphasis)
+        (code_span)
+        (escape)
+        (escape))
+      (text_line
+        (text
+          (link
+            (link_text)
+            (attributes
+              (attribute
+                (attribute_key
+                  (attribute_name))
+                (string))))
+          (inline_element
+            (tag
+              (tag_name))
+            (attributes
+              (attribute
+                (attribute_key
+                  (attribute_name))
+                (string)))))
+        (close)))
+    (directive_end)))
+
+==================
+Comment after an opener colon
+==================
+
+>> document:
+  > section: % the hero
+    > text: Hi <
+  <
+<<
+
+---
+
+(document
+  (directive
+    (directive_name)
+    (block
+      (block_open
+        (tag
+          (tag_name)))
+      (comment)
+      (block
+        (block_open
+          (tag
+            (tag_name)))
+        (text)
+        (close))
+      (closer))
+    (directive_end)))
+
+==================
+Control flow
+==================
+
+>> document:
+  > links:
+    ~ for (&collections as $c, $i):
+      - /> link [url=$c.path]: $c.name </
+    ~<
+  <
+  ~ if (&cart.count == 0):
+    > text: Empty <
+  ~ else if ($p.badge != "new" && !&flag):
+    > text: One <
+  ~ else:
+    > text: Many <
+  ~<
+<<
+
+---
+
+(document
+  (directive
+    (directive_name)
+    (block
+      (block_open
+        (tag
+          (tag_name)))
+      (for_statement
+        (control_keyword)
+        (data_ref)
+        (variable)
+        (variable)
+        (item
+          (item_marker)
+          (text
+            (inline_element
+              (tag
+                (tag_name))
+              (attributes
+                (attribute
+                  (attribute_key
+                    (attribute_name))
+                  (variable)))
+              (variable))))
+        (control_end))
+      (closer))
+    (if_statement
+      (control_keyword)
+      (condition
+        (data_ref)
+        (operator)
+        (number))
+      (block
+        (block_open
+          (tag
+            (tag_name)))
+        (text)
+        (close))
+      (else_if_clause
+        (control_keyword)
+        (condition
+          (variable)
+          (operator)
+          (string)
+          (operator)
+          (operator)
+          (identifier))
+        (block
+          (block_open
+            (tag
+              (tag_name)))
+          (text)
+          (close)))
+      (else_clause
+        (control_keyword)
+        (block
+          (block_open
+            (tag
+              (tag_name)))
+          (text)
+          (close)))
+      (control_end))
+    (directive_end)))

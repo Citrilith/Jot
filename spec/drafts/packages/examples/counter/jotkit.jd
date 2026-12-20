@@ -1,0 +1,9 @@
+>> jotkit
+  appId: "app-counter-example"
+  edition: "0.6"
+  profile: local
+  strict: true
+
+  # package [name: counter version: "0.1.0"]
+  # dependencies
+    # controls [path: "./packages/controls"]

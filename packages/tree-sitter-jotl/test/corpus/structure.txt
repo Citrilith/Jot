@@ -1,0 +1,314 @@
+==================
+Directives, comments and a single-line block
+==================
+
+% A comment line.
+>> meta [title="Lumen" description='Everyday goods']
+>> document:
+  > heading.1: Hello, world <
+<< document
+
+---
+
+(document
+  (comment)
+  (directive
+    (directive_name)
+    (attributes
+      (attribute
+        (attribute_key
+          (attribute_name))
+        (string))
+      (attribute
+        (attribute_key
+          (attribute_name))
+        (string))))
+  (directive
+    (directive_name)
+    (block
+      (block_open
+        (tag
+          (tag_name)
+          (variant)))
+      (text)
+      (close))
+    (directive_end
+      (directive_name))))
+
+==================
+Config directive
+==================
+
+>> config:
+  breakpoints {
+    tablet: 700px
+    desktop: 1100px
+  }
+<<
+
+---
+
+(document
+  (config_directive
+    (directive_name)
+    (config_section
+      (section_name)
+      (config_entry
+        (property_name)
+        (dimension))
+      (config_entry
+        (property_name)
+        (dimension)))
+    (directive_end)))
+
+==================
+Multi-line blocks, named closers and void elements
+==================
+
+>> document:
+  > section [id="hero" gap=md]:   % after attributes
+    !> image [src="/hero.jpg" alt="Shelf" ratio=1]
+    > card.elevated:
+      > text: Line one <
+    < card.elevated
+    !> divider
+  < section
+<<
+
+---
+
+(document
+  (directive
+    (directive_name)
+    (block
+      (block_open
+        (tag
+          (tag_name))
+        (attributes
+          (attribute
+            (attribute_key
+              (attribute_name))
+            (string))
+          (attribute
+            (attribute_key
+              (attribute_name))
+            (identifier))))
+      (comment)
+      (void_element
+        (tag
+          (tag_name))
+        (attributes
+          (attribute
+            (attribute_key
+              (attribute_name))
+            (string))
+          (attribute
+            (attribute_key
+              (attribute_name))
+            (string))
+          (attribute
+            (attribute_key
+              (attribute_name))
+            (number))))
+      (block
+        (block_open
+          (tag
+            (tag_name)
+            (variant)))
+        (block
+          (block_open
+            (tag
+              (tag_name)))
+          (text)
+          (close))
+        (closer
+          (tag
+            (tag_name)
+            (variant))))
+      (void_element
+        (tag
+          (tag_name)))
+      (closer
+        (tag
+          (tag_name))))
+    (directive_end)))
+
+==================
+Empty and bare blocks
+==================
+
+>> document:
+  > placeholder: <
+  > [pad=lg]:
+    > :
+    <
+  <
+<<
+
+---
+
+(document
+  (directive
+    (directive_name)
+    (block
+      (block_open
+        (tag
+          (tag_name)))
+      (close))
+    (block
+      (block_open
+        (attributes
+          (attribute
+            (attribute_key
+              (attribute_name))
+            (identifier))))
+      (block
+        (block_open)
+        (closer))
+      (closer))
+    (directive_end)))
+
+==================
+Content on the opener line and a trailing closer
+==================
+
+>> document:
+  > text: The first line
+    and the last line <
+  > card:
+    Some words in a paragraph <
+<<
+
+---
+
+(document
+  (directive
+    (directive_name)
+    (block
+      (block_open
+        (tag
+          (tag_name)))
+      (text)
+      (text_line
+        (text)
+        (close)))
+    (block
+      (block_open
+        (tag
+          (tag_name)))
+      (text_line
+        (text)
+        (close)))
+    (directive_end)))
+
+==================
+Items
+==================
+
+>> document:
+  > list.number:
+    - Choose a size
+    - Add to cart: /> badge.success: New </
+    - 3 < 4 is literal here
+  <
+<<
+
+---
+
+(document
+  (directive
+    (directive_name)
+    (block
+      (block_open
+        (tag
+          (tag_name)
+          (variant)))
+      (item
+        (item_marker)
+        (text))
+      (item
+        (item_marker)
+        (text
+          (inline_element
+            (tag
+              (tag_name)
+              (variant)))))
+      (item
+        (item_marker)
+        (text))
+      (closer))
+    (directive_end)))
+
+==================
+Multi-line attribute list with comments and responsive keys
+==================
+
+>> document:
+  > grid.fixed [
+      cols=1 cols^tablet=2 cols^768px=3   % overrides
+      areas="hero hero
+             side main"
+      gap=sm
+    ]:
+  <
+<<
+
+---
+
+(document
+  (directive
+    (directive_name)
+    (block
+      (block_open
+        (tag
+          (tag_name)
+          (variant))
+        (attributes
+          (attribute
+            (attribute_key
+              (attribute_name))
+            (number))
+          (attribute
+            (attribute_key
+              (attribute_name)
+              (breakpoint))
+            (number))
+          (attribute
+            (attribute_key
+              (attribute_name)
+              (dimension))
+            (number))
+          (comment)
+          (attribute
+            (attribute_key
+              (attribute_name))
+            (string))
+          (attribute
+            (attribute_key
+              (attribute_name))
+            (identifier))))
+      (closer))
+    (directive_end)))
+
+==================
+Fenced code
+==================
+
+>> document:
+  ```js
+  const a = 1 < 2
+  % not a comment
+  ```
+<<
+
+---
+
+(document
+  (directive
+    (directive_name)
+    (fence
+      (fence_delimiter)
+      (fence_language)
+      (fence_content)
+      (fence_delimiter))
+    (directive_end)))

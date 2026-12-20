@@ -1,0 +1,18 @@
+>> script [type=jot]:
+  import { nextDistance } from "./distance.jots"
+  state km = 0
+  action addLoop() { km = nextDistance(km) }
+<< script
+
+>> style [from="./trail.joss"]
+>> style:
+  .compact [pad=sm]
+<< style
+
+>> document:
+  > card [class="panel compact"]:
+    > heading.2: Trail log <
+    > text [class="distance"]: &km km <
+    > button.primary [on.press=@addLoop()]: Add a loop <
+  < card
+<< document

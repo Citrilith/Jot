@@ -1,0 +1,10 @@
+% The smallest useful document: heading, text, a row of buttons.
+>> meta [title="Hello"]
+>> document:
+  > heading.1: Hello, JOTL <
+  > text: A **compact** markup for _native_ UI. <
+  > flex [dir=row gap=md]:
+    > button: Cancel <
+    > button.primary [on.press=@save]: Save <
+  <
+<< document

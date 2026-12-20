@@ -1,0 +1,59 @@
+{
+  "name": "JotData",
+  "scopeName": "source.jotdata",
+  "patterns": [
+    {
+      "match": "^\\s*(>>)\\s+(import)(?=\\s|$)",
+      "captures": {
+        "1": { "name": "keyword.control.document.jotdata" },
+        "2": { "name": "keyword.control.import.jotdata" }
+      }
+    },
+    {
+      "match": "^\\s*(>>|>|#)(?=\\s|$)(?:\\s+(\"(?:[^\"\\\\]|\\\\.)*\"|[A-Za-z0-9_-]+(?: [A-Za-z0-9_-]+)*))?",
+      "captures": {
+        "1": { "name": "keyword.control.structure.jotdata" },
+        "2": { "name": "entity.name.section.jotdata" }
+      }
+    },
+    {
+      "name": "meta.inline-fields.jotdata",
+      "begin": "\\[",
+      "end": "\\]",
+      "patterns": [
+        { "include": "#field" },
+        { "include": "#quoted-or-link" },
+        { "name": "constant.language.jotdata", "match": "(?:true|false|null)(?=\\s|\\])" },
+        { "name": "constant.numeric.jotdata", "match": "-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[Ee][+-]?\\d+)?(?=\\s|\\])" },
+        { "name": "string.unquoted.jotdata", "match": "[^\\s\\]]+" }
+      ]
+    },
+    {
+      "match": "^\\s*(\"(?:[^\"\\\\]|\\\\.)*\"|[A-Za-z_][\\w-]*)\\s*(:)",
+      "captures": {
+        "1": { "name": "support.type.property-name.jotdata" },
+        "2": { "name": "punctuation.separator.key-value.jotdata" }
+      }
+    },
+    { "name": "punctuation.separator.array.jotdata", "match": "\\|(?=\\s|$)" },
+    { "include": "#quoted-or-link" },
+    { "name": "constant.language.jotdata", "match": "(?:true|false|null)(?=\\s*(?:\\||$))" },
+    { "name": "constant.numeric.jotdata", "match": "-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[Ee][+-]?\\d+)?(?=\\s*(?:\\||$))" },
+    { "name": "string.unquoted.jotdata", "match": "[^\\s|][^|]*" }
+  ],
+  "repository": {
+    "field": {
+      "match": "(\"(?:[^\"\\\\]|\\\\.)*\"|[A-Za-z_][\\w-]*)\\s*(:)",
+      "captures": {
+        "1": { "name": "support.type.property-name.jotdata" },
+        "2": { "name": "punctuation.separator.key-value.jotdata" }
+      }
+    },
+    "quoted-or-link": {
+      "patterns": [
+        { "name": "string.quoted.double.jotdata", "match": "\"(?:[^\"\\\\]|\\\\.)*\"" },
+        { "name": "variable.other.reference.jotdata", "match": "&(?:[A-Za-z_][\\w-]*|\\.(?:[A-Za-z_][\\w-]*)|\\[(?:\\d+|\"(?:[^\"\\\\]|\\\\.)*\")\\])+" }
+      ]
+    }
+  }
+}

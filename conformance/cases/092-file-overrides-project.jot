@@ -1,0 +1,11 @@
+% Draft §8.2: a file-local config overrides the project config.
+>> config:
+  breakpoints {
+    roomy: 900px
+  }
+<<
+>> document:
+  > flex [dir=col dir^roomy=row]:
+    > text: File breakpoints win <
+  <
+<< document

@@ -1,0 +1,23 @@
+% Content-model errors (D20, D29, D7).
+>> document:
+  > text: > card: > heading.1: Title < < <
+  > section:
+    - an item outside a list
+  <
+  > list:
+    > text: a block in a list <
+  <
+  > table:
+    > text: not a row <
+    > headers:
+      - A
+      - B
+    <
+    > entry:
+      - only one cell
+    <
+  <
+  > headers:
+    - outside a table
+  <
+<< document

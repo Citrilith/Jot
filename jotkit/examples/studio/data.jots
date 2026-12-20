@@ -1,0 +1,26 @@
+fn checked(input: String) -> Result<String, String> {
+  let value = input.trim()
+  if value.length < 2 { return Err("Enter at least two characters.") }
+  value
+}
+
+@app
+export store workspace {
+  state title: String = "Northstar"
+  state edits: Int = 0
+  derive banner: String = title.toUpperCase()
+
+  action rename(input: String) -> Validation {
+    title = try checked(input)
+    edits += 1
+  }
+}
+
+@screen
+export store tabs {
+  state active: Int = 0
+
+  action show(page: Int) {
+    active = page
+  }
+}

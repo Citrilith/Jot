@@ -1,0 +1,13 @@
+% Draft §6.5: structure outside, flow inside.
+>> document:
+  > grid.fixed [rows="fixed 60px | flex | fixed 80px" fill=viewport]:
+    > header: ... <
+    > main:
+      > grid.flow [cols="fit 250px" gap=md]:
+        > card: ... <
+        > card: ... <
+      <
+    <
+    > footer: ... <
+  <
+<< document

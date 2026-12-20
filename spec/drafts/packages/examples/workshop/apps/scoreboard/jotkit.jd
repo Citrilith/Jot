@@ -1,0 +1,9 @@
+>> jotkit
+  edition: "0.6"
+  profile: local
+  strict: true
+
+  # package [name: scoreboard version: "0.1.0"]
+  # dependencies
+    # controls [workspace: "@workshop/controls"]
+    # score [workspace: "@workshop/scoring"]

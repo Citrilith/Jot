@@ -1,0 +1,69 @@
+[
+  {
+    "code": "structural-in-text",
+    "severity": "error",
+    "message": "Blocks cannot start on the same line as their parent.",
+    "line": 3,
+    "column": 11,
+    "endLine": 3,
+    "endColumn": 42,
+    "hint": "Put the child on its own line, or escape a literal `>` as `\\>` (D29)."
+  },
+  {
+    "code": "item-not-allowed",
+    "severity": "error",
+    "message": "`-` items cannot go directly in `section`.",
+    "line": 5,
+    "column": 5,
+    "endLine": 5,
+    "endColumn": 29,
+    "hint": "Items belong in `list`, `links`, `headers` or `entry`; escape a literal dash as `\\-`."
+  },
+  {
+    "code": "invalid-child",
+    "severity": "error",
+    "message": "`list` holds only `-` items.",
+    "line": 8,
+    "column": 5,
+    "endLine": 8,
+    "endColumn": 12,
+    "hint": "Move it out of `list`."
+  },
+  {
+    "code": "invalid-child",
+    "severity": "error",
+    "message": "`table` cannot hold `text`.",
+    "line": 11,
+    "column": 7,
+    "endLine": 11,
+    "endColumn": 11,
+    "hint": "`table` holds only `headers`, `entry`."
+  },
+  {
+    "code": "invalid-child",
+    "severity": "error",
+    "message": "`headers` must be the first row of the table, and only one is allowed.",
+    "line": 12,
+    "column": 7,
+    "endLine": 12,
+    "endColumn": 14
+  },
+  {
+    "code": "cell-count",
+    "severity": "error",
+    "message": "This row has 1 cell; the table has 2.",
+    "line": 16,
+    "column": 7,
+    "endLine": 16,
+    "endColumn": 12
+  },
+  {
+    "code": "invalid-child",
+    "severity": "error",
+    "message": "`headers` must be directly inside `table`.",
+    "line": 20,
+    "column": 5,
+    "endLine": 20,
+    "endColumn": 12
+  }
+]

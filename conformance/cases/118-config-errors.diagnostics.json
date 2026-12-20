@@ -1,0 +1,31 @@
+[
+  {
+    "code": "invalid-config",
+    "severity": "error",
+    "message": "`48em` is not a pixel width.",
+    "line": 4,
+    "column": 13,
+    "endLine": 4,
+    "endColumn": 17,
+    "hint": "Breakpoints are pixel widths, e.g. `tablet: 768px`."
+  },
+  {
+    "code": "invalid-config",
+    "severity": "error",
+    "message": "Breakpoint `desktop` is declared twice.",
+    "line": 6,
+    "column": 5,
+    "endLine": 6,
+    "endColumn": 20
+  },
+  {
+    "code": "invalid-config",
+    "severity": "error",
+    "message": "Unknown config section `colors`.",
+    "line": 8,
+    "column": 3,
+    "endLine": 8,
+    "endColumn": 9,
+    "hint": "JOTL v0.5 config has one section: `breakpoints`."
+  }
+]

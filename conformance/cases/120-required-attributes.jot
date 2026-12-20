@@ -1,0 +1,8 @@
+% Required attributes (image src or url, link url, icon name).
+>> document:
+  !> image [alt="No source"]
+  > link:
+    > text: no url <
+  <
+  > text: /> icon: </ no name <
+<< document

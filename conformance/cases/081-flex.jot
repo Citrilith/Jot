@@ -1,0 +1,23 @@
+% Draft §7.2: horizontal, explicit vertical and responsive flex.
+>> document:
+  > flex [dir=row gap=md]:
+    > button: Cancel <
+    > button.primary: Submit <
+  <
+  > flex [dir=col gap=md justify=between]:
+    > heading.2: Header <
+    > text: Content <
+    > button: Footer action <
+  <
+  > flex [dir=col dir^desktop=row gap=md]:
+    > text: ... <
+  <
+  > flex:
+    > text: Bare flex is a column <
+  <
+  > flex [dir=row justify=evenly align=center wrap=true]:
+    > text [grow=1]: grows <
+    > text [grow=2]: grows twice <
+    > text: fixed <
+  <
+<< document

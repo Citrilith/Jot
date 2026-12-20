@@ -1,0 +1,102 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "stack",
+      "data": {
+        "testid": "stack"
+      },
+      "children": [
+        {
+          "tag": "image",
+          "attrs": {
+            "src": "hero.jpg",
+            "alt": "Hero",
+            "ratio": 2
+          },
+          "data": {
+            "testid": "img"
+          }
+        },
+        {
+          "tag": "bare",
+          "attrs": {
+            "pin": "fill"
+          },
+          "data": {
+            "testid": "scrim"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Scrim"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "button",
+          "variant": "primary",
+          "attrs": {
+            "pin": "top-right"
+          },
+          "data": {
+            "testid": "tr"
+          },
+          "content": [
+            "Sale"
+          ]
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "attrs": {
+            "pin": "bottom-left"
+          },
+          "data": {
+            "testid": "bl"
+          },
+          "content": [
+            "Caption"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "stack",
+      "attrs": {
+        "align": "center"
+      },
+      "data": {
+        "testid": "centered"
+      },
+      "children": [
+        {
+          "tag": "image",
+          "attrs": {
+            "src": "wide.jpg",
+            "alt": "Wide",
+            "ratio": 3
+          }
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "data": {
+            "testid": "mid"
+          },
+          "content": [
+            "Centered by the stack"
+          ]
+        }
+      ]
+    }
+  ]
+}

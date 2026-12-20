@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e8eef4">
+<link rel="icon" type="image/svg+xml" href="%%JOT_ICON%%">
+<title>JotKit · Local examples</title>
+<style>
+/* THEME */
+* { box-sizing: border-box }
+:root { --ground:var(--paper); --ink:var(--light); --line:var(--stroke); --accent:#9dd7ff;
+  --dark:#1c3046; --mono: ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace }
+body { margin:0; background:var(--ground); color:var(--ink); font: 16px/1.5 var(--sans); -webkit-font-smoothing:antialiased }
+button { color:inherit; font:inherit; background:none; border:0; cursor:pointer }
+button:focus-visible { outline: 3px solid var(--focus); outline-offset:3px }
+.outer { max-width: 1260px; margin: 0 auto; padding: 0 38px }
+.mast { display:flex; align-items:center; justify-content:space-between; height:82px; border-bottom:1px solid var(--line) }
+.identity { display:flex; align-items:center; gap:12px }
+.identity strong { font-size:24px; font-weight:750; letter-spacing:-.045em }
+.identity small { font-size:13px; padding-left:14px; color:var(--muted); border-left:1px solid var(--line) }
+.local { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:530; color:var(--muted) }
+.dot { display:block; flex:none; height:8px; width:8px; background:#28865e; border-radius:50% }
+.navigation { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:22px 0 }
+#examples { display:flex; gap:4px; flex-wrap:wrap; flex-shrink:0 }
+#examples button { font-size:14px; font-weight:650; padding:10px 12px; border-radius:11px; border:1px solid transparent; letter-spacing:-.015em }
+#examples button[aria-pressed=true] { color:var(--gold); background:var(--filter); border-color:var(--filter-border); box-shadow:var(--filter-shadow) }
+#examples button[aria-pressed=false]:hover { background:var(--cta-hover) }
+#guide { font-size:13px; color:var(--muted); margin:0; text-align:right }
+main { display:grid; grid-template-columns: minmax(340px, .84fr) minmax(0, 1.16fr); gap:18px; align-items:stretch }
+.stage,.editor { border-radius:22px; box-shadow:var(--shadow); min-width:0; overflow:hidden; min-height:620px }
+.stage { display:flex; background:var(--raised); border:1px solid var(--rim); flex-direction:column }
+.frame-top { height:57px; flex:none; padding: 0 24px; display:flex; justify-content:space-between; align-items:center; color:var(--muted); border-bottom:1px solid var(--line); font-size:13px }
+.frame-top span { display:flex; align-items:center; gap:7px }
+.frame-top svg { color:var(--gold) }
+#reset { padding:9px 0 9px 8px; display:flex; align-items:center; gap:6px; font-weight:550 }
+#reset:hover { color:var(--gold) }
+#mount { padding:30px 32px; max-width:460px; margin:auto; width:100% }
+.jot-screen h1 { font-size:clamp(34px,3.5vw,47px) }
+.jot-screen p[data-variant=lead] { color:var(--muted); font-size:17px }
+.jot-screen h1 + p[data-variant=lead] { margin-top:-12px }
+.jot-screen [data-jot=grid] > button { font-size:26px; aspect-ratio:1.2 }
+.jot-screen [data-jot=grid] + p { font-size:15px; text-align:center; line-height:1.4; min-height:1.4em }
+.jot-screen button:disabled { opacity:.57 }
+#status { display:flex; gap:6px; align-items:center; padding:0 24px 19px; margin:0; font-size:12px; color:var(--muted) }
+#status svg { flex:none }
+.editor { display:flex; flex-direction:column; color:#daeafa; background:var(--dark); border:1px solid #13283b }
+#tabs { display:flex; align-items:stretch; height:57px; border-bottom:1px solid #364f68; padding:0 20px; gap:22px }
+#tabs button { color:#b0c7de; display:flex; gap:8px; align-items:center; padding:2px; border-bottom:2px solid transparent; font-size:13px; font-weight:520 }
+#tabs button[aria-pressed=true] { color:var(--accent); border-color:var(--accent) }
+#tabs button:hover { color:white }
+#copy { margin-left:auto; min-width:70px; justify-content:end }
+#picker { display:flex; align-items:center; padding:7px 18px; gap:10px; border-bottom:1px solid #364f68; color:#a4bdd6; font-size:12px }
+#picker[hidden] { display:none }
+#files { color:#e5f2ff; background:#29425c; color-scheme:dark; border:1px solid #43617d; border-radius:6px; padding:6px 9px; min-width:0; flex:1; font:12px var(--mono); cursor:pointer }
+#code { position:relative; overflow:auto; flex:1; scrollbar-color:#4c6988 transparent; outline-offset:-3px; tab-size:2; overscroll-behavior:contain }
+#code pre { position:absolute; inset:0; padding:19px 0 28px; margin:0; font:13px/1.76 var(--mono); height:fit-content; min-width:100%; width:max-content }
+.line { display:block; min-height:1.76em; padding:0 23px 0 0; border-left:3px solid transparent }
+.line::before { content:attr(data-line); color:#98adc1; display:inline-block; width:44px; padding-right:20px; text-align:right; font-size:11px; user-select:none }
+.line.active { background:#2b4662; border-color:var(--accent) }
+.kw { color:#ffbb92 }
+.typ { color:#b8e1fe }
+.str { color:#8ee8ce }
+.num { color:#d7c4fc }
+.ref { color:#74dcd1 }
+#trace { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:13px 23px; font:12px/1.6 var(--mono); color:#a7c5bb; border-top:1px solid #364f68 }
+#trace strong { font-weight:550; color:var(--accent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#trace span { flex:none }
+footer { display:flex; gap:10px; justify-content:space-between; color:var(--muted); font-size:12px; padding:18px 0 24px }
+footer span:last-child { font-family:var(--mono) }
+@media (min-width:900px) { .stage, .editor { min-height:clamp(618px, calc(100svh - 246px), 790px) } }
+@media(max-width:1130px) {
+  .navigation { flex-direction:column; align-items:stretch; gap:8px; padding:14px 0 }
+  #guide { text-align:center; align-self:center }
+  #examples { justify-content:center; flex-shrink:1 }
+}
+@media (max-width:1020px) { .outer { padding:0 24px } #guide { max-width:280px } #mount { padding:30px 24px } }
+@media (max-width:899px) {
+  main { grid-template-columns:minmax(0,1fr) }
+  .outer { max-width:660px }
+  .navigation { padding:14px 0; flex-direction:column; align-items:stretch; gap:8px }
+  #examples { justify-content:center }
+  #guide { max-width:none; text-align:center }
+  .stage { min-height:0 }
+  .editor { min-height:0; height:min(68svh,580px) }
+  .mast { height:70px }
+  footer { flex-direction:column }
+}
+@media(max-width:560px) {
+  .outer { padding:0 14px }
+  .mast { height:60px }
+  .identity { gap:9px }
+  .identity small { display:none }
+  .identity strong { font-size:22px }
+  #examples { gap:0; row-gap:2px }
+  #examples button { font-size:clamp(11px,3.45vw,14px); padding:9px 8px }
+  #guide { font-size:12px; line-height:1.4 }
+  #mount { padding:24px 18px 22px }
+  .stage, .editor { border-radius:17px }
+  .frame-top, #tabs { height:49px; padding:0 15px; gap:13px }
+  #tabs button { font-size:12px }
+  #code pre { font-size:12px }
+  .line::before { width:30px; padding-right:13px }
+  #status { padding:0 15px 16px }
+  #trace { padding:11px 15px; font-size:11px }
+  #copy { min-width:0 }
+  #copy svg { display:none }
+  .jot-screen [data-jot=grid] > button { aspect-ratio:1; min-height:44px; font-size:22px }
+}
+</style>
+</head>
+<body>
+<div class="outer">
+  <header class="mast">
+    <div class="identity">
+      <picture><source media="(prefers-color-scheme:dark)" srcset="%%JOT_DARK%%"><img src="%%JOT_LOGO%%" width="40" height="40" alt=""></picture>
+      <strong>JotKit</strong><small>0.6 preview</small>
+    </div>
+    <span class="local"><i class="dot"></i> Runs offline</span>
+  </header>
+  <nav class="navigation" aria-label="Example screens">
+    <div id="examples"></div>
+    <p id="guide"></p>
+  </nav>
+  <main>
+    <section class="stage" aria-label="Running application">
+      <div class="frame-top">
+        <span><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M6 6.6h2"/></svg>Live screen</span>
+        <button id="reset"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 1 2 6M3 5v7h7"/></svg>Reset example</button>
+      </div>
+      <div id="mount"></div>
+      <p id="status"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17a5 5 0 0 1 1-9 7 7 0 0 1 13 2 4 4 0 0 1 0 8M8 15l3 3 5-6"/></svg><span id="saving"></span></p>
+    </section>
+    <section class="editor" aria-label="Code viewer">
+      <div id="tabs">
+        <button data-view="jot" aria-pressed="true">Jot source</button>
+        <button data-view="rust" aria-pressed="false">Rust</button>
+        <button data-view="ir" aria-pressed="false">Live IR</button>
+        <button id="copy"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V3H3v13h2"/></svg><span>Copy</span></button>
+      </div>
+      <label id="picker" hidden>Source file <select id="files"></select></label>
+      <div id="code" tabindex="0" aria-label="Read-only code"><pre></pre></div>
+      <div id="trace"><strong id="latest"></strong><span id="revision"></span></div>
+    </section>
+  </main>
+  <footer><span>Jot view · JotScript actions · Rust model</span><span id="binary"></span></footer>
+</div>
+<script type="module">
+/* ADAPTER */
+systemTheme()
+const samples = /* SAMPLES */
+const $ = id => document.getElementById(id)
+const tabs = Array.from(document.querySelectorAll('button[data-view]'))
+const pre = $('code').querySelector('pre')
+let currentSample, lastFrame, controller, mode = 'jot', source = '', generation = 0, actionName
+
+function viewName(text) {
+  if (text[0] === '"') return 'str'
+  if (text.startsWith('&') || text.startsWith('$') || text.startsWith('@')) return 'ref'
+  if (/^[0-9]/.test(text)) return 'num'
+  if (/^[A-Z]/.test(text)) return 'typ'
+  return 'kw'
+}
+function code(follow = false) {
+  const sample = currentSample
+  if (!sample || !lastFrame) return
+  const text = mode === 'ir' ? JSON.stringify(lastFrame.view, null, 2)
+    : mode === 'jot' ? sample.files[$('files').selectedIndex].text.trimEnd() : sample.rust.trimEnd()
+  const wrap = $('code')
+  if (source !== text) {
+    source = text
+    const fragment = document.createDocumentFragment()
+    for (const [index, line] of text.split('\n').entries()) {
+      const row = document.createElement('span')
+      row.className = 'line'
+      row.dataset.line = String(index + 1)
+      const tokens = /"(?:[^"\\]|\\.)*"|\b(?:fn|let|mut|import|from|export|state|derive|type|if|else|return|try|impl|use|pub|struct|action|store|event|true|false|match|for|in|as|const|mod)\b|\b[A-Z]\w*\b|[$@&]\w+(?:\.\w+)*|\b[0-9]+\b|>>\s*\w+|<<\s*\w+/g
+      let prev = 0
+      for (const token of line.matchAll(tokens)) {
+        row.append(line.slice(prev, token.index))
+        const marked = document.createElement('span')
+        marked.className = viewName(token[0])
+        marked.textContent = token[0]
+        row.append(marked)
+        prev = token.index + token[0].length
+      }
+      row.append(line.slice(prev))
+      fragment.append(row)
+    }
+    pre.replaceChildren(fragment)
+    if (mode !== 'ir') wrap.scrollTo(0, 0)
+  }
+  const method = actionName?.split('.').at(-1)
+  const query = mode === 'jot' ? 'action ' + method + '(' : mode === 'rust' ? 'fn act_' + method + '(' : ''
+  const prior = pre.querySelector('.active')
+  if (prior) prior.classList.remove('active')
+  const target = query && actionName && Array.from(pre.children).find(el => el.textContent.includes(query))
+  if (target) {
+    target.classList.add('active')
+    if (follow) wrap.scrollTo(0, Math.max(0, target.offsetTop - 48))
+  }
+}
+
+function findAction(node, message, form) {
+  if (node.tag === 'form') form = node
+  if (message.op === 'submit' && node.form === message.form) return node.on?.submit
+  if (message.op === 'edit' && node.field === message.field) return node.on?.input
+  if (message.op === 'press' && node.on?.press?.event === message.event) {
+    const command = node.on.press
+    if (!command.action.startsWith('form.')) return command
+    const owner = form?.on?.[command.action.slice(5)]
+    return owner ? { ...owner, origin: command.action } : command
+  }
+  for (const child of node.children ?? node.content ?? []) {
+    if (typeof child !== 'object') continue
+    const found = findAction(child, message, form)
+    if (found) return found
+  }
+}
+
+async function select(sample) {
+  const id = ++generation
+  controller?.dispose()
+  controller = null
+  currentSample = sample
+  $('files').replaceChildren(...sample.files.map(f => new Option(f.path, f.path)))
+  actionName = null
+  lastFrame = null
+  $('guide').textContent = sample.hint
+  $('binary').textContent = sample.id + '.wasm · ' + Math.round(sample.size / 1024) + ' KiB'
+  for (const b of $('examples').children) b.setAttribute('aria-pressed', String(b.dataset.sample === sample.id))
+  tabs[0].click()
+  try {
+    const send = await openModel(Uint8Array.from(atob(sample.wasm), c => c.charCodeAt(0)))
+    if (id !== generation) { send.close(); return }
+    let storage
+    try { storage = sample.id === 'pairs' ? window.localStorage : undefined } catch {}
+    const key = 'jotkit:demo:' + location.pathname + ':' + sample.id
+    $('saving').textContent = storage ? 'Progress saves on this device' : 'This example runs in memory'
+    controller = mount($('mount'), send, {
+      ownModel: true, storage, storageKey: key,
+      onStorageError() { $('saving').textContent = 'Saving paused. Changes stay in memory. Any earlier copy is unchanged.' },
+      onResponse(message, out) {
+        const event = out.error?.code !== 'validation' && lastFrame ? findAction(lastFrame.view, message) : null
+        if (out.view) lastFrame = out
+        if (!lastFrame) throw new Error('Could not load this example.')
+        if (event) {
+          actionName = event.action
+          const [owner, method] = actionName.split('.')
+          const file = method ? sample.files.findIndex(f => f.text.includes('store ' + owner + ' {')) : 0
+          if (file >= 0) $('files').selectedIndex = file
+        } else if (message.op !== 'edit') actionName = null
+        const args = (event?.args ?? []).map(v => JSON.stringify(v))
+        if (event?.payload) args.push('…')
+        const start = event?.origin ? '@' + event.origin + ' → ' : ''
+        const call = event ? start + '@' + event.action + '(' + args.join(', ') + ')' : null
+        const status = { view: 'Ready', restore: 'Game restored', edit: 'Field updated', reset: 'Example reset',
+          submit: 'Form submitted', blur: 'Field checked', focus: 'Field focused' }
+        $('latest').textContent = out.ok ? call ?? status[message.op] : out.error.code
+        $('revision').textContent = 'Revision ' + lastFrame.revision
+        if (message.op === 'reset') $('code').scrollTo(0, 0)
+        code(Boolean(event))
+      },
+    })
+  } catch (e) { $('mount').textContent = e.message }
+}
+
+for (const sample of samples) {
+  const button = document.createElement('button')
+  button.dataset.sample = sample.id
+  button.textContent = sample.title
+  button.onclick = () => {
+    if (location.hash.slice(1) === sample.id) return select(sample)
+    location.hash = sample.id
+  }
+  $('examples').append(button)
+}
+$('files').onchange = () => {
+  $('code').scrollTo(0, 0)
+  code()
+}
+for (const tab of tabs) tab.onclick = () => {
+  mode = tab.dataset.view
+  $('picker').hidden = mode !== 'jot' || currentSample.files.length < 2
+  for (const t of tabs) t.setAttribute('aria-pressed', String(tab === t))
+  $('code').scrollTo(0, 0)
+  code(true)
+}
+$('reset').onclick = () => controller?.request({ op: 'reset' })
+$('copy').onclick = async () => {
+  const label = $('copy').querySelector('span')
+  try { await navigator.clipboard.writeText(source); label.textContent = 'Copied' }
+  catch {
+    const range = document.createRange()
+    range.selectNodeContents(pre)
+    window.getSelection().removeAllRanges()
+    window.getSelection().addRange(range)
+    label.textContent = 'Selected'
+  }
+  setTimeout(() => { label.textContent = 'Copy' }, 1600)
+}
+const start = () => select(samples.find(sample => sample.id === location.hash.slice(1)) ?? samples[0])
+window.addEventListener('hashchange', start)
+await start()
+</script>
+</body>
+</html>

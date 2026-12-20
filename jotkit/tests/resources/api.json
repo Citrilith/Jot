@@ -1,0 +1,58 @@
+{
+  "module": "app/api",
+  "service": "api",
+  "lifetime": "session",
+  "types": {
+    "User": {
+      "id": "String",
+      "name": "String"
+    },
+    "Notice": {
+      "id": "String",
+      "title": "String"
+    },
+    "Activity": {
+      "id": "String",
+      "title": "String"
+    },
+    "ApiError": {
+      "code": "String",
+      "message": "String"
+    }
+  },
+  "operations": {
+    "getCurrentUser": {
+      "effect": "read",
+      "params": [],
+      "async": true,
+      "returns": "Result<User, ApiError>"
+    },
+    "notifications": {
+      "effect": "read",
+      "params": [
+        "String"
+      ],
+      "async": true,
+      "returns": "Result<Notice[], ApiError>"
+    },
+    "activity": {
+      "effect": "read",
+      "params": [
+        "String"
+      ],
+      "async": true,
+      "returns": "Result<Activity[], ApiError>"
+    },
+    "updateUser": {
+      "effect": "write",
+      "params": [
+        {
+          "name": "String"
+        }
+      ],
+      "async": true,
+      "returns": "Result<User, ApiError>",
+      "response": "Complete current user with the same id. A failure confirms no change or reports an uncertain outcome."
+    }
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "command": [
+    "jot",
+    "add",
+    "./packages/controls",
+    "--dry-run",
+    "--json"
+  ],
+  "directory": "counter",
+  "before": {
+    "appId": "app-counter-example",
+    "edition": "0.6",
+    "profile": "local",
+    "strict": true
+  },
+  "expected": {
+    "version": 1,
+    "ok": true,
+    "dryRun": true,
+    "changes": [
+      {
+        "file": "jotkit.jd",
+        "op": "set",
+        "key": [
+          "dependencies"
+        ],
+        "value": {
+          "controls": {
+            "path": "./packages/controls"
+          }
+        }
+      },
+      {
+        "file": "jotkit.jd",
+        "op": "set",
+        "key": [
+          "package"
+        ],
+        "value": {
+          "name": "counter",
+          "version": "0.1.0"
+        }
+      },
+      {
+        "file": "jot.lock",
+        "op": "set",
+        "key": [],
+        "value": {
+          "format": 1,
+          "members": [
+            "."
+          ],
+          "packages": [
+            {
+              "path": ".",
+              "name": "counter",
+              "version": "0.1.0",
+              "exports": {},
+              "dependencies": {
+                "controls": "packages/controls"
+              }
+            },
+            {
+              "path": "packages/controls",
+              "name": "controls",
+              "version": "0.1.0",
+              "exports": {
+                ".": "./Controls.jot"
+              },
+              "dependencies": {}
+            }
+          ]
+        }
+      }
+    ],
+    "affectedImports": [],
+    "addedTargets": [],
+    "addedExecutables": [],
+    "diagnostics": []
+  }
+}

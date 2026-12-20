@@ -1,0 +1,5 @@
+% A missing quote ends the string at the first ] on its line, so the rest of the file still parses.
+>> document:
+  > text [data.note="never closed]: unclosed string <
+  > text [align=middle]: still checked <
+<< document

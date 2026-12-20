@@ -1,0 +1,21 @@
+% Draft §7.4 written with vocabulary tags (D10): snap rail, slideshow, story bar, paged.
+>> document:
+  > carousel.snap [gap=md]:
+    > card.elevated: First <
+    > card.elevated: Second <
+    > card.elevated: Third <
+  <
+  > carousel.slideshow [auto interval=5s controls indicators]:
+    > card: Slide one <
+    > card: Slide two <
+  <
+  > carousel [gap=sm]:
+    !> avatar [name="Ada"]
+    !> avatar [name="Grace"]
+    !> avatar [name="Edsger"]
+  <
+  > carousel.paged [gap=md loop item-width=280px interval=1500ms]:
+    > card: Page item <
+    > card: Page item <
+  <
+<< document

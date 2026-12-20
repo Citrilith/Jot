@@ -1,0 +1,6 @@
+% Project configuration, replaced by the file's own >> config.
+>> config:
+  breakpoints {
+    phablet: 560px
+  }
+<<

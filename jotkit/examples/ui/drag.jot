@@ -1,0 +1,48 @@
+>> script:
+  type Task = { id: Int, title: String, group: String, stage: String }
+  type Lane = { id: String, cards: Task[] }
+  let lists = ["Today", "Done"]
+  state tasks: Task[] = [
+    { id: 1, title: "Pack the picnic", group: "Food", stage: "Today" },
+    { id: 2, title: "Fill bottles", group: "Gear", stage: "Today" },
+    { id: 3, title: "Save the map", group: "Route", stage: "Done" }
+  ]
+
+  fn lane(name: String, items: Task[]) -> Lane {
+    { id: name, cards: items.filter(t => t.stage == name) }
+  }
+  derive board = lists.map(name => lane(name, tasks))
+  derive done = tasks.filter(t => t.stage == "Done").length
+
+  action move(to: String, task: Task) {
+    tasks = tasks.map(t => if t.id == task.id { { ...t, stage: to } } else { t })
+  }
+<< script
+
+>> document:
+  > flex [dir=row align=center justify=between wrap gap=xs]:
+    > heading.2: Trip prep <
+    > text [part="progress" aria.live=polite]: &done of &tasks.length done <
+  < flex
+  !> progress [value=&done max=&tasks.length aria.label="Trip prep"]
+  > grid.flow [cols="fit 120px" gap=sm]:
+    ~ for (&board as $lane):
+      > card.bordered [aria.label=$lane.id on.drop=@move($lane.id)]:
+        > heading.3: $lane.id /> span [part="count"]: $lane.cards.length </ <
+        ~ for ($lane.cards as $task):
+          > flex [part="task" part.handle="accent" drag=$task aria.label=$task.title]:
+            > text [part="tag"]: $task.group <
+            > text [part="name"]: $task.title <
+          < flex
+        ~<
+        ~ if ($lane.cards.length < 2):
+          > text [part="target"]: Drop here <
+        ~<
+      < card
+    ~<
+  < grid
+<< document
+
+>> style:
+  .accent [radius=sm]
+<< style

@@ -1,0 +1,12 @@
+[
+  {
+    "code": "too-many-variants",
+    "severity": "error",
+    "message": "`button` has more than one variant.",
+    "line": 3,
+    "column": 20,
+    "endLine": 3,
+    "endColumn": 22,
+    "hint": "Write `> button.primary [size=lg]:` (D6)."
+  }
+]

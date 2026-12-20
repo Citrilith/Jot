@@ -1,0 +1,6 @@
+{
+  "cart": { "count": 3 },
+  "user": { "signedIn": true, "banned": false, "name": "Ada", "admin": false },
+  "products": [1, 2],
+  "banner": ""
+}

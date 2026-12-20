@@ -1,0 +1,25 @@
+>> props:
+  page: String
+  phase: String
+  name: String
+<< props
+
+>> script [type=jot]:
+  import { account } from "./account.jots"
+  derive saving = phase == "saving"
+<< script
+
+>> document:
+  > heading.1: &page <
+  > text [part="status"]: &phase <
+  ~> if (&name != ""):
+    > heading.2 [part="name"]: &name <
+    ~> if (&page == "Profile"):
+      !> field [key=&account.editor label="Display name" value=&account.draft on.input=@account.edit disabled=&saving]
+      > button.primary [on.press=@server.post("/account/rename", &account.draft) disabled=&saving]: Save <
+      ~> if (&account.error != ""):
+        > text [part="error" aria.live=polite]: &account.error <
+      <~
+    <~
+  <~
+<< document

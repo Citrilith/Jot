@@ -1,0 +1,32 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "phablet": 560,
+    "desktop": 1100
+  },
+  "children": [
+    {
+      "tag": "flex",
+      "attrs": {
+        "dir": "col"
+      },
+      "responsive": {
+        "dir": [
+          {
+            "min": 560,
+            "value": "row"
+          }
+        ]
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "Uses the project breakpoint \"phablet\""
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+[
+  {
+    "code": "not-yet-specified",
+    "severity": "error",
+    "message": "`video` is not specified yet.",
+    "line": 3,
+    "column": 6,
+    "endLine": 3,
+    "endColumn": 11,
+    "hint": "The v0.5 draft lists it as TBD (RULEBOOK §13.9)."
+  },
+  {
+    "code": "not-yet-specified",
+    "severity": "error",
+    "message": "`audio` is not specified yet.",
+    "line": 4,
+    "column": 6,
+    "endLine": 4,
+    "endColumn": 11,
+    "hint": "The v0.5 draft lists it as TBD (RULEBOOK §13.9)."
+  },
+  {
+    "code": "not-yet-specified",
+    "severity": "error",
+    "message": "`details` is not specified yet.",
+    "line": 5,
+    "column": 5,
+    "endLine": 5,
+    "endColumn": 12,
+    "hint": "The v0.5 draft lists it as TBD (RULEBOOK §13.9)."
+  },
+  {
+    "code": "not-yet-specified",
+    "severity": "error",
+    "message": "`dialog` is not specified yet.",
+    "line": 8,
+    "column": 5,
+    "endLine": 8,
+    "endColumn": 11,
+    "hint": "The v0.5 draft lists it as TBD (RULEBOOK §13.9)."
+  }
+]

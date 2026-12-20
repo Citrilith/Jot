@@ -1,0 +1,92 @@
+%% Make ten by pairing tiles. Clear the board in six moves.
+>> script [type=jot]:
+  %% One numbered square on the board.
+  %% @field id Stable position, even after a tile disappears.
+  %% @field points Number shown on the tile.
+  %% @field cleared True when the tile belongs to a matched pair.
+  type Tile = { id: Int, points: Int, cleared: Bool }
+  %% The two tile IDs in a successful match.
+  %% @field a First tile.
+  %% @field b Second tile.
+  type Move = { a: Int, b: Int }
+
+  %% All twelve tiles in their original order.
+  state tiles: Tile[] = [6, 2, 5, 8, 3, 9, 4, 1, 7, 2, 8, 5]
+    .map((points, id) => ({ id, points, cleared: false }))
+  %% Completed pairs in play order. Undo removes the last entry.
+  state moves: Move[] = []
+  %% ID of the first tile, or -1 while waiting for a first choice.
+  state selected = -1
+  %% Points on the selected tile.
+  state previous = 0
+  %% Whether the last two tiles failed to make ten.
+  state missed = false
+
+  %% Number of pairs left to find.
+  derive remaining = 6 - moves.length
+  %% Instructions announced after each move.
+  derive hint = if remaining == 0 { "Board cleared." }
+    else if selected >= 0 { "Choose the other half of the pair." }
+    else if missed { "Try another pair." }
+    else { "Pick two tiles that add up to ten." }
+
+  %% Pick the first tile or try to match it with a second one.
+  %% @param id ID of the tile the player pressed.
+  %% @param points Number printed on that tile.
+  %% @example @choose($tile.id, $tile.points)
+  action choose(id: Int, points: Int) {
+    missed = false
+    if selected < 0 {
+      selected = id
+      previous = points
+    } else {
+      if selected != id {
+        if previous + points == 10 {
+          moves = moves.append({ a: selected, b: id })
+          tiles = tiles.map(t => if t.id == selected || t.id == id { { ...t, cleared: true } } else { t })
+        } else {
+          missed = true
+        }
+      }
+      selected = -1
+      previous = 0
+    }
+  }
+
+  %% Cancel a selection or restore the last matched pair.
+  %% @example > button [on.press=@undo]: Undo <
+  action undo() {
+    if selected < 0 && moves.length > 0 {
+      let last = moves.last() ?? { a: -1, b: -1 }
+      tiles = tiles.map(t => if t.id == last.a || t.id == last.b { { ...t, cleared: false } } else { t })
+      moves = moves.take(moves.length - 1)
+    }
+    selected = -1
+    previous = 0
+    missed = false
+  }
+
+  %% Clear the move history and reveal every tile.
+  action restart() {
+    tiles = tiles.map(t => ({ ...t, cleared: false }))
+    moves = []
+    selected = -1
+    previous = 0
+    missed = false
+  }
+<< script
+
+>> document:
+  > heading.1: Make ten <
+  > text.lead: Pairs left  &remaining <
+  > grid.fixed [cols=4 gap=sm part="tiles"]:
+    ~> for (&tiles as $tile):
+      > button [disabled=$tile.cleared aria.pressed={$tile.id == &selected} on.press=@choose($tile.id, $tile.points)]: {if $tile.cleared { "·" } else { toString($tile.points) }} <
+    <~
+  < grid
+  > text [aria.live=polite]: &hint <
+  > flex [dir=row gap=sm]:
+    > button.primary [on.press=@undo disabled={&selected < 0 && &moves.length == 0}]: Undo <
+    > button [on.press=@restart]: Restart <
+  < flex
+<< document

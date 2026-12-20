@@ -1,0 +1,182 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "flex",
+      "attrs": {
+        "dir": "row",
+        "gap": "sm",
+        "wrap": true
+      },
+      "children": [
+        {
+          "tag": "button",
+          "variant": "secondary",
+          "content": [
+            "Secondary"
+          ]
+        },
+        {
+          "tag": "button",
+          "variant": "primary",
+          "attrs": {
+            "size": "lg"
+          },
+          "content": [
+            "Primary"
+          ]
+        },
+        {
+          "tag": "button",
+          "variant": "ghost",
+          "attrs": {
+            "size": "sm"
+          },
+          "content": [
+            "Ghost"
+          ]
+        },
+        {
+          "tag": "button",
+          "variant": "danger",
+          "attrs": {
+            "disabled": true
+          },
+          "content": [
+            "Danger"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "link",
+      "attrs": {
+        "url": "/products/tote"
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "bordered",
+          "children": [
+            {
+              "tag": "heading",
+              "variant": "4",
+              "content": [
+                "Canvas tote"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "form",
+      "on": {
+        "submit": {
+          "action": "subscribe"
+        }
+      },
+      "attrs": {
+        "gap": "md"
+      },
+      "children": [
+        {
+          "tag": "field",
+          "attrs": {
+            "type": "email",
+            "name": "email",
+            "label": "Email",
+            "placeholder": "you@example.com",
+            "required": true
+          }
+        },
+        {
+          "tag": "field",
+          "attrs": {
+            "type": "password",
+            "name": "password",
+            "label": "Password"
+          }
+        },
+        {
+          "tag": "field",
+          "attrs": {
+            "type": "number",
+            "name": "qty",
+            "label": "Quantity",
+            "min": 1,
+            "max": 10,
+            "step": 1,
+            "value": 1
+          }
+        },
+        {
+          "tag": "field",
+          "attrs": {
+            "type": "textarea",
+            "name": "notes",
+            "label": "Notes",
+            "rows": 4
+          }
+        },
+        {
+          "tag": "field",
+          "attrs": {
+            "type": "select",
+            "name": "size",
+            "label": "Size",
+            "options": [
+              "Small",
+              "Medium",
+              "Large"
+            ]
+          }
+        },
+        {
+          "tag": "field",
+          "attrs": {
+            "type": "radio",
+            "name": "ship",
+            "label": "Shipping",
+            "options": [
+              "Standard",
+              "Express"
+            ]
+          }
+        },
+        {
+          "tag": "field",
+          "attrs": {
+            "type": "checkbox",
+            "name": "terms",
+            "label": "I agree",
+            "help": "Required to continue"
+          }
+        },
+        {
+          "tag": "field",
+          "attrs": {
+            "type": "date",
+            "name": "when",
+            "label": "Delivery date"
+          }
+        },
+        {
+          "tag": "button",
+          "variant": "primary",
+          "attrs": {
+            "type": "submit"
+          },
+          "content": [
+            "Subscribe"
+          ]
+        }
+      ]
+    }
+  ]
+}

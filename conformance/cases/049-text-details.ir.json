@@ -1,0 +1,68 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "text",
+      "variant": "body",
+      "content": [
+        "Lines join with one space; snake_case_name and 2*3*4 stay plain; ** spaced ** too."
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "body",
+      "content": [
+        "A trailing closer ends this block"
+      ]
+    },
+    {
+      "tag": "list",
+      "variant": "bullet",
+      "children": [
+        {
+          "tag": "item",
+          "content": [
+            "[not an attribute list] stays literal"
+          ]
+        },
+        {
+          "tag": "item",
+          "content": [
+            {
+              "tag": "em",
+              "content": [
+                "emphasis"
+              ]
+            },
+            " and ",
+            {
+              "tag": "strong",
+              "content": [
+                "strong"
+              ]
+            },
+            " in an item"
+          ]
+        },
+        {
+          "tag": "item",
+          "content": [
+            "an escaped < at the end <"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "body",
+      "content": [
+        "Ends with a literal <"
+      ]
+    }
+  ]
+}

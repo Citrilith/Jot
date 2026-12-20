@@ -1,0 +1,4 @@
+% Draft §5.2: bind takes a & reference, carried unresolved in the IR (D22).
+>> document:
+  !> field [type=text bind=&userName]
+<< document

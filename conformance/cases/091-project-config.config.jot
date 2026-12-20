@@ -1,0 +1,7 @@
+% Project configuration used by 091-project-config.jot.
+>> config:
+  breakpoints {
+    phablet: 560px
+    desktop: 1100px
+  }
+<<

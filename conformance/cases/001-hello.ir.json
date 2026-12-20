@@ -1,0 +1,69 @@
+{
+  "jotl": "0.5",
+  "meta": {
+    "title": "Hello"
+  },
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "heading",
+      "variant": "1",
+      "content": [
+        "Hello, JOTL"
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "body",
+      "content": [
+        "A ",
+        {
+          "tag": "strong",
+          "content": [
+            "compact"
+          ]
+        },
+        " markup for ",
+        {
+          "tag": "em",
+          "content": [
+            "native"
+          ]
+        },
+        " UI."
+      ]
+    },
+    {
+      "tag": "flex",
+      "attrs": {
+        "dir": "row",
+        "gap": "md"
+      },
+      "children": [
+        {
+          "tag": "button",
+          "variant": "secondary",
+          "content": [
+            "Cancel"
+          ]
+        },
+        {
+          "tag": "button",
+          "variant": "primary",
+          "on": {
+            "press": {
+              "action": "save"
+            }
+          },
+          "content": [
+            "Save"
+          ]
+        }
+      ]
+    }
+  ]
+}

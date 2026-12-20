@@ -1,0 +1,38 @@
+name: GroupCheck
+options:
+  deploymentTarget:
+    iOS: '17.0'
+targets:
+  GroupCheck:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.jotkit.test.account
+        SWIFT_VERSION: '6.0'
+        SUPPORTED_PLATFORMS: iphonesimulator
+        TARGETED_DEVICE_FAMILY: '1'
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        SWIFT_OBJC_BRIDGING_HEADER: App/jotkit.h
+        OTHER_LDFLAGS: $(inherited) "$(SRCROOT)/Model/libjot_account_app.a"
+        ENABLE_DEBUG_DYLIB: NO
+    scheme:
+      gatherCoverageData: false
+      testTargets: [AccountTests]
+  AccountTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: dev.jotkit.test.account.tests
+        SUPPORTED_PLATFORMS: iphonesimulator
+        TARGETED_DEVICE_FAMILY: '1'
+        TEST_TARGET_NAME: GroupCheck
+        SWIFT_VERSION: '6.0'
+    dependencies:
+      - target: GroupCheck

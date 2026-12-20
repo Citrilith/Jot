@@ -1,0 +1,9 @@
+% Tags the draft marks [TBD].
+>> document:
+  !> video [src="clip.mp4"]
+  !> audio [src="clip.mp3"]
+  > details:
+    > summary: More <
+  <
+  > dialog: Hi <
+<< document

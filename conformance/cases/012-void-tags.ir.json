@@ -1,0 +1,42 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "image",
+      "attrs": {
+        "src": "hero.jpg",
+        "alt": "A hero image"
+      }
+    },
+    {
+      "tag": "break"
+    },
+    {
+      "tag": "divider"
+    },
+    {
+      "tag": "spacer",
+      "attrs": {
+        "size": "lg"
+      }
+    },
+    {
+      "tag": "icon",
+      "attrs": {
+        "name": "cart",
+        "size": "lg"
+      }
+    },
+    {
+      "tag": "avatar",
+      "attrs": {
+        "name": "Ada Lovelace"
+      }
+    }
+  ]
+}

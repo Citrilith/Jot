@@ -1,0 +1,8 @@
+>> props:
+  score: Int?
+<< props
+
+>> document:
+  > text: Score {&score ?? 10} <
+  > button [on.press = @nav.back]: Back <
+<< document

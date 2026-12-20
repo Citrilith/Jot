@@ -1,0 +1,120 @@
+/* Citrilith Luma and its Jot dark counterpart. A single palette per document.
+   Shadow previews inherit the entire set, including the semantic ink colors. */
+:root {
+  color-scheme:light;
+  --jotl-navy:#122034;
+  --paper:#e8eef4;--light:#253b51;--muted:#52687d;--stroke:#c8d5e0;--gold:#175395;--sans:Inter,system-ui,sans-serif;
+  --raised:linear-gradient(163deg,#f0f5f9,#e3eaf1);--shadow:-8px -8px 19px #ffffffd9,9px 10px 21px #a6b7c973;
+  --press:inset -3px -3px 7px #ffffffcc,inset 3px 3px 7px #9bafc17d;
+  --cta:linear-gradient(165.6deg,#dbeefb,#bfdef4);
+  --cta-hover:linear-gradient(166deg,#d1e9fa,#b8dbf4);
+  --cta-border:#7ea9d3; --cta-down:#e0e8ef;
+  --cta-shadow:-4px -4px 8px #ffffffdb,4px 5px 9px #9eafc08a,inset 0 1px #ffffffa1;
+  --filter:linear-gradient(166deg,#fcfeff,#d4e8f8); --filter-border:#89b0d7;
+  --filter-shadow:0 2px 4px #8ea9bf40,inset 0 1px #ffffffbd;
+  --focus:#245cb0; --rim:#ffffffbf;
+  --control-surface:#f5f8fb; --control-border:#a1b3c3; --control-focus:#fff;
+  --brand-fill:#175395; --brand-text:#fff; --success-ink:#12604e; --warning-ink:#8c4a08; --danger-ink:#a12632;
+  --well:#dce6ef; --danger-bg:linear-gradient(165deg,#fff1f2,#ffdbdd); --danger-border:#d6949f;
+  --warning-bg:#f5e9c7; --success-bg:#ceeae0; --accent-bg:#d7eafa;
+}
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --paper:#162333; --light:#f0f6fb; --muted:#b9cce0; --stroke:#384c63; --gold:#a9d6ff;
+  --raised:linear-gradient(163deg,#27394d,#1b2b3c); --shadow:-7px -7px 18px #34537245,9px 10px 21px #06101c99;
+  --press:inset -3px -3px 7px #4059735e,inset 3px 3px 7px #070f1aa8;
+  --cta:linear-gradient(165deg,#2b4b6a,#1a3550); --cta-hover:linear-gradient(166deg,#305982,#1f4062);
+  --cta-border:#5a88b5; --cta-down:#152536;
+  --cta-shadow:-3px -3px 8px #34495f8a,4px 5px 9px #081425bc,inset 0 1px #82afdb44;
+  --filter:linear-gradient(166deg,#345373,#1c3753); --filter-border:#547aa0;
+  --filter-shadow:0 2px 4px #08142580,inset 0 1px #ffffff24;
+  --focus:#a4d6ff; --rim:#536f8a9e;
+  --brand-fill:#a9d6ff; --brand-text:#142334; --success-ink:#91e3cf; --warning-ink:#ffc27e; --danger-ink:#ff9c89;
+  --control-surface:#203348; --control-border:#617c96; --control-focus:#1a2d41;
+  --floating:#344f6a; --well:#102030; --danger-bg:linear-gradient(165deg,#502e39,#3d2533); --danger-border:#a15f6c;
+  --warning-bg:#4a361f; --success-bg:#153f3b; --accent-bg:#233f5c;
+}
+
+/* Named screen palettes. Only the mount point owns these overrides.
+   An embedded screen inherits the document’s light or dark appearance. */
+[data-palette=ocean] {
+  --paper:#e2f2fc; --light:#122e50; --muted:#385f7d; --gold:#124d88;
+  --control-surface:#f4fbff; --control-border:#83a8c4; --brand-fill:#175395; --brand-text:#ffffff;
+  --tone:#c9e8ff; --tone-down:#9ed4fa; --stroke:#c5dded; --well:#ccdfea;
+  --focus:#125489; --accent-bg:#c0e3fa; --floating:#164668;
+}
+:root[data-theme=dark][data-palette=ocean], :root[data-theme=dark] [data-palette=ocean] {
+  --paper:#091d31; --light:#e8f6ff; --muted:#abcbe5; --gold:#8edbff;
+  --control-surface:#102f49; --control-border:#5486a8; --brand-fill:#80d5ff; --brand-text:#09273c;
+  --tone:#164364; --tone-down:#1a537b; --stroke:#214360; --well:#07192a;
+  --focus:#87dbff; --accent-bg:#173f60; --floating:#19465c;
+}
+[data-palette=juniper] {
+  --paper:#e4f0e9; --light:#193b31; --muted:#435f55; --gold:#115c4a;
+  --control-surface:#f6fcf8; --control-border:#89ab9b; --brand-fill:#d4eee6; --brand-text:#115646;
+  --tone:#d6f0e3; --tone-down:#bce4d2; --stroke:#c1d9cc; --well:#cfdfd4;
+  --focus:#12634b; --accent-bg:#d4eee6; --floating:#1a4337;
+}
+:root[data-theme=dark][data-palette=juniper], :root[data-theme=dark] [data-palette=juniper] {
+  --paper:#0e241f; --light:#e4f8ee; --muted:#a9cebd; --gold:#94eac0;
+  --control-surface:#19382f; --control-border:#557f6f; --brand-fill:#285747; --brand-text:#c4ffe2;
+  --tone:#204638; --tone-down:#29513e; --stroke:#2d5545; --well:#0c1c19;
+  --focus:#8ae7b5; --accent-bg:#25483a; --floating:#285344;
+}
+[data-palette=sunset] {
+  --paper:#f8ebe4; --light:#4b2927; --muted:#7f5145; --gold:#903617;
+  --control-surface:#fff9f3; --control-border:#be8e7f; --brand-fill:#ffe2ce; --brand-text:#833818;
+  --tone:#ffe4d0; --tone-down:#f7c6a7; --stroke:#e7cabc; --well:#f3dacf;
+  --focus:#a84322; --accent-bg:#ffe4d0; --floating:#66332e;
+}
+:root[data-theme=dark][data-palette=sunset], :root[data-theme=dark] [data-palette=sunset] {
+  --paper:#2a181e; --light:#fff3e9; --muted:#e0beb1; --gold:#ffbb95;
+  --control-surface:#43262a; --control-border:#a17162; --brand-fill:#773e28; --brand-text:#ffe1cc;
+  --tone:#593129; --tone-down:#6a392e; --stroke:#633938; --well:#231317;
+  --focus:#ffb489; --accent-bg:#6a392e; --floating:#693c38;
+}
+[data-palette=iris] {
+  --paper:#eeebfa; --light:#312950; --muted:#605785; --gold:#5638a7;
+  --control-surface:#faf9ff; --control-border:#a39bc5; --brand-fill:#6035be; --brand-text:#ffffff;
+  --tone:#e7dcff; --tone-down:#d5c2ff; --stroke:#dad3ee; --well:#dfdcf2;
+  --focus:#5a34b6; --accent-bg:#e5dcff; --floating:#40336a;
+}
+:root[data-theme=dark][data-palette=iris], :root[data-theme=dark] [data-palette=iris] {
+  --paper:#1a172d; --light:#f4efff; --muted:#cdc2e8; --gold:#cbb1ff;
+  --control-surface:#2b2647; --control-border:#776aa1; --brand-fill:#cdb8ff; --brand-text:#271a48;
+  --tone:#423466; --tone-down:#503784; --stroke:#473d6c; --well:#161228;
+  --focus:#cbb5ff; --accent-bg:#4b3971; --floating:#4e3e7c;
+}
+[data-palette=graphite] {
+  --paper:#f2f3f4; --light:#191b1d; --muted:#525961; --gold:#21252b;
+  --control-surface:#ffffff; --control-border:#818992; --brand-fill:#22272c; --brand-text:#ffffff;
+  --tone:#eeeeef; --tone-down:#e1e3e6; --stroke:#d2d6da; --well:#e5e8ea;
+  --focus:#24282e; --accent-bg:#e4e6e9; --floating:#262b30;
+}
+:root[data-theme=dark][data-palette=graphite], :root[data-theme=dark] [data-palette=graphite] {
+  --paper:#151618; --light:#f7f8f9; --muted:#c4c8ce; --gold:#eff1f4;
+  --control-surface:#24272b; --control-border:#797f86; --brand-fill:#f3f4f5; --brand-text:#131416;
+  --tone:#34373b; --tone-down:#464b50; --stroke:#44484f; --well:#0e0f10;
+  --focus:#edf2ff; --accent-bg:#43474c; --floating:#42464e;
+}
+[data-palette]:not([data-palette=luma]) {
+  --control-focus:var(--control-surface);
+  --raised:linear-gradient(154deg,var(--control-surface),color-mix(in srgb,var(--paper) 64%,var(--control-surface)));
+  --cta:linear-gradient(168deg,var(--tone),var(--tone-down));
+  --cta-hover:linear-gradient(168deg,var(--tone-down),color-mix(in srgb,var(--tone-down) 92%,var(--gold)));
+  --cta-border:color-mix(in srgb,var(--gold) 38%,var(--tone-down));
+  --cta-down:var(--tone-down);
+  --filter:var(--cta); --filter-border:var(--cta-border);
+  --rim:color-mix(in srgb,var(--control-surface) 67%,var(--control-border));
+  --shade:color-mix(in srgb,var(--floating) 18%,transparent);
+  --shine:color-mix(in srgb,var(--control-surface) 76%,transparent);
+  --shadow:0 9px 26px -9px var(--shade),0 2px 5px -2px var(--shade),inset 0 1px var(--shine);
+  --press:inset 0 1px 4px var(--shade),0 1px var(--shine);
+  --cta-shadow:0 3px 6px -2px var(--shade),inset 0 1px var(--shine);
+  --filter-shadow:0 2px 4px var(--shade),inset 0 1px var(--shine);
+}
+[data-palette=graphite]:not([hidden]) {
+  --raised:var(--control-surface); --rim:var(--stroke); --cta:var(--tone);
+  --shadow:0 2px 0 var(--stroke); --cta-shadow:none; --filter-shadow:none; --press:none;
+  --control-radius:9px; --panel-radius:13px;
+}

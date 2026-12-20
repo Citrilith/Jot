@@ -1,0 +1,35 @@
+>> document:
+  > carousel.slideshow [controls indicators fullscreen part.previous="accent" part.next="accent" loop aria.label="Island walks"]:
+    > card [part="cove"]:
+      > text [part="kind"]: Coastal trail <
+      > heading.2: Opal Cove <
+      > flex [dir=row align=center gap=sm gap^tablet=md wrap]:
+        > text [part="length"]: 2.4 km <
+        > text [part="duration"]: 45 min <
+        > text [part="level"]: Easy <
+      < flex
+    < card
+    > card [part="ridge"]:
+      > text [part="kind"]: Summit walk <
+      > heading.2: Juniper Ridge <
+      > flex [dir=row align=center gap=sm gap^tablet=md wrap]:
+        > text [part="length"]: 5.8 km <
+        > text [part="duration"]: 2 hr 15 min <
+        > text [part="level"]: Steep <
+      < flex
+    < card
+    > card [part="dunes"]:
+      > text [part="kind"]: Sunset loop <
+      > heading.2: Amber Dunes <
+      > flex [dir=row align=center gap=sm gap^tablet=md wrap]:
+        > text [part="length"]: 3.1 km <
+        > text [part="duration"]: 1 hr <
+        > text [part="level"]: Moderate <
+      < flex
+    < card
+  < carousel
+<< document
+
+>> style:
+  .accent [radius=xl]
+<< style

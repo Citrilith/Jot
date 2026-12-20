@@ -1,0 +1,15 @@
+% Events, links, forms, semantics and resolvers checked by the renderer tests (D28).
+>> document:
+  > button.primary [on.press=@addToCart(42, "tote") aria.label="Add tote" data.testid="add"]: Add <
+  > text: Read the #'docs'[url="https://example.com/docs"] first. <
+  > link [url="/products/tote" data.testid="blocklink"]:
+    > card: Canvas tote <
+  <
+  > card [on.press=@openCard data.testid="pressable"]: Pressable card <
+  !> icon [name="sparkle" data.testid="icon"]
+  > form [on.submit=@subscribe data.testid="form"]:
+    !> field [type=email name="email" label="Email" data.testid="email"]
+    !> field [type=checkbox name="terms" label="I agree" data.testid="terms"]
+    > button.primary [type=submit data.testid="submit"]: Subscribe <
+  <
+<< document

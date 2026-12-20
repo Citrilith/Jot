@@ -1,0 +1,71 @@
+>> script [type=jot]:
+  type Region = { code: Int, title: String }
+  type Entry = { email: String, username: String?, region: Int?, updates: Bool? }
+
+  state step = 1
+  state teamName = ""
+  state address = ""
+  state subscriptions = false
+  state regionCode = 1
+  let regions: Region[] = [
+    { code: 1, title: "North" }, { code: 2, title: "South" }
+  ]
+
+  fn username(value: String) -> Validation {
+    if value.contains(" ") { return Err("Use a name without spaces.") }
+  }
+
+  action continueForm(entry: Entry) -> Validation {
+    if step == 1 {
+      step = 2
+    } else {
+      let name = entry.username ?? ""
+      if name.toLowerCase() == "reserved" { return Err("That name is taken.") }
+      address = entry.email.trim().toLowerCase()
+      teamName = name
+      subscriptions = entry.updates ?? false
+      regionCode = entry.region ?? 1
+      step = 3
+    }
+  }
+
+  action back() { step = 1 }
+  action startOver() {
+    step = 1
+    teamName = ""
+    address = ""
+    subscriptions = false
+    regionCode = 1
+  }
+<< script
+
+>> document:
+  ~> if (&step == 3):
+    > heading.1: Welcome, &teamName <
+    > text: Your email is &address <
+    > text: {if &subscriptions { "Updates enabled" } else { "Updates off" }} <
+    > text: {if &regionCode == 1 { "North region" } else { "South region" }} <
+    > button.primary [on.press=@startOver]: Start again <
+  ~> else:
+    > heading.1: Join the team <
+    > form [part="signup" on.submit=@continueForm on.cancel=@back]:
+      ~> if (&step == 1):
+        > text: Step 1 of 2 <
+        !> field [name="email" type=email label="Email" placeholder="you@example.com" required persist]
+        > flex [dir=row gap=sm]:
+          > button.primary [on.press=@form.submit]: Continue <
+          > button [on.press=@form.reset]: Reset email <
+        < flex
+      ~> else:
+        > text: Step 2 of 2 <
+        !> field [name="username" label="Team name" minLength=3 maxLength=24 required validate=username bind=&teamName]
+        !> field [name="region" label="Region" type=select options=&regions option.value=code option.label=title bind=&regionCode]
+        !> field [name="updates" type=checkbox label="Send team updates" bind=&subscriptions]
+        > flex [dir=row gap=sm]:
+          > button.primary [on.press=@form.submit]: Join <
+          > button [on.press=@form.cancel]: Back <
+        < flex
+      <~
+    < form
+  <~
+<< document

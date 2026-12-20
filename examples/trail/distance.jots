@@ -1,0 +1,4 @@
+%% Add one two-kilometre loop.
+export fn nextDistance(km: Int) -> Int {
+  km + 2
+}

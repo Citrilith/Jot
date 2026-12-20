@@ -1,0 +1,25 @@
+>> script:
+  state saved = true
+  action remove() { saved = false }
+  action restore() { saved = true }
+<< script
+
+>> document:
+  ~ if (&saved):
+    > card.flat [part="cove"]:
+      > heading.2: Opal Cove <
+      > text: In your saved walks <
+    < card
+    > dialog [part.trigger="accent" label="Remove walk" title="Remove Opal Cove?" cancel="Keep walk"]:
+      > text: This removes it from your saved walks. You can still find it in the trail guide. <
+      > button.danger [on.press=@remove]: Remove <
+    < dialog
+  ~ else:
+    > text [part="empty"]: No saved walks. <
+    > button.primary [on.press=@restore]: Restore walk <
+  ~<
+<< document
+
+>> style:
+  .accent [radius=md]
+<< style

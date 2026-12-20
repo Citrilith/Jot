@@ -1,0 +1,35 @@
+{
+  "name": "jotlang-monorepo",
+  "version": "0.6.0",
+  "private": true,
+  "description": "Jot, JotScript, Joss and JotData with the JotKit runtime, compiler and editor tools.",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "jot": "node packages/compiler/dist/jotl.mjs",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:apple": "npm run build --workspace jotlang && node jotkit/tests/apple.mjs",
+    "test:kit": "npm run build --workspace jotlang && node --test jotkit/tests/kit.mjs",
+    "kit:jotkit": "npm run build --workspace jotlang && node jotkit/tools/kit.mjs",
+    "preview:jotkit": "npm run build --workspace jotlang && node jotkit/preview/build.mjs",
+    "test:jotkit": "npm run build --workspace jotlang && cargo test --locked --manifest-path jotkit/Cargo.toml && cargo test --locked --manifest-path jotkit/Cargo.toml --all-features && node --test jotkit/tests/language.mjs && node --test jotkit/tests/parity.mjs && node --test jotkit/tests/resources.mjs && node --test jotkit/tests/group.mjs && node --test jotkit/tests/group-dom.mjs && node --test jotkit/tests/dom.mjs",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev": "npm run dev -w jotlang",
+    "dev:lsp": "npm run dev -w jotlang-lsp",
+    "build:cli": "npm run build:cli -w jotlang",
+    "build:playground": "npm run build:playground -w jotlang"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Citrilith/Jot.git"
+  },
+  "license": "MIT"
+}

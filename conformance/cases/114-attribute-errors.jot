@@ -1,0 +1,6 @@
+% Attribute list errors: spaces around =, duplicates, an unclosed list.
+>> document:
+  > text [align = center]: spaces <
+  > text [align=start align=end]: duplicate <
+  > text [align=start
+<< document

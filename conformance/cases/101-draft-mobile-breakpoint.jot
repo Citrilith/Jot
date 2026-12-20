@@ -1,0 +1,4 @@
+% Draft §5.4 verbatim: there is no built-in "mobile" breakpoint; the base value is the mobile value (D5).
+>> document:
+  > text [class="base" class^mobile="mobile-variant"]: ... <
+<< document

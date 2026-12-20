@@ -1,0 +1,17 @@
+% Draft §7.3 and D9: z-axis layering, with stack alignment and per-child pin.
+>> document:
+  > stack:
+    !> image [src="hero.jpg"]
+    > [class="overlay"]:
+      > heading.1: Welcome <
+    <
+  <
+  > stack [align=center]:
+    !> image [src="hero.jpg" alt="Hero"]
+    > [pin=fill]:
+      > text: Scrim <
+    <
+    > card.flat [pin=top-right]: Sale <
+    > text [pin=bottom]: Caption <
+  <
+<< document

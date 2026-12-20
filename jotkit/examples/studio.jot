@@ -1,0 +1,38 @@
+>> script [type=jot]:
+  import Masthead from "./studio/Masthead.jot"
+  import Home from "./studio/Home.jot"
+  import Settings from "./studio/Settings.jot"
+  import { workspace, tabs } from "./studio/data.jots"
+
+  state draft = ""
+
+  action edit() {
+    draft = workspace.title
+    tabs.show(1)
+  }
+
+  action save() -> Validation {
+    try workspace.rename(draft)
+    draft = workspace.title
+    tabs.show(0)
+  }
+<< script
+
+>> document:
+  > Masthead: <
+  > flex [dir=row gap=sm wrap=true]:
+    > button [on.press=@tabs.show(0) disabled={&tabs.active == 0}]: Home <
+    > button [on.press=@edit disabled={&tabs.active == 1}]: Edit <
+    > button [on.press=@tabs.show(2) disabled={&tabs.active == 2}]: Settings <
+  < flex
+  ~ if (&tabs.active == 0):
+    > Home: <
+  ~ else if (&tabs.active == 1):
+    > form [on.submit=@save]:
+      !> field [label="Workspace name" bind=&draft]
+      > button.primary [on.press=@form.submit]: Save name <
+    < form
+  ~ else:
+    > Settings: <
+  ~<
+<< document

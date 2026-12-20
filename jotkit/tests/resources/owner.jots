@@ -1,0 +1,17 @@
+@app
+export store theme {
+  state dark = false
+  action toggle() { dark = !dark }
+}
+
+@session
+export store account {
+  state points = 0
+  action earn() { points += 10 }
+}
+
+@screen
+export store panel {
+  state expanded = false
+  action toggle() { expanded = !expanded }
+}

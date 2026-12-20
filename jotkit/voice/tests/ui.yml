@@ -1,0 +1,17 @@
+    scheme:
+      gatherCoverageData: false
+      testTargets: [VoiceTests]
+  VoiceTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: dev.jotkit.test.voicecheck.uitests
+        SUPPORTED_PLATFORMS: iphonesimulator
+        TARGETED_DEVICE_FAMILY: '1'
+        TEST_TARGET_NAME: JotVoice
+        SWIFT_VERSION: '6.0'
+    dependencies:
+      - target: JotVoice

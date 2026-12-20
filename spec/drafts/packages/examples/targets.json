@@ -1,0 +1,200 @@
+{
+  "kind": "typed adapter selection fixture",
+  "ports": {
+    "game/session": {
+      "contract": "session@1",
+      "providers": [
+        {
+          "target": "ios",
+          "id": "native-session",
+          "contract": "session@1",
+          "tools": [
+            "cargo"
+          ]
+        },
+        {
+          "target": "web",
+          "id": "wasm-session",
+          "contract": "session@1",
+          "tools": [
+            "npm"
+          ]
+        }
+      ]
+    },
+    "game/board": {
+      "contract": "board@1",
+      "providers": [
+        {
+          "target": "ios",
+          "id": "swift-board",
+          "contract": "board@1",
+          "tools": [
+            "swift"
+          ]
+        }
+      ],
+      "fallback": {
+        "id": "jot-buttons",
+        "contract": "board@1",
+        "tools": []
+      }
+    },
+    "analytics/chart": {
+      "contract": "chart@1",
+      "providers": [
+        {
+          "target": "web",
+          "id": "dom-chart",
+          "contract": "chart@1",
+          "tools": [
+            "npm"
+          ]
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "case": "iPhone skips all JavaScript tools",
+      "target": "ios",
+      "imports": [
+        "game/session",
+        "game/board"
+      ],
+      "expect": {
+        "selected": [
+          "native-session",
+          "swift-board"
+        ],
+        "fallbacks": [],
+        "tools": [
+          "cargo",
+          "swift"
+        ]
+      }
+    },
+    {
+      "case": "Web uses an explicit fallback",
+      "target": "web",
+      "imports": [
+        "game/session",
+        "game/board"
+      ],
+      "expect": {
+        "selected": [
+          "wasm-session",
+          "jot-buttons"
+        ],
+        "fallbacks": [
+          "game/board"
+        ],
+        "tools": [
+          "npm"
+        ]
+      }
+    },
+    {
+      "case": "Web-only chart is reachable from the common app",
+      "target": "ios",
+      "imports": [
+        "game/session",
+        "analytics/chart"
+      ],
+      "expect": {
+        "error": "package-target-unsupported",
+        "at": "analytics/chart",
+        "tools": []
+      }
+    },
+    {
+      "case": "Web model needs no board",
+      "target": "web",
+      "imports": [
+        "game/session"
+      ],
+      "omitFallback": "game/board",
+      "expect": {
+        "selected": [
+          "wasm-session"
+        ],
+        "fallbacks": [],
+        "tools": [
+          "npm"
+        ]
+      }
+    },
+    {
+      "case": "Web has no board without a fallback",
+      "target": "web",
+      "imports": [
+        "game/session",
+        "game/board"
+      ],
+      "omitFallback": "game/board",
+      "expect": {
+        "error": "package-target-unsupported",
+        "at": "game/board",
+        "tools": []
+      }
+    },
+    {
+      "case": "Do not bypass a contract mismatch with fallback",
+      "target": "ios",
+      "imports": [
+        "game/session",
+        "game/board"
+      ],
+      "incompatible": "swift-board",
+      "expect": {
+        "error": "package-contract-mismatch",
+        "at": "game/board",
+        "tools": []
+      }
+    },
+    {
+      "case": "Ambiguous exact implementations cannot win by order",
+      "target": "ios",
+      "imports": [
+        "game/board"
+      ],
+      "duplicate": "swift-board",
+      "expect": {
+        "error": "package-provider-conflict",
+        "at": "game/board",
+        "tools": []
+      }
+    },
+    {
+      "case": "Untrusted code cannot downgrade to a fallback",
+      "target": "ios",
+      "imports": [
+        "game/board"
+      ],
+      "deny": "swift-board",
+      "expect": {
+        "error": "package-tool-policy",
+        "at": "game/board",
+        "tools": []
+      }
+    },
+    {
+      "case": "Web shares one installer",
+      "target": "web",
+      "imports": [
+        "game/session",
+        "analytics/chart"
+      ],
+      "expect": {
+        "selected": [
+          "wasm-session",
+          "dom-chart"
+        ],
+        "fallbacks": [],
+        "tools": [
+          "npm"
+        ]
+      }
+    }
+  ]
+}

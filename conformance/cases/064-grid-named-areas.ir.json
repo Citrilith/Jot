@@ -1,0 +1,116 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "grid",
+      "variant": "fixed",
+      "attrs": {
+        "cols": [
+          {
+            "kind": "fixed",
+            "size": 250
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          }
+        ],
+        "rows": [
+          {
+            "kind": "fixed",
+            "size": 60
+          },
+          {
+            "kind": "flex",
+            "factor": 1
+          },
+          {
+            "kind": "fixed",
+            "size": 80
+          }
+        ],
+        "areas": [
+          [
+            "nav",
+            "header"
+          ],
+          [
+            "nav",
+            "main"
+          ],
+          [
+            "nav",
+            "footer"
+          ]
+        ]
+      },
+      "children": [
+        {
+          "tag": "nav",
+          "attrs": {
+            "area": "nav"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "..."
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "header",
+          "attrs": {
+            "area": "header"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "..."
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "main",
+          "attrs": {
+            "area": "main"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "..."
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "footer",
+          "attrs": {
+            "area": "footer"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "..."
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

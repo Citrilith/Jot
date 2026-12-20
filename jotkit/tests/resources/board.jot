@@ -1,0 +1,25 @@
+>> props [from="./board.jots" type="Board"]
+
+>> script [type=jot]:
+  state draft = ""
+  state last = 0
+  derive points = players.reduce((sum, player) => sum + player.score, 0)
+  derive leader = winner?.name ?? "Open"
+
+  action remember() {
+    last = round
+  }
+<< script
+
+>> document:
+  > heading.1: Round &round <
+  > text: Points &points · &leader <
+  > text: Saved &last <
+  !> field [label="Draft" bind=&draft]
+  !> field [label="Note"]
+  > button [on.press=@remember]: Remember <
+  > button [on.press=@server.post("/buzz", &round)]: Buzz <
+  ~> for (&players as $player):
+    > text: $player.name · $player.score <
+  <~
+<< document

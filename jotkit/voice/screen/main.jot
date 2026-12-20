@@ -1,0 +1,57 @@
+>> props [from="./surface.jots" type="Surface"]
+
+>> script [type=jot]:
+  import { PanelRow } from "./surface.jots"
+
+  type Panel = {
+    id: Int, kind: String, heading: String, body: String,
+    rows: PanelRow[], value: Int, done: Int
+  }
+
+  fn completed(items: PanelRow[]) -> Int {
+    items.filter(item => item.selected).length
+  }
+  derive panels: Panel[] = blocks.map(b => ({
+    id: b.id, kind: b.kind, heading: b.heading, body: b.body,
+    rows: b.rows, value: b.value, done: completed(b.rows)
+  }))
+<< script
+
+>> document:
+  > flex [part="head" dir=row align=center justify=between gap=xs]:
+    > heading.1 [grow=1]: &title <
+    ~> if (&blocks.length > 0):
+      > button.ghost [part="clear" size=sm aria.label="Clear screen" disabled={!&enabled} on.press=@server.post("/clear", &revision)]: Clear <
+    <~
+    > button.ghost [size=sm disabled={!&canUndo || !&enabled} on.press=@server.post("/undo", &revision)]: Undo <
+  < flex
+  ~> if (&blocks.length == 0):
+    > text [part="empty" color=muted]: Ask for a list, a choice, a counter or a note. <
+  <~
+  ~> for (&panels as $panel):
+    > card [part="panel" pad=md gap=sm]:
+      > flex [dir=row align=center gap=sm justify=between]:
+        > heading.2 [fontSize=lg grow=1]: $panel.heading <
+        ~> if ($panel.kind == "checklist"):
+          > text [part="score" color=muted]: $panel.done / $panel.rows.length <
+        <~
+      < flex
+      ~> if ($panel.body != ""):
+        > text [part="detail" color=muted]: $panel.body <
+      <~
+      ~> if ($panel.kind == "checklist"):
+        !> progress [value=$panel.done max=$panel.rows.length aria.label=$panel.heading]
+      <~
+      ~> if ($panel.kind == "counter"):
+        > flex [part="counter" dir=row align=center justify=between gap=md]:
+          > button [aria.label={"Decrease " + $panel.heading} disabled={!&enabled || $panel.value == 0} on.press=@server.post("/tap", &revision, $panel.id, 0)]: − <
+          > heading.2 [aria.live=polite]: $panel.value <
+          > button.primary [aria.label={"Increase " + $panel.heading} disabled={!&enabled || $panel.value == 999} on.press=@server.post("/tap", &revision, $panel.id, 1)]: + <
+        < flex
+      <~
+      ~> for ($panel.rows as $row):
+        > button [part="row" aria.label=$row.label aria.pressed=$row.selected disabled={!&enabled} on.press=@server.post("/tap", &revision, $panel.id, $row.id)]: {if $row.selected { "✓" } else { "○" }} $row.label <
+      <~
+    < card
+  <~
+<< document

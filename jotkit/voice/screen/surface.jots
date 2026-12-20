@@ -1,0 +1,18 @@
+export type PanelRow = { id: Int, label: String, selected: Bool }
+
+export type Block = {
+  id: Int,
+  kind: String,
+  heading: String,
+  body: String,
+  rows: PanelRow[],
+  value: Int
+}
+
+export type Surface = {
+  revision: Int,
+  title: String,
+  blocks: Block[],
+  canUndo: Bool,
+  enabled: Bool
+}

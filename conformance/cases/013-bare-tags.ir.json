@@ -1,0 +1,69 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "bare",
+      "attrs": {
+        "class": "hero"
+      },
+      "data": {
+        "testid": "hero"
+      },
+      "children": [
+        {
+          "tag": "heading",
+          "variant": "1",
+          "content": [
+            "Kept: it has attributes"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "bare",
+      "attrs": {
+        "pad": "md"
+      },
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "Kept: padding is an attribute"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "text",
+      "variant": "body",
+      "content": [
+        "Elided: no attributes and one child"
+      ]
+    },
+    {
+      "tag": "bare",
+      "children": [
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "Kept:"
+          ]
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "content": [
+            "two children"
+          ]
+        }
+      ]
+    }
+  ]
+}

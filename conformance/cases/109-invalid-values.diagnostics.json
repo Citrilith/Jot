@@ -1,0 +1,102 @@
+[
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`diagonal` is not a valid `dir`.",
+    "line": 3,
+    "column": 15,
+    "endLine": 3,
+    "endColumn": 23,
+    "hint": "Values: `col`, `row`."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`huge` is not a spacing value.",
+    "line": 3,
+    "column": 28,
+    "endLine": 3,
+    "endColumn": 32,
+    "hint": "Use `none`, `xs`, `sm`, `md`, `lg`, `xl`, `xxl` or a length such as `12px`."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`fixed` is not a track.",
+    "line": 6,
+    "column": 22,
+    "endLine": 6,
+    "endColumn": 29,
+    "hint": "Tracks are `fixed SIZE`, `fixed MIN->MAX`, `flex`, `flex N`, `flex MIN->MAX`, `auto` or `auto max SIZE`, separated by `|`, with an optional `..N` repeat."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`sideways` is not a fill rule.",
+    "line": 6,
+    "column": 35,
+    "endLine": 6,
+    "endColumn": 43,
+    "hint": "Write `viewport`, `parent`, a length, `MIN->MAX` or \"SIZE max\"."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`interval` takes a duration.",
+    "line": 9,
+    "column": 24,
+    "endLine": 9,
+    "endColumn": 25,
+    "hint": "Write `5s` or `5ms`."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`xl` is not a valid `size`.",
+    "line": 12,
+    "column": 18,
+    "endLine": 12,
+    "endColumn": 20,
+    "hint": "Values: `sm`, `md`, `lg`."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`on.press` takes an action such as `@save`.",
+    "line": 12,
+    "column": 30,
+    "endLine": 12,
+    "endColumn": 34,
+    "hint": "Write `on.press=@handlePress`."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`data.*` values are text, numbers or true/false.",
+    "line": 12,
+    "column": 44,
+    "endLine": 12,
+    "endColumn": 55,
+    "hint": "References and actions are not allowed in `data.*`."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "`bind` takes a `&` reference.",
+    "line": 13,
+    "column": 18,
+    "endLine": 13,
+    "endColumn": 24,
+    "hint": "Write `bind=&name`."
+  },
+  {
+    "code": "invalid-value",
+    "severity": "error",
+    "message": "Breakpoint widths are in px, not `em`.",
+    "line": 14,
+    "column": 23,
+    "endLine": 14,
+    "endColumn": 27,
+    "hint": "Write `^800px` (1em = 16px)."
+  }
+]

@@ -1,0 +1,22 @@
+>> script:
+  type Place = { id: Int, name: String }
+  state places: Place[] = [{ id: 3, name: "Ridge" }, { id: 9, name: "Coast" }]
+  state night = false
+  action reverse() { places = places.reverse() }
+  action remove() { places = [] }
+  action toggle() { night = !night }
+<< script
+
+>> document:
+  > heading.1: Choose a landscape <
+  > button [part="reverse" on.press=@reverse]: Reverse <
+  > button [part="mode" on.press=@toggle]: Change light <
+  > button [part="clear" on.press=@remove]: Clear <
+  > flex:
+    ~> for (&places as $place):
+      > section [part="landscape" data.name=$place.name data.night=&night]:
+        > text [part="poster"]: $place.name <
+      < section
+    <~
+  < flex
+<< document

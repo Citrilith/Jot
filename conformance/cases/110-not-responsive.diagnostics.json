@@ -1,0 +1,38 @@
+[
+  {
+    "code": "not-responsive",
+    "severity": "error",
+    "message": "`id` cannot vary by breakpoint.",
+    "line": 3,
+    "column": 25,
+    "endLine": 3,
+    "endColumn": 31
+  },
+  {
+    "code": "not-responsive",
+    "severity": "error",
+    "message": "`on.*` attributes cannot vary by breakpoint.",
+    "line": 3,
+    "column": 60,
+    "endLine": 3,
+    "endColumn": 67
+  },
+  {
+    "code": "not-responsive",
+    "severity": "error",
+    "message": "`data.*` attributes cannot vary by breakpoint.",
+    "line": 3,
+    "column": 89,
+    "endLine": 3,
+    "endColumn": 95
+  },
+  {
+    "code": "not-responsive",
+    "severity": "error",
+    "message": "`aria.*` attributes cannot vary by breakpoint.",
+    "line": 3,
+    "column": 128,
+    "endLine": 3,
+    "endColumn": 134
+  }
+]

@@ -1,0 +1,850 @@
+/* Citrilith Luma for the JotKit web host. Hosts can substitute a theme
+   without changing the program or the renderer-neutral document. */
+.jot-screen {
+  --jot-none:0; --jot-xs:5px; --jot-sm:10px; --jot-md:16px; --jot-lg:24px;
+  --jot-xl:32px; --jot-xxl:48px;
+  --jot-font-xs:.75rem; --jot-font-sm:.875rem; --jot-font-md:1rem; --jot-font-lg:1.25rem; --jot-font-xl:1.625rem; --jot-font-xxl:2.125rem;
+  --jot-radius-none:0; --jot-radius-xs:4px; --jot-radius-sm:8px; --jot-radius-md:14px; --jot-radius-lg:20px; --jot-radius-xl:28px; --jot-radius-xxl:48px;
+  --jot-color-primary:var(--ink); --jot-color-muted:var(--sub); --jot-color-accent:var(--action);
+  --jot-color-brand:var(--brand-fill,#175395); --jot-color-onBrand:var(--brand-text,#fff);
+  --jot-color-surface:var(--sheet); --jot-color-canvas:var(--paper); --jot-color-line:var(--line);
+  --jot-color-success:var(--success-ink,#12604e); --jot-color-warning:var(--warning-ink,#8c4a08); --jot-color-danger:var(--danger-ink,#a12632);
+  --ink:var(--light); --sub:var(--muted); --action:var(--gold); --sheet:var(--control-surface,#f5f8fb); --line:var(--control-border,#a1b3c3);
+  display:grid; gap:18px; align-content:start; color:var(--ink);
+  font:16px/1.45 var(--sans); -webkit-font-smoothing:antialiased;
+}
+.jot-screen *, .jot-screen *::before, .jot-screen *::after { box-sizing:border-box; min-width:0 }
+.jot-screen :is(h1,h2,h3,h4,h5,h6,p) { margin:0; overflow-wrap:anywhere }
+.jot-screen :is(h1,h2,h3) { font-weight:750; line-height:1.12; letter-spacing:-.044em }
+.jot-screen h1 { font-size:clamp(34px,5.4vw,50px); letter-spacing:-.055em }
+.jot-screen p { color:var(--sub) }
+.jot-screen p[data-variant=lead] { font-weight:600; font-size:18px }
+.jot-screen h1 + p[data-variant=lead] { margin-top:-9px }
+.jot-screen [data-jot=flex] { display:flex; --jot-button-basis:0% }
+:where(.jot-screen [data-jot=flex]) { flex-direction:column; align-items:stretch; justify-content:start }
+.jot-screen [data-jot=grid] { display:grid }
+.jot-screen progress {
+  display:block; width:100%; height:10px; appearance:none; -webkit-appearance:none;
+  background:var(--paper); border:0; border-radius:10px; box-shadow:var(--press); overflow:hidden; accent-color:var(--action);
+}
+.jot-screen progress::-webkit-progress-bar { background:transparent }
+.jot-screen progress::-webkit-progress-value { background:linear-gradient(90deg,#287fc5,#398edb); border-radius:10px }
+.jot-screen progress::-moz-progress-bar { background:linear-gradient(90deg,#287fc5,#398edb); border-radius:10px }
+.jot-screen [data-jot=form] { display:grid; gap:var(--jot-md) }
+.jot-screen [data-jot=flex][data-wrap] { --jot-button-basis:7em }
+.jot-screen [data-jot=flex] > button { flex:1 1 var(--jot-button-basis) }
+.jot-screen [data-jot=card] { display:grid; gap:var(--jot-md); padding:var(--jot-lg); background:var(--raised); border:1px solid var(--rim); border-radius:var(--panel-radius,20px); box-shadow:var(--shadow) }
+.jot-screen :is(button,input,select,textarea) {
+  color:inherit; font:inherit; border-radius:var(--control-radius,14px); padding:11px 14px; max-width:100%;
+  background:var(--sheet); border:1px solid var(--line);
+}
+.jot-screen button {
+  min-height:48px; padding:9px 16px; font-size:15px; font-weight:700; line-height:1.25; letter-spacing:-.012em;
+  cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; background:var(--raised);
+  color:var(--ink); border-color:var(--line); box-shadow:var(--cta-shadow);
+}
+.jot-screen :where([data-jot=flex]) > button[data-size=sm] { flex:0 0 auto }
+.jot-screen button[data-size=sm] { padding:7px 11px; min-width:44px; min-height:44px; font-size:14px }
+.jot-screen button[data-size=lg] { padding:14px 18px; min-height:54px; font-size:18px }
+.jot-screen [data-jot=card][data-variant=flat] { background:none; box-shadow:none; border:none }
+.jot-screen [data-jot=card][data-variant=bordered] { background:none; box-shadow:none; border-color:var(--line) }
+.jot-screen button[data-variant=primary] { background:var(--cta); border-color:var(--cta-border); color:var(--action) }
+.jot-screen button[data-variant=danger] { background:var(--danger-bg); border-color:var(--danger-border); color:var(--jot-color-danger) }
+.jot-screen button[data-variant=ghost] { background:transparent; border-color:transparent; box-shadow:none; color:var(--sub) }
+.jot-screen button[data-variant=link],.jot-screen a {
+  background:none; border:0; box-shadow:none; color:var(--action); text-decoration:underline;
+  text-decoration-color:#91b4d4; text-underline-offset:3px; padding:0; min-height:0;
+}
+.jot-screen [role=button] { cursor:pointer }
+.jot-screen [data-jot=grid] > button { min-height:54px; padding:0; font-size:25px; font-variant-numeric:tabular-nums; aspect-ratio:1.15 }
+.jot-screen button[aria-pressed=true] {
+  background:var(--filter); color:var(--action); border-color:var(--filter-border); box-shadow:var(--filter-shadow)
+}
+.jot-screen [data-jot=grid] > button[aria-pressed=true] {
+  background:var(--cta); color:var(--action); box-shadow:var(--press);
+  border:2px solid var(--action);
+}
+.jot-screen button:disabled,.jot-screen [aria-disabled=true] { opacity:.55; cursor:default; box-shadow:none }
+.jot-screen [data-jot=grid] > button:disabled { background:var(--paper); box-shadow:var(--press); border-color:var(--stroke) }
+.jot-screen button[data-styled]:is([aria-selected=true],[aria-pressed=true],[aria-current=page]) {
+  text-decoration:underline 2px; text-underline-offset:.22em; outline:2px solid currentColor; outline-offset:-3px
+}
+.jot-screen button[data-styled]:focus-visible,
+.jot-screen :focus-visible { outline:3px solid var(--focus); outline-offset:3px }
+.jot-screen [data-jot=field] { display:grid; gap:6px }
+.jot-screen [data-jot=field] label { color:var(--sub); font-size:14px; font-weight:650 }
+.jot-screen :is(input:not([type=checkbox],[type=radio]),select,textarea) {
+  min-height:48px; font-weight:400; line-height:1.5; width:100%; font-size:16px;
+}
+[data-editor=select] [data-piece=select] { display:grid; position:relative; min-width:0 }
+@media (forced-colors:none) {
+  [data-editor=select] [data-piece=select] > select { appearance:none; padding-inline-end:44px }
+  [data-editor=select] [data-piece=select]::after {
+    content:""; position:absolute; inset-inline-end:18px; top:50%; color:inherit; pointer-events:none;
+    width:9px; height:9px; border-right:2px solid; border-bottom:2px solid; transform:translateY(-70%) rotate(45deg)
+  }
+}
+.jot-screen :is(input,select,textarea):hover { border-color:#829fb3 }
+.jot-screen :is(input,select,textarea):focus { border-color:var(--focus); background:var(--control-focus); outline:2px solid var(--focus); outline-offset:1px }
+.jot-screen input::placeholder,.jot-screen textarea::placeholder { color:var(--sub); opacity:1 }
+.jot-screen input[type=checkbox],.jot-screen input[type=radio] { accent-color:var(--action); width:21px; height:21px }
+.jot-screen [data-editor=checkbox] { grid-template-columns:auto 1fr; align-items:center; min-height:44px; column-gap:10px }
+.jot-screen [data-editor=checkbox] small { grid-column:1 / -1 }
+.jot-screen input[type=checkbox] { margin:0; grid-column:1; grid-row:1 }
+.jot-screen [aria-invalid=true] { border-color:var(--danger-border); background:var(--danger-bg) }
+.jot-screen .jot-issue { color:var(--danger-ink,#a12632); font-weight:530 }
+.jot-screen small { color:var(--sub); overflow-wrap:anywhere }
+.jot-screen [role=radiogroup] { display:flex; flex-wrap:wrap; gap:6px 20px }
+.jot-screen [role=radiogroup] label { display:flex; align-items:center; gap:8px; min-height:44px }
+.jot-screen img { max-width: 100% }
+.jot-error { color:var(--danger-ink,#a12632); font:500 15px/1.5 var(--sans); margin-top:12px }
+.jot-error:empty, .jot-screen small:empty { display:none }
+@media(hover:hover) {
+  .jot-screen button:enabled:not([data-variant=link],[data-variant=danger]):hover { border-color:var(--cta-border); background:var(--cta-hover) }
+  .jot-screen :is(a,button[data-variant=link]):hover { color:var(--ink); text-decoration-color:currentColor }
+}
+.jot-screen button:enabled:not([data-variant=link]):active { background:var(--cta-down); box-shadow:var(--press) }
+@media(prefers-reduced-motion:no-preference) {
+  .jot-screen button { transition:box-shadow .12s, border-color .12s, color .12s }
+}
+@media(forced-colors:active) {
+  .jot-screen button[aria-pressed=true] { outline:2px solid Highlight; outline-offset:-4px }
+}
+
+/* Built-in controls publish small, stable pieces. Override the tokens on the
+   instance or supply different content. Placement and focus stay with the host. */
+.jot-screen [hidden] { display:none!important }
+.jot-screen :is([data-jot=dialog],[data-jot=drawer],[data-jot=popover]) { display:inline-grid; min-width:0 }
+.jot-screen [data-piece=panel] {
+  --panel-gap:var(--jot-panel-gap,12px);
+  position:fixed; inset:auto; z-index:99; margin:0; overflow:auto; overscroll-behavior:contain;
+  display:grid; grid-template-columns:minmax(0,1fr); gap:var(--panel-gap); align-content:start;
+  background:var(--jot-panel-bg,var(--sheet)); color:var(--ink); font:inherit; text-align:start;
+  width:min(92vw,var(--jot-panel-width,286px)); max-height:calc(100dvh - 24px);
+  padding:12px; border:1px solid var(--rim); border-radius:var(--jot-panel-radius,var(--panel-radius,20px));
+  box-shadow:0 18px 42px #1835562e,0 3px 10px #29435c26,0 0 0 1px #354d6512,inset 0 1px 0 var(--rim);
+}
+/* A fitted floating surface points to its trigger. Omit the pointer for
+   scrolled content or a viewport too short to keep the two apart. */
+.jot-screen :is([data-piece=panel],[data-piece=tooltip])[data-pointer] { overflow:visible }
+.jot-screen :is([data-piece=panel],[data-piece=tooltip])[data-pointer]::before {
+  content:""; position:absolute; pointer-events:none; width:14px; height:14px; border-radius:3px 0 0;
+  background:inherit; border-left:1px solid var(--jot-edge,var(--rim)); border-top:1px solid var(--jot-edge,var(--rim));
+  left:calc(var(--jot-pointer) - 7px); top:-7px; transform:rotate(45deg)
+}
+.jot-screen [data-pointer][data-placement=top]::before { top:auto; bottom:-7px; transform:rotate(225deg) }
+.jot-screen [data-pointer][data-placement=left]::before {
+  left:auto; right:-7px; top:calc(var(--jot-pointer) - 7px); transform:rotate(135deg)
+}
+.jot-screen [data-pointer][data-placement=right]::before {
+  left:-7px; top:calc(var(--jot-pointer) - 7px); transform:rotate(-45deg)
+}
+.jot-screen [data-piece=panel] [data-piece=title] {
+  color:var(--ink); letter-spacing:-.03em; font-size:17px; line-height:1.25; font-weight:725; margin:0; align-self:center;
+}
+.jot-screen [data-piece=panel] > [data-piece=content] { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--jot-panel-gap,9px) }
+.jot-screen [data-piece=panel] button { overflow-wrap:anywhere; font-size:15px; min-height:44px; aspect-ratio:auto }
+.jot-screen [data-piece=panel]:is([data-layer=move],[data-layer=popover]) { --panel-gap:var(--jot-panel-gap,6px) }
+.jot-screen [data-piece=panel]:is([data-layer=move],[data-layer=popover]) > [data-piece=title] { padding-inline-start:8px }
+.jot-screen [data-piece=panel]:is([data-layer=move],[data-layer=popover]) > [data-piece=content] { gap:4px }
+.jot-screen [data-piece=panel] button[data-variant=ghost] { color:var(--ink); text-align:start }
+.jot-screen [data-piece=panel] > button[data-piece=dismiss] {
+  min-height:44px; color:var(--action); font-size:15px; text-align:center; padding:9px 12px;
+}
+/* Keep the selection visible without relying on color alone. A complex
+   label or a nested custom layout retains its own arrangement. */
+.jot-screen :where([data-layer=drawer],[data-layer=popover]) > :where([data-piece=content]) > button:where([data-variant=ghost][aria-pressed]:not(:has(*))) {
+  display:flex; align-items:center; gap:10px; justify-content:flex-start;
+  text-align:start; font-weight:580; letter-spacing:-.012em; padding-inline:12px; line-height:1.3
+}
+.jot-screen :where([data-layer=drawer]) > :where([data-piece=content]) > button[data-variant=ghost]:where([aria-pressed=false]:not(:has(*))) {
+  background:var(--raised); border-color:var(--stroke)
+}
+.jot-screen :where([data-layer=drawer],[data-layer=popover]) > :where([data-piece=content]) > button:where([data-variant=ghost][aria-pressed=true]:is(:not(:has(*)),:has(>strong:first-child + span:last-child))) {
+  color:var(--action); font-weight:680
+}
+.jot-screen :where([data-layer=drawer],[data-layer=popover]) > :where([data-piece=content]) > button:where([data-variant=ghost][aria-pressed=true]:is(:not(:has(*)),:has(>strong:first-child + span:last-child)))::after {
+  content:""; flex:none; margin-inline-start:auto; width:17px; height:17px; background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m3 11 4 4 10-10' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat
+}
+.jot-screen :where([data-layer=drawer],[data-layer=popover]) > :where([data-piece=content]) > button:where([data-variant=ghost][aria-pressed]:has(>strong:first-child + span:last-child)) {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px 8px; text-align:start; align-items:center;
+}
+.jot-screen :where([data-layer=drawer],[data-layer=popover]) :where(button[aria-pressed] > strong:first-child + span:last-child) {
+  grid-column:1; font-weight:500; font-size:.86em; color:var(--sub)
+}
+.jot-screen :where([data-layer=drawer],[data-layer=popover]) > :where([data-piece=content]) > button:where([data-variant=ghost][aria-pressed=true]:has(>strong:first-child + span:last-child))::after {
+  grid-row:1/3; grid-column:2
+}
+/* Keep the full accessible label on the close button. A custom label remains visible. */
+.jot-screen [data-piece=panel]:has(> [data-compact]) { grid-template-columns:minmax(0,1fr) auto; column-gap:8px }
+.jot-screen [data-piece=panel]:has(> [data-compact]) > [data-piece=content] { grid-column:1/-1; grid-row:2 }
+.jot-screen [data-piece=panel] > button[data-piece=dismiss][data-compact] {
+  position:relative; grid-row:1; grid-column:2; min-width:44px; width:44px; height:44px; margin:-4px; align-self:center;
+  font-size:0; line-height:0; padding:0; color:var(--sub); border-radius:50%;
+}
+.jot-screen [data-piece=panel] > button[data-compact]::before,.jot-screen [data-piece=panel] > button[data-compact]::after {
+  content:""; position:absolute; inset:0; margin:auto; width:16px; height:2px;
+  border-radius:2px; background:currentColor; transform:rotate(45deg)
+}
+.jot-screen [data-piece=panel] > button[data-compact]::after { transform:rotate(-45deg) }
+.jot-screen [data-piece=destination]::after { content:""; float:inline-end; width:7px; height:7px; margin:6px;
+  border-block-start:2px solid currentColor; border-inline-end:2px solid currentColor; transform:rotate(45deg) }
+.jot-screen [data-piece=destination]:dir(rtl)::after { transform:rotate(-45deg) }
+.jot-screen dialog[data-piece=panel] {
+  inset:var(--jot-frame,0); width:min(calc(var(--jot-vw,100vw) - 36px),var(--jot-panel-width,384px)); margin:auto;
+  max-width:calc(var(--jot-vw,100vw) - 24px); max-height:calc(var(--jot-vh,100dvh) - 24px);
+  padding:clamp(18px,5vw,26px); gap:18px; border-radius:var(--jot-panel-radius,24px);
+}
+.jot-screen dialog[data-piece=panel]::backdrop { background:#152f4955; backdrop-filter:blur(4px) }
+.jot-screen dialog[data-contained]::backdrop { inset:var(--jot-frame); border-radius:0 0 20px 20px }
+.jot-screen dialog[data-piece=panel] [data-piece=title] { font-size:22px; letter-spacing:-.04em }
+.jot-screen dialog[data-layer=dialog] > [data-piece=dismiss] {
+  box-shadow:var(--filter-shadow); border-color:var(--stroke); background:var(--raised); color:var(--ink)
+}
+/* A simple confirmation has two equal actions. Forms and action lists retain their layout. */
+.jot-screen dialog[data-layer=dialog]:has(> [data-piece=content] > button:last-child:only-of-type) {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr)); gap:12px;
+}
+.jot-screen dialog[data-layer=dialog]:has(> [data-piece=content] > button:last-child:only-of-type) > [data-piece=title],
+.jot-screen dialog[data-layer=dialog] > [data-piece=content]:has(> button:last-child:only-of-type) > :not(button) { grid-column:1/-1 }
+.jot-screen dialog[data-layer=dialog] > [data-piece=content]:has(> button:last-child:only-of-type) { display:contents }
+.jot-screen dialog[data-layer=dialog] > [data-piece=content] > button:last-child:only-of-type { order:1; padding-inline:10px }
+.jot-screen dialog[data-layer=dialog] > button[data-piece=dismiss] { padding-inline:10px }
+.jot-screen dialog[data-layer=dialog] > [data-piece=content] > p { text-wrap:pretty; line-height:1.55; margin-bottom:8px }
+/* A single destructive decision gains a decorative warning. Leave
+   multi-action panels, forms and author-supplied title content alone. */
+.jot-screen :where(dialog[data-layer=dialog]:has(> [data-piece=content] > p:first-child + button[data-variant=danger]:last-child)) {
+  text-align:center
+}
+.jot-screen :where(dialog[data-layer=dialog]:has(> [data-piece=content] > p:first-child + button[data-variant=danger]:last-child)) > [data-piece=title]::before {
+  --warning:var(--jot-color-danger);
+  content:""; display:block; width:48px; height:48px; border-radius:50%; margin:0 auto 14px;
+  border:1px solid color-mix(in srgb,var(--warning) 23%,var(--sheet));
+  background:radial-gradient(circle,var(--warning) 1.8px,transparent 2px) center 31px / 5px 5px no-repeat,
+    linear-gradient(var(--warning),var(--warning)) center 12px / 3px 15px no-repeat,
+    color-mix(in srgb,var(--warning) 9%,var(--sheet))
+}
+.jot-screen dialog[data-layer=drawer] {
+  margin:0; margin-inline-start:auto; height:var(--jot-vh,100dvh); max-height:var(--jot-vh,100dvh);
+  width:min(calc(var(--jot-vw,100vw) - 36px),var(--jot-panel-width,364px));
+  border-radius:24px 0 0 24px; padding-block:max(22px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-bottom));
+}
+.jot-screen dialog[data-layer=drawer] > [data-piece=content] { align-content:start }
+.jot-screen dialog[data-layer=drawer][data-edge=start] { margin:0; margin-inline-end:auto; border-radius:0 24px 24px 0 }
+.jot-screen dialog[data-layer=drawer][data-edge=bottom] {
+  margin:auto auto 0; width:min(var(--jot-vw,100vw),520px); height:fit-content; max-width:var(--jot-vw,100vw);
+  max-height:calc(var(--jot-vh,100dvh) - 18px); border-radius:24px 24px 0 0; padding-top:30px;
+}
+.jot-screen dialog[data-layer=drawer][data-edge=bottom][data-contained] { border-end-start-radius:20px; border-end-end-radius:20px }
+.jot-screen dialog[data-layer=drawer][data-edge=start]:dir(rtl) { border-radius:24px 0 0 24px }
+.jot-screen dialog[data-layer=drawer]:not([data-edge=start],[data-edge=bottom]):dir(rtl) { border-radius:0 24px 24px 0 }
+.jot-screen dialog[data-layer=drawer][data-edge=bottom]::before {
+  content:""; position:absolute; inset:11px 0 auto; margin:auto; width:38px; height:4px; background:var(--stroke); border-radius:6px
+}
+.jot-screen [data-jot=accordion],.jot-screen [data-jot=disclosure] {
+  display:grid; gap:0; grid-template-columns:minmax(0,1fr); background:var(--sheet); border:1px solid var(--rim);
+  border-radius:18px; box-shadow:var(--filter-shadow);
+}
+.jot-screen [data-jot=accordion]>[data-jot=disclosure] { border:none; background:none; box-shadow:none }
+.jot-screen [data-jot=accordion]>[data-jot=disclosure]+[data-jot=disclosure] { border-top:1px solid var(--stroke); border-radius:0 }
+.jot-screen details[data-jot=disclosure] { display:block }
+.jot-screen details[data-jot=disclosure] > summary { cursor:pointer; list-style:none }
+.jot-screen details[data-jot=disclosure] > summary::-webkit-details-marker { display:none }
+.jot-screen [data-jot=disclosure] > :is(button,summary)[data-piece=trigger] {
+  display:flex; gap:12px; width:100%; text-align:start; font-weight:670; letter-spacing:-.015em;
+  color:var(--ink); border:0; box-shadow:none; background:none; align-items:center; padding:16px 18px;
+}
+/* A disclosure and its content share one surface. The header is a hit
+   area, so generic button press effects would draw a second recessed box. */
+.jot-screen [data-jot=disclosure] > :is(button:enabled,summary:not([inert]))[data-piece=trigger]:active {
+  background:none; box-shadow:none; color:var(--action)
+}
+@media (hover:hover) {
+  .jot-screen [data-jot=disclosure] > :is(button:enabled,summary:not([inert]))[data-piece=trigger]:hover {
+    background:none; color:var(--action)
+  }
+}
+.jot-screen [data-jot=disclosure] > :is(button,summary)[data-piece=trigger]:focus-visible { outline-offset:-3px }
+.jot-screen [data-jot=disclosure] > :is(button,summary)[data-piece=trigger]::after {
+  content:""; flex:none; height:9px; width:9px; margin-inline-start:auto; transform:translateY(-2px) rotate(45deg);
+  border-bottom:2px solid var(--sub); border-right:2px solid var(--sub);
+}
+.jot-screen :is([data-jot=disclosure] > button[aria-expanded=true][data-piece=trigger],details[data-jot=disclosure][open] > summary) { color:var(--action) }
+.jot-screen :is([data-jot=disclosure] > button[aria-expanded=true][data-piece=trigger],details[data-jot=disclosure][open] > summary)::after { transform:translateY(2px) rotate(225deg); border-color:currentColor }
+.jot-screen [data-jot=disclosure] > [data-piece=content] { display:grid; gap:14px; padding:0 18px 18px; line-height:1.55; text-wrap:pretty }
+/* Align lanes at the top. Leave room for the 44px grip beside both
+   lines of the card. Its hit area starts 8px into the lane padding. */
+.jot-screen [data-jot=card][data-drop] {
+  align-content:start; gap:10px; padding:10px; grid-template-columns:minmax(0,1fr)
+}
+.jot-screen [data-jot=card]:where([data-drop])[data-variant=bordered] {
+  border-color:var(--stroke); background-color:var(--drag-bg,var(--paper));
+  box-shadow:inset 0 2px 5px #61778f18,0 1px var(--rim); border-radius:17px
+}
+.jot-screen :where([data-jot=card][data-drop]) > h3 { margin:4px 2px; font-size:1rem; letter-spacing:-.02em }
+.jot-screen :where([data-jot=card][data-drop]) > p { margin:4px; font-size:.875rem; text-wrap:pretty }
+.jot-screen [data-drag-card] {
+  position:relative; background:var(--sheet); border:1px solid var(--rim); border-radius:13px;
+  box-shadow:0 2px 3px #52708f1c,0 4px 8px #47668e12; padding:11px 9px; padding-inline-start:36px; gap:6px; min-height:74px
+}
+.jot-screen [data-drag-card] > :where(p:first-child) {
+  align-self:flex-start; max-width:100%; padding:3px 6px;
+  background:var(--filter); color:var(--action); font-weight:680; font-size:.75rem; line-height:1.35; border-radius:7px
+}
+.jot-screen [data-drag-card] > :where(p:nth-child(2)) {
+  color:var(--ink); font-size:.875rem; font-weight:650; letter-spacing:-.015em; line-height:1.35; text-wrap:pretty
+}
+.jot-screen [data-drag-card] > [data-piece=move] { position:absolute; inset-block:0; inset-inline-start:-8px }
+.jot-screen [data-drag-card] > [data-piece=move] button[data-piece=handle] { border-radius:12px }
+.jot-screen [data-drag-card]:has(> [data-piece=move] > [data-piece=handle] > [data-grip][data-styled]) { padding-inline-start:42px }
+.jot-screen [data-drag-card] > [data-piece=move]:has([data-grip][data-styled]) { inset-inline-start:-2px }
+.jot-screen [data-drag] { cursor:grab; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; touch-action:pan-y pinch-zoom }
+.jot-screen [data-drag] :is(input,textarea) { user-select:text; -webkit-user-select:text }
+.jot-screen [data-drag] [data-piece=move] { display:flex; flex:0 0 auto; align-items:center; justify-content:flex-end }
+.jot-screen [data-drag] button[data-piece=handle] {
+  flex:none; display:grid; place-items:center; min-width:44px; min-height:44px; padding:0; aspect-ratio:auto;
+  color:var(--sub); cursor:grab; touch-action:none; -webkit-touch-callout:none
+}
+.jot-screen [data-drag] [data-grip] {
+  display:grid; place-items:center; pointer-events:none; min-width:26px; min-height:32px; border-radius:8px
+}
+.jot-screen [data-drag] [data-piece=handle] svg { display:block; pointer-events:none; opacity:.88 }
+.jot-screen [data-drag] button[data-piece=handle]:not([data-styled]):is(:hover,:focus-visible,[aria-expanded=true]) {
+  background:none; border-color:transparent; box-shadow:none; color:var(--action)
+}
+.jot-screen [data-piece=handle]:is(:hover,:focus-visible,[aria-expanded=true]) svg { opacity:1 }
+.jot-screen [data-layer=move] [data-piece=title] { font-size:16px; text-wrap:pretty; overflow-wrap:anywhere }
+.jot-screen [data-layer=move] button[data-piece=destination] { border:1px solid var(--stroke); background:var(--raised); color:var(--action) }
+.jot-screen [data-layer=move] button[data-piece=destination]:enabled:hover { border-color:var(--filter-border); background:var(--filter) }
+.jot-screen [data-piece=preview] {
+  pointer-events:none; position:fixed; z-index:100; inset:auto; margin:0; padding:11px 16px;
+  max-width:min(260px,75vw); white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+  border-radius:14px; background:var(--sheet); border:1px solid var(--cta-border);
+  box-shadow:0 12px 24px #183a6144; font:680 15px/1.4 var(--sans); color:var(--ink)
+}
+.jot-screen [data-lifted] { opacity:.45 }
+.jot-screen [data-piece=preview]::before {
+  content:""; display:inline-block; width:12px; height:18px; margin-inline-end:10px; vertical-align:middle;
+  background:radial-gradient(circle,currentColor 1.5px,transparent 1.7px) center/6px 6px;
+}
+.jot-screen [data-can-drop] { outline:2px dashed var(--cta-border); outline-offset:4px; border-radius:14px }
+.jot-screen [data-over] { outline:3px solid var(--jot-drop-accent,var(--focus)); box-shadow:0 0 0 6px #4c89cf26; background:#3782de12!important }
+[data-piece=announcement] { position:absolute; clip-path:inset(50%); height:1px; width:1px; white-space:nowrap; overflow:hidden }
+@media (pointer:coarse) { .jot-screen [data-drag] button[data-piece=handle] { min-width:44px } }
+@media (forced-colors:active) {
+  .jot-screen [data-drag] [data-piece=handle] svg { fill:ButtonText; opacity:1 }
+  .jot-screen [data-over] { outline:3px solid Highlight }
+}
+
+.jot-screen [data-piece=actions] { border-top:1px solid var(--stroke); padding-top:6px; margin-top:4px }
+.jot-screen [data-jot=slot][data-variant=actions] { display:grid; gap:4px }
+.jot-screen [data-jot=slot][data-variant=trigger] { display:inline-flex; align-items:center; gap:8px }
+.jot-screen [data-jot=slot][data-variant=trigger] p { color:inherit; font:inherit; margin:0 }
+
+/* Navigation, panel groups and paging */
+.jot-screen [data-piece=trail] { list-style:none; display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:0; margin:0 }
+.jot-screen [data-piece=crumb] { display:flex; align-items:center; min-width:0; gap:4px }
+.jot-screen [data-piece=crumb] [data-piece=label] { min-width:0; overflow-wrap:anywhere }
+.jot-screen [data-piece=crumb] :is(p,button,a) { font-size:14px; font-weight:650; padding:7px 4px; margin:0; line-height:1.35 }
+.jot-screen [data-piece=crumb] [data-piece=label] > :is(p,button,a) {
+  display:inline-flex; align-items:center; justify-content:center; min-height:44px; overflow-wrap:anywhere; vertical-align:middle
+}
+.jot-screen [data-piece=crumb] [data-piece=label] > :is(button,a) {
+  min-width:44px; color:var(--sub); font-weight:500; text-decoration:none;
+  border:0; background:none; box-shadow:none; border-radius:6px
+}
+.jot-screen [data-piece=crumb][aria-current=page] p { color:var(--ink) }
+.jot-screen [data-piece=separator] { flex:none; color:var(--sub); font-size:16px }
+@media (hover:hover) {
+  .jot-screen [data-piece=crumb] [data-piece=label] > :is(button:enabled,a):hover { color:var(--ink); background:none }
+}
+.jot-screen [data-piece=crumb] [data-piece=label] > :is(button:enabled,a):is(:active,:focus-visible) {
+  color:var(--ink); background:none; box-shadow:none
+}
+.jot-screen [data-piece=separator] p { color:inherit; font-weight:500; padding:0 }
+.jot-screen [data-jot=tabs] { display:grid; gap:16px; grid-template-columns:minmax(0,1fr) }
+.jot-screen [data-piece=tablist] {
+  display:flex; gap:4px; align-items:stretch; padding:5px; overflow-x:auto; scrollbar-width:thin;
+  background:var(--paper); border-radius:16px; box-shadow:var(--press)
+}
+.jot-screen [data-piece=tablist] button {
+  flex:1 0 auto; min-width:52px; padding:8px 14px; min-height:44px; color:var(--sub);
+  background:none; box-shadow:none; border-color:transparent; border-radius:12px;
+}
+.jot-screen [data-piece=tablist] button[aria-selected=true],.jot-screen [data-piece=numbers] button[aria-current=page] {
+  background:var(--filter); border-color:var(--filter-border); box-shadow:var(--filter-shadow); color:var(--action);
+}
+.jot-screen [data-piece=tablist] button:focus-visible { outline-offset:1px }
+.jot-screen [data-piece=panel-body] { display:grid; gap:12px; grid-template-columns:minmax(0,1fr) }
+.jot-screen [data-jot=pagination] {
+  display:flex; align-items:center; gap:10px; justify-content:space-between;
+  font-size:14px; line-height:1.25; container:jotpager / inline-size; width:100%;
+  font-variant-numeric:tabular-nums;
+}
+.jot-screen [data-piece=numbers] { display:flex; align-items:center; gap:4px }
+.jot-screen [data-piece=numbers] button {
+  color:var(--sub); font-weight:620; min-width:38px; min-height:40px;
+  background:none; box-shadow:none; border-color:transparent; border-radius:11px; padding:6px;
+}
+.jot-screen [data-piece=ellipsis] { width:27px; text-align:center; color:var(--sub) }
+.jot-screen [data-piece=page-count] { display:none; color:var(--sub); font-weight:650; text-align:center; overflow-wrap:anywhere }
+.jot-screen [data-jot=pagination] > button { overflow-wrap:anywhere }
+@container jotpager (max-width:560px) {
+  .jot-screen [data-piece=numbers] { display:none }
+  .jot-screen [data-piece=page-count] { display:block }
+  .jot-screen [data-jot=pagination] > button { padding-inline:9px; font-size:13px }
+}
+@container jotpager (min-width:330px) and (max-width:560px) {
+  .jot-screen [data-short] > [data-piece=numbers] { display:flex }
+  .jot-screen [data-short] > [data-piece=page-count] { display:none }
+}
+/* An explicit window keeps page jumps available on narrow screens. */
+.jot-screen [data-jot=pagination][data-window] { flex-wrap:wrap }
+.jot-screen [data-window] > [data-piece=page-count] {
+  display:block; position:absolute; clip-path:inset(50%); height:1px; width:1px; white-space:nowrap; overflow:hidden
+}
+.jot-screen [data-window] > [data-piece=numbers] {
+  display:flex; flex-wrap:wrap; justify-content:center; max-width:100%; gap:5px;
+}
+.jot-screen [data-window] [data-piece=number] {
+  min-width:44px; min-height:44px; max-width:100%; overflow-wrap:anywhere; padding-inline:6px
+}
+.jot-screen [data-window] [data-piece=ellipsis] { width:21px; font-weight:700 }
+@container jotpager (max-width:300px) {
+  .jot-screen [data-window] > [data-piece=numbers]:has(>:nth-child(7)) { gap:2px }
+  .jot-screen [data-window] [data-piece=ellipsis] { width:15px }
+}
+@container jotpager (max-width:560px) {
+  .jot-screen [data-window] > [data-piece=numbers] { order:-1; flex-basis:100% }
+  .jot-screen [data-window] > button { flex:1 1 0; min-width:44px; min-height:44px }
+}
+.jot-screen [data-jot=toast] { display:contents }
+.jot-screen [data-piece=notice] {
+  --dot:#95caff; z-index:102; margin:0; padding:6px 6px 6px 16px; border:none;
+  display:flex; align-items:center; gap:12px; min-width:0; width:max-content; max-width:min(92vw,520px);
+  position:fixed; inset:auto; font:560 14px/1.4 var(--sans); background:var(--jot-notice-bg,var(--floating,#1b324b));
+  color:white; box-shadow:0 12px 32px #15284140; border-radius:16px; max-height:80dvh; overflow-y:auto
+}
+.jot-screen [data-piece=notice][data-tone=success] { --dot:#80e1bb }
+.jot-screen [data-piece=notice][data-tone=warning] { --dot:#ffd488 }
+.jot-screen [data-piece=notice][data-tone=error] { --dot:#ff9e9e }
+.jot-screen [data-piece=notice]::before { content:""; width:9px; height:9px; flex:none; border-radius:100%; background:var(--dot) }
+.jot-screen [data-piece=message] { display:flex; flex-wrap:wrap; gap:5px 12px; align-items:center; max-width:350px }
+.jot-screen [data-piece=message] p { font:inherit; color:inherit; margin:0 }
+.jot-screen [data-piece=notice] button:is([data-variant=link],[data-variant=ghost]) { color:var(--dot); font-size:14px; padding:4px; min-height:44px; min-width:44px }
+.jot-screen [data-piece=notice] button[data-piece=dismiss] { font:400 23px/1 var(--sans); min-width:44px; min-height:44px; color:white }
+.jot-screen [data-piece=notice] button:enabled:is([data-variant=link],[data-variant=ghost]):hover { color:white; border-color:transparent; background:#ffffff19 }
+.jot-screen [data-piece=notice] button:focus-visible { outline-color:white }
+.jot-screen [data-piece=notice][data-ink] { --dot:currentColor }
+.jot-screen [data-piece=notice][data-ink] button:is([data-variant=link],[data-variant=ghost]),
+.jot-screen [data-piece=notice][data-ink] button:is([data-variant=link],[data-variant=ghost]):enabled:hover { color:inherit }
+.jot-screen [data-piece=notice][data-ink] button:focus-visible { outline-color:currentColor }
+.jot-screen [data-piece=with-help] { min-width:0; display:inline-flex; align-items:center; gap:10px }
+.jot-screen [data-piece=with-help] > [data-jot=button] { min-width:0; flex:1 1 auto; overflow-wrap:anywhere }
+.jot-screen button[data-piece=help] {
+  flex:0 0 46px; min-width:44px; height:46px; min-height:44px; padding:0; font-size:15px;
+  color:var(--action); border-color:var(--stroke); background:var(--raised); box-shadow:var(--cta-shadow);
+}
+.jot-screen button[data-piece=help]::before {
+  content:"?"; display:inline-grid; place-items:center; border-radius:50%; width:21px; height:21px;
+  border:1.8px solid currentColor; line-height:1; font-weight:720
+}
+.jot-screen button[data-piece=help][aria-expanded=true] {
+  background:var(--filter); border-color:var(--filter-border); box-shadow:var(--filter-shadow)
+}
+.jot-screen [data-piece=tooltip] {
+  --jot-edge:transparent; font:500 13.5px/1.46 var(--sans); color:white; position:fixed; inset:auto; z-index:103; margin:0;
+  width:max-content; padding:11px 15px; border:0; background:var(--floating,#1b324b); box-shadow:0 7px 22px #10203936,0 1px 4px #10203926;
+  border-radius:13px; text-align:start; overflow:auto; overflow-wrap:anywhere
+}
+.jot-screen [data-piece=tooltip] strong { display:block; color:inherit; font-size:1.08em; font-weight:710; margin-bottom:4px }
+@media (forced-colors:active) {
+  .jot-screen [data-piece=tooltip] { border:1px solid CanvasText }
+  .jot-screen [data-piece=tooltip]::before { display:none }
+}
+/* Carousels keep arbitrary keyed children, including interactive controls. */
+.jot-screen [data-jot=carousel] {
+  display:grid; grid-template-columns:minmax(0,1fr); align-content:start; width:100%; gap:12px
+}
+.jot-screen [data-piece=rail] {
+  display:flex; align-items:stretch; gap:12px; overflow-x:auto; overscroll-behavior-x:contain;
+  scrollbar-width:thin; padding:8px 0; scroll-padding:0; position:relative;
+}
+.jot-screen [data-piece=rail] > * { flex:0 0 var(--item-width,auto); max-width:var(--item-width,85%); min-width:0 }
+.jot-screen [data-jot=carousel]:is([data-variant=snap],[data-variant=slideshow],[data-variant=gallery],[data-variant=spotlight]) > [data-piece=rail] {
+  scroll-snap-type:x mandatory; scrollbar-width:none;
+}
+.jot-screen [data-jot=carousel]:is([data-variant=snap],[data-variant=slideshow],[data-variant=gallery],[data-variant=spotlight]) > [data-piece=rail] > * { scroll-snap-align:start }
+.jot-screen [data-jot=carousel]:is([data-variant=slideshow],[data-variant=gallery],[data-variant=spotlight]) > [data-piece=rail] > * {
+  flex:0 0 100%; width:100%; max-width:100%; scroll-snap-stop:always;
+}
+.jot-screen [data-piece=rail] > [data-jot=card] { align-content:center; box-shadow:0 3px 5px #72879b24 }
+.jot-screen [data-piece=controls] { display:flex; align-items:center; justify-content:center; gap:12px }
+.jot-screen [data-piece=controls] > button { flex:none; min-height:44px; min-width:44px; font-size:16px; padding:6px 12px; border-radius:15px }
+.jot-screen :is([data-piece=controls],[data-piece=image-footer]) button[data-arrow] { display:grid; place-items:center; grid-template:1fr / 1fr; width:44px; height:44px; padding:0 }
+.jot-screen :is([data-piece=controls],[data-piece=image-footer]) button[data-arrow]::before {
+  content:""; width:20px; height:20px; background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round' d='M4 12h16m-7-7 7 7-7 7'/%3E%3C/svg%3E") center/contain no-repeat
+}
+.jot-screen [data-arrow=previous]:dir(ltr)::before,.jot-screen [data-arrow=next]:dir(rtl)::before { transform:scaleX(-1) }
+.jot-screen [data-piece=controls] [data-jot=slot] p { font-size:14px; color:inherit }
+.jot-screen [data-piece=controls] [data-piece=playback] { font-size:14px }
+.jot-screen [data-piece=indicators] { display:flex; justify-content:safe center; overflow:auto; scrollbar-width:thin; padding-block:4px }
+.jot-screen [data-piece=indicators] button {
+  box-shadow:none; border:0; border-radius:8px; padding:0; min-height:44px; min-width:44px;
+  display:grid; place-items:center; background:none;
+}
+.jot-screen [data-piece=indicators] button::after { content:""; width:8px; height:8px; border-radius:12px; background:var(--line) }
+.jot-screen [data-piece=indicators] button[aria-current=true]::after { width:20px; background:var(--action) }
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes jot-enter { from { opacity:0; translate:0 5px } }
+  @keyframes jot-side { from { opacity:.25; translate:20% 0 } }
+  @keyframes jot-start { from { opacity:.25; translate:-20% 0 } }
+  @keyframes jot-rise { from { opacity:.2; translate:0 15% } }
+  @keyframes jot-fade { from { opacity:0 } }
+  .jot-screen [data-piece=panel]:not([hidden]), .jot-screen [data-piece=panel-body]:not([hidden]),
+  .jot-screen [data-jot=disclosure] > [data-piece=content]:not([hidden]) { animation:jot-enter .17s ease-out }
+  .jot-screen dialog[data-layer=drawer][open] { animation:jot-side .22s cubic-bezier(.16,.76,.3,1) }
+  .jot-screen dialog[data-layer=drawer][open][data-edge=start] { animation-name:jot-start }
+  .jot-screen dialog[data-layer=drawer][open][data-edge=start]:dir(rtl) { animation-name:jot-side }
+  .jot-screen dialog[data-layer=drawer][open]:not([data-edge=start],[data-edge=bottom]):dir(rtl) { animation-name:jot-start }
+  .jot-screen dialog[data-layer=drawer][open][data-edge=bottom] { animation-name:jot-rise }
+  .jot-screen dialog[open]::backdrop { animation:jot-fade .18s ease-out }
+  .jot-screen [data-jot=disclosure] > button::after { transition:transform .19s ease }
+  .jot-screen [data-piece=indicators] button::after { transition:width .19s ease,background-color .19s ease }
+  .jot-screen [data-drag] { transition:opacity .12s }
+  .jot-screen progress::-webkit-progress-value { transition:width .22s ease }
+}
+@media (forced-colors:active) {
+  .jot-screen [data-piece=indicators] button::after { border:1px solid ButtonText }
+  .jot-screen button:is([data-compact],[data-arrow])::before,.jot-screen button[data-compact]::after { forced-color-adjust:none; background:ButtonText }
+  .jot-screen button:is([aria-selected=true],[aria-current]) { outline:2px solid Highlight }
+}
+
+/* Carousel navigation, adaptive drawers, grouped disclosure and tab layouts.
+   Each layout keeps the same pieces, focus order and named style overrides. */
+.jot-screen [data-jot=carousel][data-variant=snap] > [data-piece=rail] > * {
+  flex-basis:var(--item-width,82%); max-width:min(100%,var(--item-width,82%))
+}
+.jot-screen [data-jot=carousel][data-variant=gallery] [data-piece=indicators] {
+  padding:5px; gap:7px; min-width:0; scrollbar-width:none
+}
+.jot-screen [data-jot=carousel][data-variant=gallery] [data-piece=dot] {
+  min-width:44px; height:44px; flex:none; padding:3px; color:var(--sub); font-weight:650;
+  background:var(--paper); border:1px solid var(--stroke); border-radius:12px
+}
+.jot-screen [data-jot=carousel][data-variant=gallery] [data-piece=dot][aria-current] {
+  background:var(--filter); color:var(--action); outline:2px solid currentColor; outline-offset:1px
+}
+.jot-screen [data-jot=carousel][data-variant=gallery] [data-piece=dot]:focus-visible { outline:3px solid var(--focus); outline-offset:2px }
+.jot-screen [data-jot=carousel][data-variant=gallery] [data-piece=dot]::after { display:none }
+.jot-screen [data-piece=dot] img { width:50px; height:36px; object-fit:cover; border-radius:8px }
+.jot-screen [data-piece=counter] {
+  color:var(--sub); font:650 14px/1.3 var(--sans); font-variant-numeric:tabular-nums;
+  white-space:nowrap; padding:7px 12px; border-radius:18px; background:var(--well)
+}
+.jot-screen [data-piece=controls] { min-width:0 }
+.jot-screen [data-piece=controls] > :is([data-piece=next],[data-piece=previous],[data-piece=playback]) { flex:none; max-width:40% }
+.jot-screen [data-piece=controls]:has([data-piece=playback]:not([hidden])) { flex-wrap:wrap }
+.jot-screen [data-piece=controls]:has([data-piece=playback]:not([hidden])) [data-piece=indicators] {
+  flex:1 1 44px; min-width:44px
+}
+.jot-screen dialog[data-layer=drawer][data-edge=bottom] {
+  width:min(var(--jot-vw,100vw),var(--jot-panel-width,520px))
+}
+.jot-screen dialog[data-layer=drawer][data-presentation=floating] {
+  --inset-drawer:12px;
+  height:fit-content; max-height:calc(var(--jot-vh,100dvh) - 2 * var(--inset-drawer));
+  width:min(calc(var(--jot-vw,100vw) - 2 * var(--inset-drawer)),var(--jot-panel-width,350px));
+  margin:auto; margin-inline-end:var(--inset-drawer); border-radius:var(--jot-panel-radius,24px);
+  box-shadow:0 18px 44px #0a1d3640,0 2px 5px #0a1d362b,inset 0 1px var(--rim)
+}
+.jot-screen dialog[data-layer=drawer][data-presentation=floating][data-edge=start] {
+  margin-inline:auto; margin-inline-start:var(--inset-drawer)
+}
+.jot-screen dialog[data-layer=drawer][data-presentation=floating][data-edge=bottom] {
+  margin-inline:auto; margin-bottom:max(var(--inset-drawer),env(safe-area-inset-bottom))
+}
+.jot-screen dialog[data-layer=drawer][data-presentation=full] {
+  margin:0; width:var(--jot-vw,100vw); max-width:var(--jot-vw,100vw);
+  height:var(--jot-vh,100dvh); max-height:var(--jot-vh,100dvh);
+  padding-inline:max(20px,calc((var(--jot-vw,100vw) - 560px)/2));
+  border:none; border-radius:0; align-content:start; box-shadow:none;
+}
+.jot-screen dialog[data-layer=drawer][data-presentation=full][data-contained] { border-radius:0 0 20px 20px }
+.jot-screen dialog[data-layer=drawer][data-presentation=full]::before { display:none }
+.jot-screen dialog[data-layer=drawer][data-presentation=full]:has(> [data-piece=title]:not([hidden])) {
+  grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:10px
+}
+.jot-screen dialog[data-layer=drawer][data-presentation=full] > [data-piece=content] { grid-column:1/-1; grid-row:2 }
+.jot-screen dialog[data-layer=drawer][data-presentation=full] > [data-piece=title]:not([hidden]) ~ [data-piece=dismiss] {
+  grid-area:1/2; margin:0; max-width:100%; padding-inline:13px
+}
+.jot-screen dialog[data-layer=drawer] > button[data-piece=dismiss]:not([data-compact]) {
+  color:var(--action); background:var(--cta); border:1px solid var(--cta-border); box-shadow:var(--cta-shadow)
+}
+.jot-screen [data-jot=accordion]:is([data-variant=plain],[data-variant=cards]) {
+  background:none; padding:0; border:none; border-radius:0; box-shadow:none
+}
+.jot-screen [data-jot=accordion][data-variant=plain] > [data-jot=disclosure] { border-radius:0 }
+.jot-screen [data-jot=accordion][data-variant=plain] > [data-jot=disclosure] > button { padding-inline:2px }
+.jot-screen [data-jot=accordion][data-variant=cards] { gap:11px }
+.jot-screen [data-jot=accordion][data-variant=cards] > [data-jot=disclosure] {
+  background:var(--raised); border:1px solid var(--rim); border-radius:var(--panel-radius,16px); box-shadow:var(--cta-shadow)
+}
+.jot-screen [data-jot=accordion][data-variant=cards] > [data-jot=disclosure]:has(> button[aria-expanded=true]) {
+  background:var(--sheet); border-color:var(--cta-border)
+}
+@media (hover:hover) {
+  .jot-screen [data-jot=accordion][data-variant=cards] > [data-jot=disclosure]:has(> button:enabled:hover) {
+    border-color:var(--cta-border)
+  }
+}
+.jot-screen [data-jot=accordion][data-variant=cards] > [data-jot=disclosure]:has(> button:enabled:active) {
+  background:var(--accent-bg); border-color:var(--action); box-shadow:none
+}
+.jot-screen [data-jot=tabs]:is([data-variant=underline],[data-variant=pills],[data-variant=tiles]) > [data-piece=tablist] {
+  padding:0; background:none; box-shadow:none; border:0; gap:6px; border-radius:0
+}
+.jot-screen [data-jot=tabs][data-variant=underline] > [data-piece=tablist] {
+  gap:0; box-shadow:none; position:relative
+}
+.jot-screen [data-jot=tabs][data-variant=underline] > [data-piece=tablist]::before {
+  content:""; position:absolute; inset:auto 0 0; height:1px; background:var(--stroke)
+}
+.jot-screen [data-jot=tabs][data-variant=underline] > [data-piece=tablist] > button {
+  box-shadow:none; background:none; border:0; border-radius:0; position:relative; font-weight:590
+}
+.jot-screen [data-jot=tabs][data-variant=underline] > [data-piece=tablist] > button[aria-selected=true] { color:var(--action); font-weight:720 }
+.jot-screen [data-jot=tabs][data-variant=underline] > [data-piece=tablist] > button[aria-selected=true]::after {
+  content:""; position:absolute; inset:auto 7px 0; height:3px; background:currentColor; border-radius:4px 4px 0 0
+}
+.jot-screen [data-jot=tabs][data-variant=pills] > [data-piece=tablist] > button { border-radius:99px; padding-inline:12px; background:var(--well); border-color:transparent }
+.jot-screen [data-jot=tabs][data-variant=pills] > [data-piece=tablist] > button[aria-selected=true] {
+  background:var(--brand-fill); color:var(--brand-text); border-color:var(--action); box-shadow:none
+}
+.jot-screen [data-jot=tabs][data-variant=tiles] > [data-piece=tablist] > button {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:12px;
+  min-height:56px; background:var(--sheet); border:1px solid var(--stroke); border-radius:var(--control-radius,14px); font-weight:620
+}
+.jot-screen [data-jot=tabs][data-variant=tiles] > [data-piece=tablist] > button[aria-selected=true] {
+  color:var(--action); background:var(--filter); border-color:var(--cta-border); box-shadow:inset 0 0 0 1px var(--cta-border)
+}
+.jot-screen [data-jot=tabs][data-variant] > [data-piece=tablist] > button:focus-visible { outline-offset:-4px }
+.jot-screen [data-jot=pagination][data-variant=compact] > [data-piece=numbers] { display:none }
+.jot-screen [data-jot=pagination][data-variant=compact] > [data-piece=page-count] { display:block; white-space:nowrap; min-width:max-content }
+.jot-screen [data-jot=pagination][data-variant=compact] > button { min-width:44px; min-height:44px }
+@media (hover:hover) {
+  .jot-screen [data-jot=tabs][data-variant] > [data-piece=tablist] > button:enabled:not([aria-selected=true]):hover {
+    color:var(--action); background-color:var(--accent-bg)
+  }
+}
+@media (forced-colors:active) {
+  .jot-screen [data-jot=tabs][data-variant] > [data-piece=tablist] > button[aria-selected=true] { outline:2px solid Highlight; outline-offset:-3px }
+}
+
+/* Full-screen images use the top layer, including inside clipped phone previews. */
+.jot-screen [data-jot=carousel]:has(> [data-piece=expand]) { position:relative }
+.jot-screen [data-piece=rail] img[data-jot=image] {
+  display:block; object-fit:cover; object-position:center; border-radius:var(--control-radius,14px)
+}
+.jot-screen [data-piece=rail] > img[data-jot=image] { min-height:0; max-height:min(66vh,680px) }
+.jot-screen [data-jot=carousel]:is([data-variant=gallery],[data-variant=spotlight],[data-variant=slideshow])
+  > [data-piece=rail] > img[data-jot=image] { aspect-ratio:1.78 }
+.jot-screen [data-cover]:not([data-control]) { cursor:zoom-in }
+.jot-screen [data-cover] :is(a,button,[data-control]) { cursor:pointer }
+.jot-screen [data-jot=carousel] > button[data-piece=expand],
+.jot-screen [data-piece=viewer] [data-piece=image-stage] button {
+  display:grid; place-items:center; width:44px; height:44px; min-height:44px; flex:none;
+  border:1px solid #edf3ff63; color:#fff; padding:0; border-radius:50%; background:#101c30a8;
+  box-shadow:0 1px 5px #0a14232b,inset 0 1px #ffffff14; backdrop-filter:blur(10px);
+}
+.jot-screen [data-jot=carousel] > button[data-piece=expand] {
+  position:absolute; inset-inline-end:12px; top:12px; z-index:1
+}
+.jot-screen [data-jot=carousel] > button[data-piece=expand]:enabled:hover,
+.jot-screen [data-piece=viewer] [data-piece=image-stage] button:enabled:hover { background:#233951df; border-color:white }
+.jot-screen [data-jot=carousel] > button[data-piece=expand]:focus-visible,
+.jot-screen [data-piece=viewer] button:focus-visible { outline:3px solid white; outline-offset:2px; box-shadow:0 0 0 6px #15283c }
+.jot-screen dialog[data-piece=viewer] {
+  position:fixed; inset:0; width:100%; height:100%; height:100dvh; max-width:none; max-height:none;
+  border:0; padding:0; margin:0; background:#0b1320; color:white; color-scheme:dark;
+  overscroll-behavior:contain; overflow:hidden; font:inherit; letter-spacing:0
+}
+.jot-screen dialog[data-piece=viewer]::backdrop { background:#0b1320 }
+.jot-screen [data-piece=image-stage] {
+  --view-edge:clamp(12px,3.8vmin,32px);
+  position:relative; width:100%; height:100%; overflow:hidden; background:#0b1320;
+  user-select:none; -webkit-user-select:none
+}
+.jot-screen [data-piece=image-backdrop] {
+  position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+  transform:scale(1.22); filter:blur(42px) saturate(.8); opacity:.28; pointer-events:none
+}
+.jot-screen [data-piece=image-area] {
+  position:absolute; inset:0; overflow:hidden; display:grid; grid-template:minmax(0,1fr) / minmax(0,1fr); place-items:center;
+  overscroll-behavior:contain; touch-action:pinch-zoom; direction:ltr
+}
+.jot-screen [data-piece=image-area] img[data-piece=image] {
+  display:block; width:100%; height:100%; max-width:none; min-height:0; object-fit:contain;
+  pointer-events:none; -webkit-user-drag:none
+}
+.jot-screen [data-piece=image-area][data-zoom] {
+  display:block; place-items:start; overflow:auto; touch-action:pan-x pan-y pinch-zoom;
+  cursor:grab; scrollbar-width:none
+}
+.jot-screen [data-piece=image-area][data-zoom]:active { cursor:grabbing }
+.jot-screen [data-piece=image-stage][data-quiet] :is([data-piece=image-header],[data-piece=image-footer]) { opacity:0 }
+.jot-screen [data-piece=image-stage][data-quiet] button { pointer-events:none }
+@media (prefers-reduced-motion:no-preference) {
+  .jot-screen :is([data-piece=image-header],[data-piece=image-footer]) { transition:opacity .16s }
+}
+.jot-screen [data-piece=image-header], .jot-screen [data-piece=image-footer] {
+  position:absolute; inset-inline:0; top:0; display:flex; align-items:center; gap:10px;
+  padding:calc(var(--view-edge) + env(safe-area-inset-top,0px)) calc(var(--view-edge) + env(safe-area-inset-right,0px))
+    24px calc(var(--view-edge) + env(safe-area-inset-left,0px));
+  background:linear-gradient(180deg,#0b1320cc,transparent); pointer-events:none
+}
+.jot-screen [data-piece=image-footer] {
+  bottom:0; top:auto; justify-content:space-between; padding-block:24px calc(var(--view-edge) + env(safe-area-inset-bottom,0px));
+  background:linear-gradient(0deg,#0b1320e3,transparent)
+}
+.jot-screen [data-piece=image-stage] button { pointer-events:auto }
+.jot-screen [data-piece=image-stage] [data-piece=position] {
+  margin-inline-end:auto; color:#f4f8ff; font:650 15px/1.3 var(--sans); letter-spacing:.04em;
+  font-variant-numeric:tabular-nums; text-shadow:0 1px 6px #041021; white-space:nowrap
+}
+.jot-screen [data-piece=image-stage] [data-piece=caption] {
+  color:white; text-align:center; margin:auto; font:650 clamp(16px,3.2vmin,22px)/1.35 var(--sans);
+  text-shadow:0 1px 6px #041021; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical;
+  -webkit-line-clamp:2; overflow:hidden
+}
+@media (forced-colors:active) {
+  .jot-screen [data-piece=image-stage] svg, .jot-screen button[data-piece=expand] svg { color:ButtonText }
+}
+
+/* Expanded carousels. A single viewer keeps the same controls and shortcuts
+   when the author changes the presentation. */
+.jot-screen [data-piece=image-description] { flex:1; min-width:0; display:grid; grid-template-columns:minmax(0,1fr); justify-items:center }
+.jot-screen [data-piece=image-stage] [data-piece=position] {
+  border-radius:100px; padding:8px 13px; background:#0914219c; border:1px solid #f2f6ff29
+}
+.jot-screen [data-piece=image-stage] [data-piece=image-footer] button[data-arrow] {
+  width:52px; height:52px
+}
+.jot-screen [data-piece=image-stage] [data-piece=image-footer] button[data-arrow]::before {
+  width:24px; height:24px
+}
+.jot-screen [data-piece=image-stage][data-viewer=full] [data-piece=image-footer] button[data-arrow] {
+  width:60px; height:60px; background:#101c30b8
+}
+.jot-screen [data-piece=image-stage][data-viewer=full] [data-piece=image-footer] button[data-arrow]::before {
+  width:28px; height:28px
+}
+.jot-screen [data-piece=image-stage] [data-piece=image-footer] button[data-arrow]:enabled:hover { background:#17253c }
+.jot-screen [data-piece=image-stage] [data-piece=image-footer] button[data-arrow]:disabled { opacity:.36 }
+@media (min-width:680px), (orientation:landscape) and (min-width:490px) {
+  .jot-screen [data-viewer=full] [data-piece=image-footer] { position:static; padding:0 }
+  .jot-screen [data-viewer=full] [data-piece=image-footer] button[data-arrow] {
+    position:absolute; top:50%; transform:translateY(-50%); z-index:1
+  }
+  .jot-screen [data-viewer=full] button[data-arrow=previous] { inset-inline-start:calc(var(--view-edge) + env(safe-area-inset-left,0px)) }
+  .jot-screen [data-viewer=full] button[data-arrow=next] { inset-inline-end:calc(var(--view-edge) + env(safe-area-inset-right,0px)) }
+  .jot-screen [data-viewer=full] [data-piece=image-description] {
+    position:absolute; inset:auto 0 0; padding:60px var(--view-edge) calc(var(--view-edge) + env(safe-area-inset-bottom,0px));
+    background:linear-gradient(0deg,#08101ed9,transparent)
+  }
+  .jot-screen [data-viewer=full] [data-piece=image-footer] button[data-arrow] { width:68px; height:68px }
+}
+
+/* The lightbox leaves the surrounding page visible, even on phones.
+   Reserve the bottom bar before fitting the photo's natural aspect ratio. */
+.jot-screen dialog[data-piece=viewer][data-viewer=lightbox] {
+  display:grid; place-items:center; background:transparent;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)
+}
+.jot-screen dialog[data-piece=viewer][data-viewer=lightbox]::backdrop {
+  background:#081320a6; backdrop-filter:blur(6px)
+}
+.jot-screen [data-piece=image-stage][data-viewer=lightbox] {
+  --box-edge:clamp(12px,4vmin,42px); --box-foot:76px;
+  --box-max:calc(100dvh - 2 * var(--box-edge) - var(--box-foot) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  --box-width:min(960px,calc(100vw - 2 * var(--box-edge) - env(safe-area-inset-right) - env(safe-area-inset-left)));
+  --box-image-height:min(var(--box-max),max(160px,calc(var(--box-width) / var(--photo-ratio,2))));
+  width:min(var(--box-width),max(284px,calc(var(--box-max) * var(--photo-ratio,2))));
+  height:calc(var(--box-image-height) + var(--box-foot)); border-radius:clamp(16px,3vmin,26px);
+  box-shadow:0 22px 88px #03091266,0 0 0 1px #ffffff42; isolation:isolate
+}
+.jot-screen [data-viewer=lightbox] [data-piece=image-area] { bottom:var(--box-foot) }
+.jot-screen [data-viewer=lightbox] [data-piece=image-header] { padding:12px 14px 22px; gap:7px }
+.jot-screen [data-viewer=lightbox] [data-piece=image-footer] {
+  background:var(--sheet); color:var(--ink); padding:10px 16px; height:var(--box-foot)
+}
+.jot-screen [data-viewer=lightbox] [data-piece=image-footer] [data-piece=caption] {
+  color:var(--ink); text-shadow:none; font-size:clamp(16px,2.2vmin,20px); letter-spacing:-.025em
+}
+.jot-screen [data-piece=image-stage][data-viewer=lightbox] [data-piece=image-footer] button[data-arrow] {
+  color:var(--ink); background:var(--sheet); border-color:var(--line); width:44px; height:44px; box-shadow:none
+}
+.jot-screen [data-viewer=lightbox] [data-piece=image-footer] button[data-arrow]:enabled:hover {
+  color:var(--action); background:var(--accent-bg); border-color:var(--action)
+}
+.jot-screen [data-piece=image-stage][data-viewer=lightbox][data-quiet] [data-piece=image-footer] { opacity:1 }
+.jot-screen [data-piece=image-stage][data-viewer=lightbox][data-quiet] [data-piece=image-footer] button { pointer-events:auto }
+
+.jot-screen [data-viewer=filmstrip] [data-piece=image-footer] {
+  background:linear-gradient(transparent,#070d19e6); padding-top:44px
+}
+.jot-screen [data-viewer=filmstrip] [data-piece=image-description] { gap:10px }
+.jot-screen [data-piece=filmstrip] {
+  display:flex; justify-content:safe center; gap:8px; max-width:100%; overflow:auto; overscroll-behavior:contain;
+  pointer-events:auto; padding:6px; scroll-padding-inline:6px; scrollbar-width:none
+}
+.jot-screen [data-piece=image-stage] [data-piece=filmstrip] button[data-piece=thumbnail] {
+  width:clamp(48px,12vmin,104px); height:clamp(44px,8vmin,68px); border:0; border-radius:10px;
+  opacity:.72; overflow:hidden; background:#151b26; padding:0; box-shadow:none; display:block
+}
+.jot-screen [data-piece=filmstrip] button[data-piece=thumbnail] img { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none }
+.jot-screen [data-piece=image-stage] [data-piece=filmstrip] button[data-piece=thumbnail]:is([aria-current],:hover,:focus-visible) { opacity:1 }
+.jot-screen [data-piece=image-stage] [data-piece=filmstrip] button[data-piece=thumbnail][aria-current] {
+  outline:2px solid white; outline-offset:2px
+}
+.jot-screen [data-piece=image-stage] [data-piece=filmstrip] button[data-piece=thumbnail]:focus-visible { box-shadow:0 0 0 4px #97cfff }
+.jot-screen [data-piece=image-stage][data-quiet] :is([data-piece=filmstrip],[data-piece=filmstrip] button,[data-piece=image-footer] button) { pointer-events:none }
+
+.jot-screen [data-viewer=details] [data-piece=image-footer] {
+  background:linear-gradient(transparent, #091321e6 68%); padding-top:clamp(60px,15vh,220px);
+  display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:12px; align-items:end
+}
+.jot-screen [data-viewer=details] [data-piece=image-description] {
+  grid-row:1; grid-column:1; justify-items:start; gap:9px; text-shadow:0 1px 6px #07101d; align-self:center
+}
+.jot-screen [data-viewer=details] [data-piece=image-description] [data-piece=caption] {
+  margin:0; font-weight:740; font-size:clamp(26px,5.5vmin,54px); line-height:1.09; letter-spacing:-.045em; text-align:start
+}
+.jot-screen [data-piece=image-kicker] {
+  font:650 clamp(12px,1.9vmin,16px)/1.3 var(--sans); color:#fcfdff; letter-spacing:.08em; text-transform:uppercase;
+  max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap
+}
+.jot-screen [data-piece=image-details] {
+  color:#edf3fc; font:520 clamp(14px,2vmin,18px)/1.4 var(--sans); display:flex;
+  gap:6px clamp(14px,3.5vmin,32px); flex-wrap:wrap; overflow-wrap:anywhere; max-height:4.3em; overflow:hidden
+}
+.jot-screen [data-piece=image-details] > span { display:inline-flex; gap:7px; align-items:center }
+.jot-screen [data-viewer=details] [data-piece=image-footer] button[data-arrow=previous] { grid-column:2 }
+.jot-screen [data-viewer=details] [data-piece=image-footer] button[data-arrow=next] { grid-column:3 }
+@media (max-width:540px) and (min-height:440px) {
+  .jot-screen [data-viewer=details] [data-piece=image-footer] {
+    grid-template-columns:1fr auto auto; gap:18px 10px; padding-inline:22px
+  }
+  .jot-screen [data-viewer=details] [data-piece=image-description] { grid-column:1/-1; gap:8px }
+  .jot-screen [data-viewer=details] [data-piece=image-footer] button[data-arrow=previous] { grid-column:1 }
+}
+@media (max-width:360px), (max-height:460px) {
+  .jot-screen [data-viewer=filmstrip] [data-piece=image-footer] { gap:4px }
+  .jot-screen [data-viewer=filmstrip] [data-piece=image-description] { gap:3px }
+  .jot-screen [data-piece=image-stage]:is([data-viewer=filmstrip],[data-viewer=details]) [data-piece=image-footer] button[data-arrow] { width:44px; height:44px }
+  .jot-screen [data-piece=image-stage][data-viewer=lightbox] { --box-foot:64px }
+  .jot-screen [data-piece=image-details] { gap:6px 12px; font-size:13px; max-height:3em }
+}

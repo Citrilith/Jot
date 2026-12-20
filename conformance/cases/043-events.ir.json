@@ -1,0 +1,76 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "button",
+      "variant": "secondary",
+      "on": {
+        "press": {
+          "action": "handleSignup"
+        }
+      },
+      "content": [
+        "Sign up"
+      ]
+    },
+    {
+      "tag": "form",
+      "on": {
+        "submit": {
+          "action": "saveForm"
+        }
+      },
+      "children": [
+        {
+          "tag": "field",
+          "attrs": {
+            "type": "text"
+          },
+          "on": {
+            "change": {
+              "action": "validate"
+            },
+            "blur": {
+              "action": "save"
+            }
+          }
+        },
+        {
+          "tag": "field",
+          "attrs": {
+            "type": "search"
+          },
+          "on": {
+            "input": {
+              "action": "filter"
+            },
+            "focus": {
+              "action": "showSuggestions"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "tag": "button",
+      "variant": "secondary",
+      "on": {
+        "press": {
+          "action": "addToCart",
+          "args": [
+            42,
+            "tote"
+          ]
+        }
+      },
+      "content": [
+        "Add"
+      ]
+    }
+  ]
+}

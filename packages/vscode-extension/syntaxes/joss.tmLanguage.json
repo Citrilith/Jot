@@ -1,0 +1,40 @@
+{
+  "name": "Joss",
+  "scopeName": "source.joss",
+  "patterns": [
+    { "include": "#comments" },
+    { "name": "entity.name.class.joss", "match": "\\.[A-Za-z_][\\w-]*(?=[ \\t]*\\[)" },
+    {
+      "name": "meta.properties.joss",
+      "begin": "\\[",
+      "end": "\\]",
+      "patterns": [
+        { "include": "#comments" },
+        {
+          "match": "([A-Za-z_][\\w-]*)(?:\\^([\\w-]+))?[ \\t]*(=)",
+          "captures": {
+            "1": { "name": "entity.other.attribute-name.joss" },
+            "2": { "name": "support.constant.breakpoint.joss" },
+            "3": { "name": "keyword.operator.assignment.joss" }
+          }
+        },
+        {
+          "name": "string.quoted.double.joss",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [{ "name": "constant.character.escape.joss", "match": "\\\\." }]
+        },
+        { "name": "constant.numeric.joss", "match": "-?\\d+(?:\\.\\d+)?(?:px|rem|em)?\\b" },
+        { "name": "support.constant.token.joss", "match": "[A-Za-z_][\\w-]*" }
+      ]
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.block.joss", "begin": "%\\{", "end": "\\}%|%\\}" },
+        { "name": "comment.line.percent.joss", "begin": "%", "end": "$" }
+      ]
+    }
+  }
+}

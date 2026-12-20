@@ -1,0 +1,6 @@
+% Draft §8.2: jotl.config.jot applies to every file (here: 091-project-config.config.jot).
+>> document:
+  > flex [dir=col dir^phablet=row]:
+    > text: Uses the project breakpoint "phablet" <
+  <
+<< document

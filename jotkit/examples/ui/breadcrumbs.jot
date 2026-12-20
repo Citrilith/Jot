@@ -1,0 +1,50 @@
+>> script:
+  state place = "Opal Cove"
+  derive onCoast = place == "Opal Cove" || place == "Amber Dunes"
+  derive onTrail = onCoast || place == "Juniper Ridge"
+  derive region = if onCoast { "Coast" } else { "Hills" }
+  action visit(name: String) { place = name }
+<< script
+
+>> document:
+  > breadcrumbs [separator="›"]:
+    ~ if (&place != "Walks"):
+      > button.link [on.press=@visit("Walks")]: Walks <
+    ~<
+    ~ if (&onTrail):
+      > button.link [on.press=@visit(&region)]: &region <
+    ~<
+    > text: &place <
+  < breadcrumbs
+  ~ if (&place == "Walks"):
+    > heading.2: Explore by region <
+    > button.ghost [part="cove" class="accent" aria.label="Explore the coast" on.press=@visit("Coast")]: /> strong: Coast </ /> span: 2 seaside walks </ <
+    > button.ghost [part="ridge" class="accent" aria.label="Explore the hills" on.press=@visit("Hills")]: /> strong: Hills </ /> span: 1 summit walk </ <
+  ~ else if (&place == "Coast"):
+    > heading.2: Seaside walks <
+    > button.ghost [part="cove" class="accent" aria.label="Open Opal Cove" on.press=@visit("Opal Cove")]: /> strong: Opal Cove </ /> span: 2.4 km · 45 min </ <
+    > button.ghost [part="dunes" class="accent" aria.label="Open Amber Dunes" on.press=@visit("Amber Dunes")]: /> strong: Amber Dunes </ /> span: 3.1 km · 1 hr </ <
+  ~ else if (&place == "Hills"):
+    > heading.2: Summit walks <
+    > button.ghost [part="ridge" class="accent" aria.label="Open Juniper Ridge" on.press=@visit("Juniper Ridge")]: /> strong: Juniper Ridge </ /> span: 5.8 km · 2 hr 15 min </ <
+  ~ else if (&place == "Opal Cove"):
+    > card.flat [part="cove"]:
+      > heading.2: &place <
+      > text: A short loop past the lighthouse. <
+    < card
+  ~ else if (&place == "Amber Dunes"):
+    > card.flat [part="dunes"]:
+      > heading.2: &place <
+      > text: A boardwalk through the beach grass. <
+    < card
+  ~ else:
+    > card.flat [part="ridge"]:
+      > heading.2: &place <
+      > text: A pine forest climb to the summit. <
+    < card
+  ~<
+<< document
+
+>> style:
+  .accent [fontWeight=semibold]
+<< style

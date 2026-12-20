@@ -1,0 +1,52 @@
+>> script [type=jot]:
+  import { account } from "./feed.jots"
+  import { ApiError } from "app/api"
+  state showActivity = true
+  derive welcome = "Hello, " + account.displayName
+  action toggle() { showActivity = !showActivity }
+<< script
+
+>> document:
+  ~> boundary:
+    > heading.1: &welcome <
+    !> field [key=&account.user.id label="Note"]
+    ~> boundary:
+      > card [part="notifications" gap=sm]:
+        > heading.2: Notifications <
+        ~> for (&account.notifications as $notice):
+          > text: $notice.title <
+        <~
+      < card
+    ~> loading:
+      > text: Loading notifications… <
+    ~> refreshing:
+      > text: Checking notifications… <
+    ~> catch (error: ApiError):
+      > text [aria.live=polite]: $error.message <
+      > button [on.press=@retry]: Retry notifications <
+    <~
+    > button [on.press=@toggle]: {if &showActivity { "Hide activity" } else { "Show activity" }} <
+    ~> if (&showActivity):
+      ~> boundary:
+        > card [part="activity" gap=sm]:
+          > heading.2: Activity <
+          ~> for (&account.activity as $entry):
+            > text: $entry.title <
+          <~
+        < card
+      ~> loading:
+        > text: Loading activity… <
+      ~> catch (error: ApiError):
+        > text [aria.live=polite]: $error.message <
+        > button [on.press=@resource.retry]: Retry activity <
+      <~
+    <~
+  ~> loading:
+    > text: Loading profile… <
+  ~> refreshing:
+    > text: Updating profile… <
+  ~> catch (error: ApiError):
+    > text [aria.live=polite]: $error.message <
+    > button [on.press=@retry]: Retry profile <
+  <~
+<< document

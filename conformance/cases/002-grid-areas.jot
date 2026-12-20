@@ -1,0 +1,20 @@
+% Draft §6.1 named areas, with a fixed height so flex rows share it (D8b, D8d).
+>> document:
+  > grid.fixed [
+    cols="fixed 250px | flex"
+    rows="fixed 60px | flex | fixed 80px"
+    areas="
+      nav header
+      nav main
+      nav footer
+    "
+    fill=600px
+    gap=sm
+    data.testid="grid"
+  ]:
+    > nav [area=nav data.testid="nav"]: Navigation <
+    > header [area=header data.testid="header"]: Header <
+    > main [area=main data.testid="main"]: Main content <
+    > footer [area=footer data.testid="footer"]: Footer <
+  < grid.fixed
+<< document

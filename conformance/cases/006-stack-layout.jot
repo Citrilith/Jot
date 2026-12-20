@@ -1,0 +1,15 @@
+% stack behaviour checked by the renderer tests: size from unpinned children, pin and align (D9).
+>> document:
+  > stack [data.testid="stack"]:
+    !> image [src="hero.jpg" alt="Hero" ratio=2 data.testid="img"]
+    > [pin=fill data.testid="scrim"]:
+      > text: Scrim <
+    <
+    > button.primary [pin=top-right data.testid="tr"]: Sale <
+    > text [pin=bottom-left data.testid="bl"]: Caption <
+  <
+  > stack [align=center data.testid="centered"]:
+    !> image [src="wide.jpg" alt="Wide" ratio=3]
+    > text [data.testid="mid"]: Centered by the stack <
+  <
+<< document

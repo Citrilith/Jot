@@ -1,0 +1,5 @@
+% Draft §5.6 and D26: strings, numbers, booleans, references and escapes.
+>> document:
+  > button [data.double="say \"hi\"" data.single='it\'s' data.bracket="a ] b" data.num=29.99 data.int=100 data.yes=true]: Literals <
+  > text: A literal \> sigil, a literal \% sign, 50% off and a trailing \< <
+<< document

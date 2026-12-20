@@ -1,0 +1,14 @@
+% Closer recovery: mismatched names and variants, stray closers, unclosed blocks.
+>> document:
+  > section:
+    > card:
+      > text: inside <
+    < section
+  <
+  > grid.flow [cols=2]:
+    > card: x <
+  < grid.fixed
+  <
+  > card:
+    > text: never closed <
+<< document

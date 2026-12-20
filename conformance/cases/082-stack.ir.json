@@ -1,0 +1,92 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "stack",
+      "children": [
+        {
+          "tag": "image",
+          "attrs": {
+            "src": "hero.jpg"
+          }
+        },
+        {
+          "tag": "bare",
+          "attrs": {
+            "class": "overlay"
+          },
+          "children": [
+            {
+              "tag": "heading",
+              "variant": "1",
+              "content": [
+                "Welcome"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "stack",
+      "attrs": {
+        "align": "center"
+      },
+      "children": [
+        {
+          "tag": "image",
+          "attrs": {
+            "src": "hero.jpg",
+            "alt": "Hero"
+          }
+        },
+        {
+          "tag": "bare",
+          "attrs": {
+            "pin": "fill"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Scrim"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "flat",
+          "attrs": {
+            "pin": "top-right"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Sale"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "text",
+          "variant": "body",
+          "attrs": {
+            "pin": "bottom"
+          },
+          "content": [
+            "Caption"
+          ]
+        }
+      ]
+    }
+  ]
+}

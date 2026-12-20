@@ -1,0 +1,230 @@
+{
+  "jotl": "0.5",
+  "breakpoints": {
+    "tablet": 640,
+    "desktop": 1024,
+    "wide": 1440
+  },
+  "children": [
+    {
+      "tag": "carousel",
+      "variant": "snap",
+      "attrs": {
+        "gap": "md",
+        "item-width": 200
+      },
+      "data": {
+        "testid": "snap"
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "s1"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "One"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "s2"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Two"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "s3"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Three"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "s4"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Four"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "s5"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Five"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "s6"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Six"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "s7"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Seven"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "carousel",
+      "variant": "slideshow",
+      "attrs": {
+        "controls": true,
+        "indicators": true
+      },
+      "data": {
+        "testid": "show"
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "slide1"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Slide one"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "slide2"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Slide two is taller"
+              ]
+            },
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "It has two paragraphs"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "carousel",
+      "attrs": {
+        "gap": "sm"
+      },
+      "data": {
+        "testid": "free"
+      },
+      "children": [
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "f1"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "Short"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "card",
+          "variant": "elevated",
+          "data": {
+            "testid": "f2"
+          },
+          "children": [
+            {
+              "tag": "text",
+              "variant": "body",
+              "content": [
+                "A much longer card title that is wide enough to be capped"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

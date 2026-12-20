@@ -1,0 +1,9 @@
+% D33: data references in text, inline content and numeric path segments.
+>> meta [title=&shop.name]
+>> document:
+  > heading: &shop.name <
+  > text: Welcome back, &user.firstName. <
+  > text: First item: &items.0.title (&items.0.priceLabel). <
+  > text: Note: &user.note <
+  > text: {&user.firstName} has {&items.length} items. <
+<< document

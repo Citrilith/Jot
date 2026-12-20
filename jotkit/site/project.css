@@ -1,0 +1,37 @@
+* { box-sizing:border-box }
+body { margin:0; min-height:100svh; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  background:var(--paper); font:500 14px/1.5 var(--sans); color:var(--light); -webkit-font-smoothing:antialiased }
+#app { min-height:0; padding:19px 22px 36px }
+.tools, #notice { width:calc(100% - 44px); max-width:1100px; margin-inline:auto }
+.tools { display:flex; align-items:center; gap:12px; padding-block:23px 11px }
+.word { display:flex; align-items:center; gap:4px; font-size:23px; letter-spacing:-.05em; font-weight:750 }
+.word::before { content:""; width:34px; height:34px; background:var(--logo-light) center/contain no-repeat }
+.tools button, #forget button { font:650 14px/1.3 var(--sans); color:var(--gold); border:1px solid transparent; background:none;
+  display:inline-flex; align-items:center; gap:9px; border-radius:11px; padding:9px 11px; min-height:40px; cursor:pointer }
+.tools button:hover,#forget button:hover { background:var(--filter); border-color:var(--filter-border) }
+button:focus-visible { outline:3px solid var(--focus); outline-offset:2px }
+#source::after { content:""; width:16px; height:16px; background:currentColor; mask:var(--i-download) center/contain no-repeat }
+#remember { margin-left:auto; color:var(--muted) }
+#remember::after { content:""; width:36px; height:21px; border-radius:13px; border:1px solid #879db2;
+  background:radial-gradient(circle 7px at 9px 50%,var(--muted) 98%,transparent) var(--paper); box-shadow:var(--press) }
+#remember[aria-checked=true] { color:var(--gold) }
+#remember[aria-checked=true]::after { background:radial-gradient(circle 7px at 25px 50%,var(--brand-text) 98%,transparent) var(--gold); box-shadow:none; border-color:var(--gold) }
+#remember:disabled { opacity:.6; cursor:default }
+#notice { color:var(--muted); font-size:13px; margin-block:0; text-align:right }
+#forget { max-width:min(90vw,390px); color:var(--light); background:var(--paper);
+  padding:25px; border:none; border-radius:19px; box-shadow:0 26px 75px #12203442 }
+#forget::backdrop { background:#12203460 }
+#forget h2 { letter-spacing:-.03em; font-size:21px; margin:0 }
+#forget p { color:var(--muted) }
+#forget form { display:flex; gap:15px; justify-content:flex-end; margin-top:22px }
+#forget [value=remove] { color:var(--danger-ink); border-color:var(--danger-border); background:var(--danger-bg) }
+@media(max-width:524px) {
+  #app { padding:16px 18px 31px }
+  .tools, #notice { width:calc(100% - 36px) }
+  .tools { gap:4px; padding-block:11px 7px; border-bottom:1px solid var(--stroke) }
+  #notice:not(:empty) { text-align:left; margin-top:12px }
+  .tools button { font-size:13px; gap:5px; padding-inline:4px }
+  .word { font-size:20px; gap:1px }
+  .word::before { width:28px; height:28px }
+}
+@media(max-width:345px) { .word { font-size:0 } }

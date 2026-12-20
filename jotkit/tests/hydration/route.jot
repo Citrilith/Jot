@@ -1,0 +1,23 @@
+>> meta [title="Guides" description="Field guides & essays" lang="en-GB"]
+>> props:
+  title: String
+  page: String
+  body: String
+  next: String
+<< props
+>> script:
+  import Header from "./layout/Header.jot"
+<< script
+>> document:
+  > Header [title="Field notes"]: <
+  > main [key=&page]:
+    > heading.2 [id="story"]: &title <
+    > text: &body <
+    > link [url=&next]: Next guide <
+    > link [url="#notes"]: Jump to notes <
+    > section [id="notes"]:
+      > heading.3: Notes <
+      > link [url="/guides/tides?edition=2#story"]: Read about tides <
+    < section
+  < main
+<< document
