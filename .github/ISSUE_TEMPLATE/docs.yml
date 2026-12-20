@@ -1,0 +1,42 @@
+name: Improve documentation
+description: Report an unclear step, broken link or missing example.
+labels: ["documentation","triage"]
+body:
+  - type: markdown
+    attributes:
+      value: "This is a public report. Use sample data and omit secrets. [Report security issues privately](https://github.com/Citrilith/Jot/security/advisories/new)."
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which area is involved?
+      options:
+        - Jot markup
+        - JotScript
+        - Joss
+        - JotData
+        - JotKit and hosts
+        - CLI and packages
+        - Editor tools
+        - Documentation
+        - Other or unsure
+    validations:
+      required: true
+  - type: input
+    id: page
+    attributes:
+      label: "Which guide, command or topic?"
+    validations:
+      required: true
+  - type: textarea
+    id: gap
+    attributes:
+      label: "Where did you get stuck?"
+      description: "Tell us what you expected to learn or which step failed."
+    validations:
+      required: true
+  - type: textarea
+    id: fix
+    attributes:
+      label: "Suggested wording or example"
+    validations:
+      required: false

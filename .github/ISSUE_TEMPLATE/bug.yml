@@ -1,0 +1,50 @@
+name: Report a bug
+description: Show how to reproduce unexpected behavior.
+labels: ["bug","triage"]
+body:
+  - type: markdown
+    attributes:
+      value: "This is a public report. Use sample data and omit secrets. [Report security issues privately](https://github.com/Citrilith/Jot/security/advisories/new)."
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which area is involved?
+      options:
+        - Jot markup
+        - JotScript
+        - Joss
+        - JotData
+        - JotKit and hosts
+        - CLI and packages
+        - Editor tools
+        - Documentation
+        - Other or unsure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Version and platform"
+      description: "Include the Jot commit or version, OS, and browser or editor when relevant."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "How can we reproduce it?"
+      description: "Share a minimal example with sample data, commands and steps."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: "What did you expect?"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: "What happened?"
+      description: "Include the exact error if available. Remove private paths."
+    validations:
+      required: true
