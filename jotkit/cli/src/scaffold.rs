@@ -31,6 +31,7 @@ Supply a new or existing folder. Existing files are never replaced.
 With --yes the defaults are my-app and the app template. An unqualified
 folder in a non-interactive script keeps the original counter example.
 In the wizard, press Enter for a default or type :quit to cancel.
+Use . for this folder or ~/ for your home folder in a folder prompt.
 "#;
 
 #[derive(Default)]
@@ -102,6 +103,40 @@ fn folder(input: &str) -> Result<PathBuf> {
     } else {
         path
     })
+}
+
+// A terminal prompt has no shell to expand a home prefix. Treat the rest
+// literally, including spaces, quotes and dollar signs.
+fn prompt_path(input: &str) -> Result<PathBuf> {
+    let mut path = folder(input)?;
+    if let Ok(suffix) = path.strip_prefix("~") {
+        let home = std::env::home_dir()
+            .filter(|home| home.is_absolute())
+            .ok_or("Could not find your home folder. Enter a full path instead.")?;
+        path = home.join(suffix);
+    }
+    files::check_folder(&path)?;
+    Ok(path)
+}
+
+fn choose_folder(retry: bool) -> Result<Option<PathBuf>> {
+    let (message, default) = if retry {
+        ("Choose another folder, or press Enter to cancel", "")
+    } else {
+        ("Folder (new, existing, or . for here)", "my-app")
+    };
+    loop {
+        let Some(input) = ask(message, default)? else {
+            return Ok(None);
+        };
+        if input.is_empty() {
+            return Ok(None);
+        }
+        match prompt_path(&input) {
+            Ok(path) => return Ok(Some(path)),
+            Err(error) => println!("  {error}"),
+        }
+    }
 }
 
 fn default_title(path: &Path) -> String {
@@ -232,17 +267,26 @@ pub fn run(init: bool, args: Vec<String>) -> Result<()> {
     if guided {
         println!("\n  Jot 0.6  •  New project\n  Press Enter to accept a default, or type :quit to cancel.\n");
     }
+    let explicit_name = opts.name.is_some();
     let default_folder = opts.folder.is_none();
-    let path=match opts.folder {
-        Some(p)=>p,
-        None if guided=>loop{
-            let Some(s)=ask("Folder (new, existing, or . for here)","my-app")? else{return cancelled()};
-            match folder(&s).and_then(|p|{files::check_folder(&p)?;Ok(p)}) {
-                Ok(p)=>break p,Err(e)=>println!("  {e}"),
-            }
-        },
-        None if opts.yes || opts.dry=>PathBuf::from("my-app"),
-        None=>return Err("Choose a folder with jot new my-app, use jot new . here, or pass --interactive for guided setup.".into()),
+    let mut path = match opts.folder {
+        Some(p) => p,
+        None if guided => {
+            let Some(choice) = choose_folder(false)? else {
+                return cancelled();
+            };
+            choice
+        }
+        None if opts.yes || opts.dry => PathBuf::from("my-app"),
+        None => {
+            return Err(concat!(
+                "Run jot new in a terminal or supply a destination.\n",
+                "  jot new my-app --yes     Create a checklist in my-app\n",
+                "  jot new . --yes          Use the current folder\n",
+                "  jot new --interactive    Answer prompts on standard input",
+            )
+            .into())
+        }
     };
     files::check_folder(&path)?;
     let suggested = default_title(&path);
@@ -268,10 +312,24 @@ pub fn run(init: bool, args: Vec<String>) -> Result<()> {
             };
             k
         }
-        None if opts.yes || default_folder || init || path == Path::new(".") => "app".into(),
+        None if opts.yes || explicit_name || default_folder || init || path == Path::new(".") => {
+            "app".into()
+        }
         None => "counter".into(),
     };
-    let plan = files::Plan::prepare(&path, &kind, &title)?;
+    let plan = loop {
+        match files::Plan::prepare(&path, &kind, &title) {
+            Ok(plan) => break plan,
+            Err(error) if guided && !init => {
+                println!("\n  {error}");
+                let Some(choice) = choose_folder(true)? else {
+                    return cancelled();
+                };
+                path = choice;
+            }
+            Err(error) => return Err(error),
+        }
+    };
     let display = if path == Path::new(".") {
         "current folder".to_owned()
     } else {
@@ -286,6 +344,10 @@ pub fn run(init: bool, args: Vec<String>) -> Result<()> {
     }
     if plan.kept.contains(&".gitignore") {
         println!("  Check that your ignore rules cover /build/.");
+    }
+    let target = templates::target(&kind);
+    if !target.is_empty() {
+        println!("  The web preview needs Rust, Cargo and wasm32-unknown-unknown.");
     }
     if opts.dry {
         println!("\nDry run. Nothing was written.");
@@ -311,12 +373,9 @@ pub fn run(init: bool, args: Vec<String>) -> Result<()> {
     } else {
         format!(" {}", shell_arg(&path.to_string_lossy()))
     };
-    let target = templates::target(&kind);
     println!("\nCreated and checked {title}. Start the preview with\n\n  {cmd} dev{dir}{target}\n");
     if !target.is_empty() {
-        println!(
-            "  This starter needs Rust, Cargo and wasm32-unknown-unknown. Check with {cmd} doctor."
-        );
+        println!("  Run {cmd} doctor to check web build support.");
     }
     println!(
         "  Edit {}. Run {cmd} test{dir} with Rust and Cargo.",

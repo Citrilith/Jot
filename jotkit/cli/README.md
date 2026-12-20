@@ -8,7 +8,7 @@ The complete app compiler calls Cargo to build generated Rust.
 
 ## Start a project
 
-Run `jot new` in your terminal. The wizard asks for a folder and a display name, offers templates and examples, then lists the files it will add. Press Enter to accept a default. Type `:quit` to cancel. The CLI checks the generated entry and test structure. It leaves the server stopped until you run the printed command.
+Run `jot new` in your terminal. The wizard asks for a folder and a display name, offers templates and examples, then lists the files it will add. Press Enter to accept a default. Type `:quit` to cancel. You can enter a path beginning with `~/` at the folder prompt. If project files conflict, `jot new` lets you choose a different folder and keeps your project name and starter. Press Enter at that retry prompt to cancel. `jot init` always stays in the current folder. The CLI checks the generated entry and test structure. It leaves the server stopped until you run the printed command.
 
 | Goal | Command |
 | --- | --- |
@@ -24,7 +24,7 @@ Each choice includes `main.jot`, a strict `jotkit.jd` with a fresh local app ID,
 
 **Existing folders.** Setup will use ordinary directories already present, including `tests/`. It looks for conflicts before writing and refuses to replace source, a test with the same name, an existing manifest or project overrides. Setup leaves Git history and existing ignore rules alone. Check your own `.gitignore` for `/build/`. If `README.md` already exists, the guide uses `JOT-START.md`. If both exist, setup skips the guide. No dependency install, Git initialization, browser or account is required.
 
-**Scripts.** Supply a folder and `--template` or `--example` to skip the wizard. With `--yes`, the default template is `app` and the default folder is `my-app`. For compatibility, a bare `jot new folder` in a non-interactive script still selects `counter`. `jot new .` and `jot init` use `app` without a terminal. Use `--interactive` to request the prompts explicitly. Piping `jot new --list` produces one example name per line.
+**Scripts.** Supply a folder and `--template` or `--example` to skip the wizard. With `--yes`, the default template is `app` and the default folder is `my-app`. Supplying `--name` without a template in a script selects `app`. For compatibility, a bare `jot new folder` in a non-interactive script still selects `counter`. `jot new .` and `jot init` use `app` without a terminal. Use `--interactive` to request the prompts explicitly. Piping `jot new --list` produces one example name per line.
 
 ## Project files
 
@@ -41,7 +41,7 @@ Use `jot check` on a Jot screen (`.jot`), JotScript module (`.jots`), Joss style
 
 ### Run interaction tests
 
-`jot test` runs [headless JD scenarios](TESTING.md) against the compiled local screen. The default counter starter includes an example. Use `jot test --case tests/counter.test.jd --json` for a single case. This build uses Rust and Cargo. A prebuilt native test host can run without them.
+`jot test` runs [headless JD scenarios](TESTING.md) against the compiled local screen. The default app starter includes a checklist test. Use `jot test --case tests/checklist.test.jd --json` for a single case. This build uses Rust and Cargo. A prebuilt native test host can run without them.
 
 ### Check results in other tools
 

@@ -3,6 +3,8 @@ use super::*;
 fn dialogue(w: &Work, args: &[&str], input: &str) -> String {
     let mut child = w
         .command(args)
+        .env("HOME", &w.0)
+        .env("USERPROFILE", &w.0)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -61,6 +63,42 @@ fn setup_guides_new_folders_and_can_stop_before_writing() {
     let text = dialogue(&w, &["new", "another", "-i"], "\n4\npairs\n\n");
     assert!(text.contains("tests/pairs.test.jd"));
     assert!(w.read("another/main.jot").contains("Make ten"));
+}
+
+#[test]
+fn wizard_can_keep_a_starter_and_choose_a_new_folder_after_conflicts() {
+    let w = Work::new();
+    fs::create_dir(w.0.join("old")).unwrap();
+    w.write("old/main.jot", "keep this file");
+    let stop = dialogue(&w, &["new", "-i"], "old\nMy plan\n2\n\n");
+    assert!(stop.contains("Choose another folder") && stop.contains("Cancelled"));
+    assert_eq!(fs::read_dir(&w.0).unwrap().count(), 1);
+    let text = dialogue(
+        &w,
+        &["new", "-i"],
+        "old\nMy plan\n2\nold/main.jot\n~/New plan\ny\n",
+    );
+    assert!(text.contains("already exists") && text.contains("--target web"));
+    assert_eq!(text.matches("Choose a number or name").count(), 1);
+    assert_eq!(w.read("old/main.jot"), "keep this file");
+    assert_eq!(fs::read_dir(w.0.join("old")).unwrap().count(), 1);
+    assert!(!w.0.join("~").exists());
+    assert!(w.read("New plan/main.jot").contains("My plan"));
+    assert!(w.0.join("New plan/components/TaskRow.jot").is_file());
+    w.run(&["check", "New plan"], true);
+}
+
+#[test]
+fn script_name_selects_a_customized_app_and_init_never_redirects() {
+    let w = Work::new();
+    w.run(&["new", "name", "--name", "My named checklist"], true);
+    assert!(w.read("name/main.jot").contains("My named checklist"));
+    assert!(w.0.join("name/tests/checklist.test.jd").is_file());
+    w.write("main.jot", "already here");
+    let rejected = w.run(&["init", "-i", "--name", "A", "--template", "app"], false);
+    assert!(!String::from_utf8_lossy(&rejected.stdout).contains("Choose another folder"));
+    assert_eq!(w.read("main.jot"), "already here");
+    assert_eq!(fs::read_dir(&w.0).unwrap().count(), 2);
 }
 
 #[test]
