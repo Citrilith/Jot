@@ -12,7 +12,20 @@ If you have the **Jot 0.6 preview** executable, run `jot --version` first. On ma
 
 Need the executable? [Build it from this checkout](#build-the-jot-command) once. Project creation, checking, formatting, previews, documentation and behavior review run in the standalone executable. They need no Node, npm or Bun.
 
-Use a terminal in your projects folder. Choose an unused name for the counter.
+Run **`jot new`** in a terminal. Pick a folder and project name, choose a starter and review the files before creating them. Use **`jot new .`** or `jot init` inside an existing folder. Setup protects existing files.
+
+| Choose | What you get | Start from the project folder |
+| --- | --- | --- |
+| [App](jotkit/cli/starters/app/main.jot) | A checklist with state, a form, progress and an interaction test | `jot dev` |
+| [Components](jotkit/cli/starters/components/main.jot) | The same app with a reusable row, typed JotScript and a shared Joss stylesheet | `jot dev --target web` with Cargo and the Wasm target |
+| [Blank](jotkit/cli/starters/blank/main.jot) | A title and a test you can build on | `jot dev` |
+| Examples | Twenty small apps and controls with tests | `jot new --list` shows the names |
+
+Accept the defaults for an app in `my-app`. Run `jot dev my-app` and open the local address it prints. Try marking the second item done, then add another item. See [project setup](jotkit/cli/README.md#start-a-project) for scripts, dry runs and existing folders.
+
+### Follow the counter tutorial
+
+For this walkthrough, use the specific counter example in a new or existing folder.
 
 ```sh
 jot new my-counter --example counter

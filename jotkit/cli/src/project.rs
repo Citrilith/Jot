@@ -227,7 +227,7 @@ impl Inputs {
 
 pub fn new_app_id(path: &Path) -> Result<String> {
     let mut digest = Sha256::new();
-    digest.update(path.canonicalize()?.as_os_str().as_encoded_bytes());
+    digest.update(std::path::absolute(path)?.as_os_str().as_encoded_bytes());
     digest.update(
         SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)?

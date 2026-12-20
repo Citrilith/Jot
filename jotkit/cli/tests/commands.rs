@@ -1129,3 +1129,6 @@ echo '{"ok":true,"view":{"jotl":"0.6","children":[{"tag":"heading","content":["s
     );
     assert!(!output.contains("secret") && !output.contains("private"));
 }
+
+#[path = "commands/scaffold.rs"]
+mod scaffold;

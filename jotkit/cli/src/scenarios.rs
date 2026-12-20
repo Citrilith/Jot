@@ -27,7 +27,7 @@ Run tests/*.test.jd in filename order against a freshly built local Jot screen.
 Each case starts a new process. The ordinary build needs Rust and Cargo.
 Use --runner only with a trusted JotKit JSON-lines executable you built yourself.
 No project scripts or runner paths are loaded from a test or manifest.
-Run jot new my-counter to create an example with a test.
+Run jot new to create a project with a test.
 
 Select by text, tag, part, id, name, testid or typed row key.
 Assert with expect, absent, state, pending or idle.
@@ -148,6 +148,10 @@ fn cases(explicit: Option<&Path>, folder: &Path) -> Result<Vec<Scenario>> {
         });
     }
     Ok(result)
+}
+
+pub(crate) fn check_fixture(path: &Path) -> Result<()> {
+    cases(Some(path), Path::new(".")).map(|_| ())
 }
 
 fn prepare(opts: &TestOptions) -> Result<(PathBuf, Vec<Scenario>)> {

@@ -7,6 +7,7 @@ mod presentation;
 mod project;
 mod reference;
 mod review;
+mod scaffold;
 mod scenarios;
 mod server;
 mod tools;
@@ -14,8 +15,7 @@ mod web;
 
 use project::{Inputs, Project};
 use std::{
-    env, fs,
-    io::Write,
+    env,
     path::{Path, PathBuf},
 };
 
@@ -24,7 +24,9 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 const HELP: &str = r#"Jot 0.6 preview
 
   jot doctor [--json]
-  jot new <folder> [--example name] | jot new --list
+  jot new [folder] [--template app|components|blank | --example name]
+  jot new . | jot init                    Set up the current folder
+  jot new --list | jot new --help         Browse examples and setup options
     Apps: counter, profile, pairs, players, registration, market, launch, trails
     Controls: accordion, breadcrumbs, carousel, dialog, disclosure, drag,
               drawer, pagination, popover, tabs, toast, tooltip
@@ -82,7 +84,6 @@ struct Options {
     dir: Option<PathBuf>,
     shell: Option<PathBuf>,
     port: u16,
-    example: Option<String>,
     offline: bool,
     persist: bool,
     prerender: bool,
@@ -109,7 +110,6 @@ impl Options {
         let mut dir = None;
         let mut shell = None;
         let mut port = None;
-        let mut example = None;
         let (mut release, mut offline, mut persist) = (false, false, false);
         let mut prerender = false;
         let mut diagnostics = false;
@@ -132,15 +132,12 @@ impl Options {
                 "--json" if command == "check" => json = true,
                 "--ux" if command == "check" => ux = true,
                 "--deny-warnings" if command == "check" => deny_warnings = true,
-                "--example" if command == "new" => example = Some(value()?),
                 "--port" if server => port = Some(value()?.parse::<u16>()?),
                 "--target" | "-t" if build => target = Some(value()?),
                 "--out-dir" | "-o" if command == "build" || command == "docs" => {
                     dir = Some(PathBuf::from(value()?))
                 }
-                "--data" if command != "new" && command != "docs" => {
-                    data = Some(PathBuf::from(value()?))
-                }
+                "--data" if command != "docs" => data = Some(PathBuf::from(value()?)),
                 "--shell" if build => shell = Some(PathBuf::from(value()?)),
                 "--release" if build => release = true,
                 "--offline" if build => offline = true,
@@ -198,8 +195,7 @@ impl Options {
             && (prerender || !matches!(target.as_str(), "web" | "wasm" | "rust" | "native"))
         {
             return Err(
-                "Use review --fail-on-change to flag edits. Use --require-complete to flag unmatched sites.
-Use --skeletons with --target web, wasm, rust or native without --prerender."
+                "Use --skeletons with --target web, wasm, rust or native without --prerender."
                     .into(),
             );
         }
@@ -290,7 +286,6 @@ Use --skeletons with --target web, wasm, rust or native without --prerender."
             dir,
             shell,
             port: port.unwrap_or(4173),
-            example,
             offline,
             persist,
             prerender,
@@ -332,133 +327,14 @@ fn command_name() -> String {
     shell_arg(&env::args().next().unwrap_or_else(|| "jot".into()))
 }
 
-const STARTERS: &[(&str, &str)] = &[
-    ("counter", include_str!("../../examples/counter.jot")),
-    ("profile", include_str!("../../examples/profile.jot")),
-    ("players", include_str!("../../examples/players.jot")),
-    ("pairs", include_str!("../../examples/pairs.jot")),
-    (
-        "registration",
-        include_str!("../../examples/registration.jot"),
-    ),
-    ("market", include_str!("../../examples/market.jot")),
-    ("launch", include_str!("../../examples/launch.jot")),
-    ("trails", include_str!("../../examples/trails.jot")),
-    ("accordion", include_str!("../../examples/ui/accordion.jot")),
-    (
-        "breadcrumbs",
-        include_str!("../../examples/ui/breadcrumbs.jot"),
-    ),
-    ("carousel", include_str!("../../examples/ui/carousel.jot")),
-    ("dialog", include_str!("../../examples/ui/dialog.jot")),
-    (
-        "disclosure",
-        include_str!("../../examples/ui/disclosure.jot"),
-    ),
-    ("drag", include_str!("../../examples/ui/drag.jot")),
-    ("drawer", include_str!("../../examples/ui/drawer.jot")),
-    (
-        "pagination",
-        include_str!("../../examples/ui/pagination.jot"),
-    ),
-    ("popover", include_str!("../../examples/ui/popover.jot")),
-    ("tabs", include_str!("../../examples/ui/tabs.jot")),
-    ("toast", include_str!("../../examples/ui/toast.jot")),
-    ("tooltip", include_str!("../../examples/ui/tooltip.jot")),
-];
-
-fn create(opts: &Options) -> Result<()> {
-    let example = opts.example.as_deref().unwrap_or("counter");
-    let code = STARTERS
-        .iter()
-        .find(|(name, _)| *name == example)
-        .map(|(_, source)| *source)
-        .ok_or("Use jot new --list to see available examples.")?;
-    let path = &opts.file;
-    if path.symlink_metadata().is_ok() {
-        return Err(format!(
-            "{} already exists. Choose a new folder. Existing files were left alone.",
-            path.display()
-        )
-        .into());
-    }
-    let mut sources = vec![("main.jot", code)];
-    if example == "counter" {
-        sources.push((
-            "tests/counter.test.jd",
-            include_str!("../../tests/scenarios/counter.test.jd"),
-        ));
-    }
-    if example == "trails" {
-        sources.extend([
-            (
-                "trails/Walk.jots",
-                include_str!("../../examples/trails/Walk.jots"),
-            ),
-            (
-                "trails/Featured.jot",
-                include_str!("../../examples/trails/Featured.jot"),
-            ),
-            (
-                "trails/TrailCard.jot",
-                include_str!("../../examples/trails/TrailCard.jot"),
-            ),
-            (
-                "trails/guide.joss",
-                include_str!("../../examples/trails/guide.joss"),
-            ),
-        ]);
-    }
-    // Format only these new, embedded .jot files. Never rewrite an existing project.
-    let files = sources
-        .into_iter()
-        .map(|(file, source)| {
-            let text = if file.ends_with(".jot") {
-                project::starter(file, source)?
-            } else {
-                source.to_owned()
-            };
-            Ok((file, text))
-        })
-        .collect::<Result<Vec<_>>>()?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::create_dir(path)?;
-    if example == "counter" {
-        fs::create_dir(path.join("tests"))?;
-    }
-    // A new project must not inherit another app's local data just because
-    // both ran on the default development port and both used main.jot.
-    let preset = matches!(example, "launch" | "market").then_some(example);
-    let settings = project::starter_manifest(project::new_app_id(path)?, preset)?;
-    if example == "trails" {
-        fs::create_dir(path.join("trails"))?;
-    }
-    for (file, text) in files.into_iter().chain([
-        ("jotkit.jd", settings),
-        (".gitignore", "/build/\n".to_owned()),
-    ]) {
-        fs::File::create_new(path.join(file))?.write_all(text.as_bytes())?;
-    }
-    let target = if example == "trails" {
-        " --target web"
-    } else {
-        ""
-    };
-    println!(
-        "Created {}. Start the preview with\n\n  {} dev {}{target}",
-        path.display(),
-        command_name(),
-        shell_arg(&path.to_string_lossy())
-    );
-    Ok(())
-}
-
 fn run() -> Result<()> {
-    let mut args = env::args().skip(1);
+    let mut args = env::args().skip(1).peekable();
     let command = args.next().unwrap_or_else(|| "--help".into());
     match command.as_str() {
+        "help" if matches!(args.peek().map(String::as_str), Some("new" | "init")) => {
+            print!("{}", scaffold::HELP);
+            return Ok(());
+        }
         "help" | "--help" | "-h" => {
             print!("{HELP}");
             return Ok(());
@@ -471,7 +347,8 @@ fn run() -> Result<()> {
         "doctor" => return tools::doctor(args.collect()),
         "fmt" | "format" => return tools::format(args.collect()),
         "inspect" | "review" => return review::run(command == "inspect", args.collect()),
-        "new" | "check" | "docs" | "build" | "dev" | "serve" => (),
+        "new" | "init" => return scaffold::run(command == "init", args.collect()),
+        "check" | "docs" | "build" | "dev" | "serve" => (),
         _ => return Err("Unknown command. Run jot --help.".into()),
     }
     let args: Vec<_> = args.collect();
@@ -482,15 +359,8 @@ fn run() -> Result<()> {
         print!("{HELP}");
         return Ok(());
     }
-    if command == "new" && args == ["--list"] {
-        let mut names = STARTERS.iter().map(|(name, _)| *name).collect::<Vec<_>>();
-        names.sort_unstable();
-        println!("{}", names.join("\n"));
-        return Ok(());
-    }
     let opts = Options::parse(command, args.into_iter())?;
     match opts.command.as_str() {
-        "new" => create(&opts),
         "docs" => reference::generate(&opts.file, opts.dir.as_deref()),
         "serve" | "dev" => tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)

@@ -3,7 +3,7 @@
 `jot test` runs a local Jot 0.6 screen headlessly. It compiles the model for your computer with Cargo, then sends interactions to it using the same protocol as a native host. It runs without Node, Bun, a browser, a phone or a remote service. Use a trusted project and a local Rust toolchain. The first build can download Cargo dependencies. Use `--offline` once they are cached.
 
 ```sh
-jot new my-counter
+jot new my-counter --example counter
 cd my-counter
 jot test
 ```

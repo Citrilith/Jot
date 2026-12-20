@@ -1,0 +1,13 @@
+>> checklist
+  > steps
+    # [op: expect text: "1 of 2 complete"]
+    # [op: expect text: "Add item" disabled: true]
+    # [op: press text: Done]
+    # [op: expect text: "2 of 2 complete"]
+    # [op: edit name: task value: "  Bring a map  "]
+    # [op: press text: "Add item"]
+    # [op: expect name: task value: ""]
+    # [op: expect text: "Bring a map"]
+    # [op: expect text: "2 of 3 complete"]
+    # [op: press text: Done]
+    # [op: expect text: "3 of 3 complete"]

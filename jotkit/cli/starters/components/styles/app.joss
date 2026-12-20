@@ -1,0 +1,4 @@
+% Shared by the screen and task rows that import this sheet.
+.summary [color=muted fontSize=sm fontWeight=semibold]
+.list [gap=sm pad=md radius=lg]
+.row [gap=sm]

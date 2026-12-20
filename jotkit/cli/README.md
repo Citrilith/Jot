@@ -6,6 +6,26 @@ server uses Axum. You can start a project, check a file, run a single-screen
 preview and serve a data-backed page without installing Node, npm, Bun or Rust.
 The complete app compiler calls Cargo to build generated Rust.
 
+## Start a project
+
+Run `jot new` in your terminal. The wizard asks for a folder and a display name, offers templates and examples, then lists the files it will add. Press Enter to accept a default. Type `:quit` to cancel. The CLI checks the generated entry and test structure. It leaves the server stopped until you run the printed command.
+
+| Goal | Command |
+| --- | --- |
+| Set up this folder | `jot new .` or `jot init` |
+| Inspect the plan without writing | `jot new . --template components --dry-run` |
+| Create a working checklist | `jot new weekend --template app --name "Weekend plan"` |
+| Split that app into Jot, JotScript and Joss | `jot new weekend-ui --template components` |
+| Start with one heading | `jot new hello --template blank` |
+| Explore a small game | `jot new match --example pairs` |
+| List the examples | `jot new --list` |
+
+Each choice includes `main.jot`, a strict `jotkit.jd` with a fresh local app ID, a JD test under `tests/`, a local guide and a `/build/` ignore rule in new projects. The components starter also includes `components/TaskRow.jot`, `logic/tasks.jots` and `styles/app.joss`. Open the guide for a first edit. After entering the folder, run `jot check` and `jot dev`. For `components` and the `trails` example, use `jot dev --target web` and `jot build --target web`. Run `jot doctor` to check for Cargo and the WebAssembly target.
+
+**Existing folders.** Setup will use ordinary directories already present, including `tests/`. It looks for conflicts before writing and refuses to replace source, a test with the same name, an existing manifest or project overrides. Setup leaves Git history and existing ignore rules alone. Check your own `.gitignore` for `/build/`. If `README.md` already exists, the guide uses `JOT-START.md`. If both exist, setup skips the guide. No dependency install, Git initialization, browser or account is required.
+
+**Scripts.** Supply a folder and `--template` or `--example` to skip the wizard. With `--yes`, the default template is `app` and the default folder is `my-app`. For compatibility, a bare `jot new folder` in a non-interactive script still selects `counter`. `jot new .` and `jot init` use `app` without a terminal. Use `--interactive` to request the prompts explicitly. Piping `jot new --list` produces one example name per line.
+
 ## Project files
 
 New projects use `jotkit.jd` by default. Existing `jotkit.json` projects continue to work. Keep one per directory. Quote the edition as `"0.6"` and keep each manifest self-contained. JotData imports and references are available in ordinary data files.
