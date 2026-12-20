@@ -1,4 +1,4 @@
-# Jot for the web
+# The native Jot command
 
 This preview includes a native Rust command, a compiler and an HTTP server. The
 compiler uses a bundled copy of the existing Jot 0.6 front end in QuickJS. The
@@ -32,6 +32,22 @@ The native CLI and `jotlang check --json` emit a JSON array on standard output. 
 Each diagnostic includes `code`, `severity`, `message`, `line`, `column`, `endLine` and `endColumn`. A diagnostic may include a `hint` and the affected `file`. Locations start at one, and the end is exclusive. JD errors point to the start of the affected line. An imported JD error identifies the imported file. Editor diagnostics use zero-based ranges and can link to that file.
 
 A template check without data verifies the source and its declarations. Pass a sample explicitly to exercise data-dependent checks. Checking a JD file alone permits concrete cycles. Passing it as template data also requires conversion to a JSON tree.
+
+## Check the toolchain and review edits
+
+```sh
+jot doctor
+jot new --list
+jot fmt main.jot --check
+jot inspect main.jot
+jot review before/main.jot after/main.jot --json
+```
+
+`jot doctor --json` reports local compiler and target availability. Missing Rust or Cargo returns status 1. Previews, checks and review still work. The doctor does not build an app, fetch dependencies or certify a device.
+
+`jot fmt` prints the formatted 0.6 source. Pass `--check` to fail on differences or `--write` to update a regular file. A standalone file needs `--edition 0.6`. The formatter will leave syntax errors for you to fix.
+
+[Inspect a screen or compare two versions](../tools/REVIEW.md) with their own project settings and imports. Use `--data` for a shared template sample, or pair `--before-data` with `--after-data`.
 
 ## Try the Mac preview
 

@@ -882,3 +882,63 @@ fn automatic_loading_is_opt_in_and_an_authored_fallback_wins() {
     let result = w.run(&args, false);
     assert!(String::from_utf8_lossy(&result.stderr).contains("local"));
 }
+
+#[test]
+fn discover_and_inspect_a_starter_with_no_external_tools() {
+    let w = Work::new();
+    let result = w.run(&["new", "--list"], true);
+    let names = String::from_utf8(result.stdout).unwrap();
+    assert!(names.lines().any(|n| n == "counter"));
+    assert_eq!(names.lines().count(), 20);
+    let tools = w.run(&["doctor", "--json"], false);
+    let info: Value = serde_json::from_slice(&tools.stdout).unwrap();
+    assert_eq!(info["preview"], true);
+    assert!(info["rustc"].is_null());
+    w.run(&["new", "music"], true);
+    let inspected = w.run(&["inspect", "music", "--json"], true);
+    let report: Value = serde_json::from_slice(&inspected.stdout).unwrap();
+    assert_eq!(report["profile"], "local");
+    assert!(!report["controls"].as_array().unwrap().is_empty());
+    let review = w.run(&["review", "music", "music/main.jot", "--json"], true);
+    let same: Value = serde_json::from_slice(&review.stdout).unwrap();
+    assert_eq!(same["changes"], json!([]));
+    assert_eq!(w.run(&["review", "music"], false).status.code(), Some(2));
+}
+
+#[test]
+fn formatter_prints_by_default_and_preserves_invalid_or_unselected_files() {
+    let w = Work::new();
+    let original = ">> document:\n> text: Notes <\n<<\n";
+    w.write("main.jot", original);
+    w.run(&["fmt", "main.jot", "--write"], false);
+    w.write("jotkit.jd", ">> jotkit [edition: \"0.6\" profile: local]");
+    let printed = w.run(&["fmt", "main.jot"], true);
+    w.run(&["fmt", "main.jot", "--check"], false);
+    w.run(&["fmt", "main.jot", "--check", "--write"], false);
+    assert_eq!(w.read("main.jot"), original);
+    w.run(&["fmt", "main.jot", "--write"], true);
+    assert_eq!(
+        w.read("main.jot"),
+        String::from_utf8(printed.stdout).unwrap()
+    );
+    w.run(&["fmt", "main.jot", "--check"], true);
+    let broken = ">> document:\n> text: Missing closers";
+    w.write("main.jot", broken);
+    w.run(&["fmt", "main.jot", "--write"], false);
+    assert_eq!(w.read("main.jot"), broken);
+}
+
+#[cfg(unix)]
+#[test]
+fn formatter_refuses_to_replace_linked_source() {
+    let w = Work::new();
+    let original = ">> document:\n> text: Linked <\n<<\n";
+    w.write("source.jot", original);
+    fs::hard_link(w.0.join("source.jot"), w.0.join("other.jot")).unwrap();
+    std::os::unix::fs::symlink("source.jot", w.0.join("alias.jot")).unwrap();
+    for path in ["alias.jot", "other.jot"] {
+        w.run(&["fmt", path, "--write", "--edition", "0.6"], false);
+    }
+    assert_eq!(w.read("source.jot"), original);
+    assert_eq!(w.read("other.jot"), original);
+}

@@ -10,10 +10,10 @@ import * as current from './v06'
 import { type StyleSettings, validateSettings } from './v06/presentation'
 import { servicePaths } from './jotscript/services'
 import { checkModule, compileLocal, type ModuleOptions } from './jotscript'
-import { inspectControls, type BehaviorSnapshot } from './tooling/behavior'
-import { type CheckCoverage, type Contracts } from './tooling/coverage'
-import { outline } from './tooling/symbols'
-import { captureSample } from './tooling/instances'
+import type { BehaviorSnapshot } from './tooling/behavior'
+import type { Contracts } from './tooling/coverage'
+import { reviewScreen } from './tooling/review'
+export { printable, formatInspection, formatReview } from './tooling/review-output'
 import { dataDiagnostic, fileDiagnostic, manifestDiagnostic } from './tooling/check'
 
 export type Edition = '0.5' | '0.6'
@@ -284,7 +284,6 @@ export function reviewProjectFile(path: string, options: ReviewOptions = {}): Be
   if (project.edition !== '0.6' || project.profile === 'document' || !path.endsWith('.jot')) {
     throw new ProjectError(path, 'Review requires a Jot 0.6 local or template screen.')
   }
-  const file = basename(path)
   const profile = project.profile
   const source = readTextFile(path)
   const settings = projectSettings(path, project)
@@ -300,34 +299,8 @@ export function reviewProjectFile(path: string, options: ReviewOptions = {}): Be
     return declarations.get(name)
   }
   const context = { ...settings, ...modules, ...schema, profile, strict: project.strict, readModule }
-  const result = profile === 'local'
-    ? compileLocal(source, { ...context, checkOnly: true })
-    : current.compileTemplate(source, context)
-  let problems = result.diagnostics
-  const canInspect = !problems.some(d => d.severity === 'error')
-  let sample: CheckCoverage['sample'] = 'none'
-  let view: current.IRDocument | undefined
-  const eventLocations = new WeakMap<current.IRAction, current.Span>()
-  if (canInspect && dataFile !== undefined && 'render' in result) {
-    let data: unknown
-    sample = 'rejected'
-    try { data = readDataFile(dataFile) }
-    catch (error) { problems = [...problems, dataDiagnostic(resolve(dataFile), error)] }
-    if (data !== undefined) {
-      const rendered = result.render(data, { eventLocations })
-      problems = rendered.diagnostics
-      if (rendered.ir) {
-        sample = 'checked'
-        view = rendered.ir
-      }
-    }
-  }
-  const diagnostics = problems.map(({file: other, code, severity, line, column, endLine, endColumn}) => ({
-    file: other ? basename(other) : file, code, severity, line, column, endLine, endColumn,
-  }))
-  if (!canInspect) return {profile, controls: [], diagnostics}
-  const {symbols} = outline(source, context)
-  const snapshot = {profile, diagnostics, ...inspectControls(source, file, profile, result.actions, symbols, schema, sample)}
-  if (view) captureSample(snapshot, view, eventLocations)
-  return snapshot
+  return reviewScreen(source, path, context, dataFile === undefined ? undefined : () => {
+    try { return { data: readDataFile(dataFile) } }
+    catch (error) { return { problems: [dataDiagnostic(resolve(dataFile), error)] } }
+  })
 }

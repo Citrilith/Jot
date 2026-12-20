@@ -4,12 +4,7 @@ The experimental reviewer compares the event bindings of two saved Jot 0.6 scree
 
 ## Try it
 
-Start in the repository root with Node.js 24. If the compiler dependencies are already installed, skip the install step.
-
-```sh
-npm ci --workspace jotlang --ignore-scripts
-npm run build --workspace jotlang
-```
+Use the [standalone Jot command](../../README.md#build-the-jot-command). The review commands work without Node or Cargo and never start the application.
 
 Create a scratch folder outside the repository with the following `jotkit.jd`.
 
@@ -38,8 +33,8 @@ Save this as `before.jot` next to the manifest.
 Copy it to `after.jot`, changing only `on.press=@undo` to `on.press=@confirm`. From the repository root, substitute the paths to your files.
 
 ```sh
-node jotkit/tools/review.mjs ../mixer/before.jot ../mixer/after.jot
-node jotkit/tools/review.mjs ../mixer/before.jot ../mixer/after.jot --json
+jot review ../mixer/before.jot ../mixer/after.jot
+jot review ../mixer/before.jot ../mixer/after.jot --json
 ```
 
 Expect **Action changed** for one matched site. The first action may write `volume`. The new action may write `prompt`. Try moving the button or changing only the wording. A moved line produces no change, and a wording edit produces **Label changed**.
@@ -49,8 +44,8 @@ For an existing project, use two complete checkouts. Each file uses its own proj
 ## Inspect one screen
 
 ```sh
-node jotkit/tools/review.mjs --inspect ../mixer/before.jot
-node jotkit/tools/review.mjs --inspect conformance/v06/scoreboard.jot --data conformance/v06/scoreboard.json --json
+jot inspect ../mixer/before.jot
+jot inspect conformance/v06/scoreboard.jot --data conformance/v06/scoreboard.json --json
 ```
 
 Inspection lists the types behind each value and the signatures behind event handlers. It reports whether the type came from a declaration, import, host contract or local inference. Unknown signatures and untyped reads remain visible. Usage locations refer to the screen markup. The tool does not infer an interface from an example payload.
@@ -62,8 +57,8 @@ Only a template accepts `--data`. A single JD or JSON sample can also be used fo
 Try the same sample with two templates, or compare two samples even if the template is unchanged.
 
 ```sh
-node jotkit/tools/review.mjs before/main.jot after/main.jot --data rows.jd
-node jotkit/tools/review.mjs before/main.jot after/main.jot --before-data old.jd --after-data new.jd --json
+jot review before/main.jot after/main.jot --data rows.jd
+jot review before/main.jot after/main.jot --before-data old.jd --after-data new.jd --json
 ```
 
 The `rendered` section matches events by the typed key path, named ancestors and the control's own identity. In a keyed row a unique element and event can stand alone. Give two buttons in the same row distinct parts. Name the roots of repeated components so that identical keys in different components stay separate. Missing or ambiguous ownership limits what can be compared.
@@ -83,6 +78,8 @@ The text report shows up to 12 rendered changes. JSON includes every site, its k
 The command exits `0` for valid comparisons, including edits and unmatched sites. It exits `1` for a failed check or unreadable project and `2` for invalid usage. A failed source check reports diagnostic codes and locations. Use the regular project checker for full messages. Setup and file errors go to standard error.
 
 ## Use from Node
+
+Maintainers can still run `node jotkit/tools/review.mjs before.jot after.jot` or `node jotkit/tools/review.mjs --inspect main.jot` after building the `jotlang` workspace. Both front ends use the same comparison and formatting functions.
 
 ```js
 import { compareBehavior, reviewProjectFile } from 'jotlang/project'
@@ -106,4 +103,4 @@ console.log(result.retargetedRows, result.changes, result.unmatched)
 
 Version 1 of the developer report uses `invalid` when diagnostics block comparison, `partial` when sites lack an identity or have ambiguous matches, and `compared` otherwise. Inspect `changes` and `unmatched` separately. JSON is for reading the result. Compare the original in-memory snapshots because serialized reports omit private comparison data.
 
-Run `npm test --workspace jotlang` and `node --test jotkit/tests/review.mjs` to check the implementation. This is a checkout tool. It leaves the Jot language, published document format and native CLI unchanged.
+Run `npm test --workspace jotlang` and `node --test jotkit/tests/review.mjs` to check the implementation. To run the same suite with an empty executable search path, set `JOT_NATIVE_REVIEW` to the native Jot executable. The developer report leaves language acceptance and document IR unchanged.

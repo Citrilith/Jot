@@ -11,7 +11,11 @@ import { validateSettings } from '../../packages/compiler/src/v06/presentation'
 import { formatDiagnostic } from '../../packages/compiler/src/v05/diagnostics'
 import { dataDiagnostic, fileDiagnostic, manifestDiagnostic } from '../../packages/compiler/src/tooling/check'
 
-declare function jotRead(ext: string, spec: string, from: string): string | undefined
+import { reviewScreen, type Sample } from '../../packages/compiler/src/tooling/review'
+import { compareBehavior } from '../../packages/compiler/src/tooling/behavior'
+import { printable, formatInspection, formatReview } from '../../packages/compiler/src/tooling/review-output'
+
+declare function jotRead(ext: string, spec: string, from: string, side: number): string | undefined
 declare function jotHash(text: string): string
 declare function jotLength(text: string): number
 declare function jotBytes(text: string): number
@@ -22,8 +26,70 @@ Object.assign(globalThis, {
   TextEncoder: class { encode(text: string) { return { length: jotBytes(text) } } },
 })
 
+function readModuleFile(ext: string, spec: string, from: string, side: number): ModuleSource | undefined {
+  const result = jotRead(ext, spec, from, side)
+  return result ? JSON.parse(result) : undefined
+}
+
+interface ProjectInput {
+  file: string
+  source: string
+  manifest: string
+  profile: 'local' | 'template' | 'document'
+  strict: boolean
+  config?: string
+  configPath?: string
+  style: unknown
+  services: unknown
+  sample?: Sample
+}
+
+function projectContext(entry: ProjectInput, side: number, sources?: Map<string,string>) {
+  const {file,profile,style,services,manifest,config,configPath,strict} = entry
+  function reader(ext: string) {
+    return (spec: string, from: string = file): ModuleSource | undefined => {
+      const dep = readModuleFile(ext, spec, from, side)
+      if (!dep) return
+      if (sources && profile === 'local' && (ext === 'jot' || ext === 'jots')) sources.set(dep.file,dep.source)
+      return dep
+    }
+  }
+  const tokens = validateSettings(style), paths = servicePaths(services)
+  const settings = { projectConfig: config ?? undefined, projectConfigPath: configPath ?? undefined,
+    style: tokens, readStyle: (spec: string, from?: string) =>
+      reader(spec.endsWith('.joss') ? 'joss' : 'jotstyle')(spec, from) }
+  function readService(name: string) {
+    const path = paths?.get(name)
+    if (path) return reader('json')(path, manifest)
+  }
+  const readScript = reader('jots')
+  const options = { ...settings, strict, profile, readModule: (spec: string) => readScript(spec)?.source }
+  return {settings,options,reader,readScript,readService}
+}
+
+// Do the complete comparison in one context. Private argument values and
+// declaration bodies never cross back to the host as serialized snapshots.
+function review(entries: ProjectInput[], json: boolean) {
+  const screens = entries.map((entry, side) => {
+    if (entry.profile === 'document') throw new Error('A review requires a local or template screen.')
+    const {options,reader,readScript,readService} = projectContext(entry,side)
+    const sample = entry.sample
+    return reviewScreen(entry.source, entry.file, {
+      ...options, profile:entry.profile, filename:entry.file, readScript, readService, readView:reader('jot'),
+    }, sample ? () => sample : undefined)
+  })
+  const first = screens[0]!
+  const report = screens[1] ? compareBehavior(first, screens[1]) : undefined
+  const failed = report ? report.status === 'invalid' : first.diagnostics.some(d=>d.severity==='error')
+  const output = json ? printable(JSON.stringify(report ?? {version:1,...first}))
+    : report ? formatReview(report) : formatInspection(first)
+  return JSON.stringify({ok:true, messages:[], failed, output})
+}
+
 function compile(input: string) {
-  const { source, file, name, root, mode, preset, config, configPath, strict, data, profile, style, services, manifest, skeletons } = JSON.parse(input)
+  const entry = JSON.parse(input)
+  const { source, file, name, root, mode, preset, config, data, profile, manifest, skeletons } = entry
+  if (mode === 'review') return review(entry.screens,entry.json)
   // Document only inputs visited by the checked module graph.
   const sources = mode === 'docs' ? new Map<string,string>([[file,source]]) : undefined
   if (mode === 'new-manifest') {
@@ -35,7 +101,7 @@ function compile(input: string) {
         return JSON.stringify({ ok:true, messages:[], value:parseProjectManifest(source, file) })
       }
       const doc = parseJotData(source, { filename:name, readFile(path) {
-        return reader('jd')('./' + path, file)?.source
+        return readModuleFile('jd', './' + path, file, 0)?.source
       } })
       return JSON.stringify({ ok:true, messages:[], value:mode === 'read-data' ? doc.project() : null })
     } catch (error) {
@@ -44,37 +110,20 @@ function compile(input: string) {
     }
   }
   if (mode === 'starter') {
-    const formatted = formatJot(source)
+    const formatted = formatJot(source, { configOnly: /(^|[/\\])jotl\.config\.jot$/.test(file) })
     return JSON.stringify({
       source: formatted.source,
       ok: !formatted.diagnostics.some(d => d.severity === 'error'),
       messages: formatted.diagnostics.map(d => formatDiagnostic(d, file)),
     })
   }
-  function reader(ext: string) {
-    return (spec: string, from: string = file): ModuleSource | undefined => {
-      const result = jotRead(ext, spec, from)
-      if (!result) return
-      const dep: ModuleSource = JSON.parse(result)
-      if (sources && profile === 'local' && (ext === 'jot' || ext === 'jots')) sources.set(dep.file,dep.source)
-      return dep
-    }
-  }
-  let tokens, paths
-  try { tokens = validateSettings(style); paths = servicePaths(services) }
+  let context: ReturnType<typeof projectContext>
+  try { context = projectContext(entry, 0, sources) }
   catch (error) {
     const diagnostic = fileDiagnostic(manifest, 'invalid-config', (error as Error).message)
     return JSON.stringify({ ok:false, diagnostics:[diagnostic], messages:[formatDiagnostic(diagnostic, file)] })
   }
-  const settings = { projectConfig: config ?? undefined, projectConfigPath: configPath ?? undefined,
-    style: tokens, readStyle: (spec: string, from?: string) =>
-      reader(spec.endsWith('.joss') ? 'joss' : 'jotstyle')(spec, from) }
-  function readService(name: string) {
-    const path = paths?.get(name)
-    if (path) return reader('json')(path, manifest)
-  }
-  const readScript = reader('jots')
-  const options = { ...settings, strict, profile, readModule: (spec: string) => readScript(spec)?.source }
+  const { settings, options, reader, readService, readScript } = context
   const schema = (deps: readonly ModuleSource[], rootLayout?: unknown) => {
     // Dev-only in-memory transfers. Persisted and release builds retain the
     // exact source identity, including imported modules and components.

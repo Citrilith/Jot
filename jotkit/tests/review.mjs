@@ -2,11 +2,12 @@ import { strict as assert } from 'node:assert'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const tool = fileURLToPath(new URL('../tools/review.mjs', import.meta.url))
+const native = process.env.JOT_NATIVE_REVIEW && resolve(process.env.JOT_NATIVE_REVIEW)
 const local = `>> script:
   state position = 0
   action advance() { position += 1 }
@@ -40,7 +41,11 @@ function fixture(t, profile = 'local') {
     return file
   }
   const run = (...args) => {
-    const result = spawnSync(process.execPath, [tool, ...args], { cwd: root, encoding: 'utf8', timeout: 10000 })
+    const cli = args[0] === '--inspect' ? ['inspect', ...args.slice(1)] : ['review', ...args]
+    const result = spawnSync(native || process.execPath, native ? cli : [tool, ...args], {
+      cwd: root, encoding: 'utf8', timeout: 10000,
+      env: native ? { ...process.env, PATH: join(root, 'no tools') } : process.env,
+    })
     assert.ifError(result.error)
     assert(!result.stdout.includes(root) && !result.stderr.includes(root))
     assert.doesNotMatch(result.stdout + result.stderr, /[\x1b\x9b\u202e]/)

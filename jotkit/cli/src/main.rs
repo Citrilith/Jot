@@ -6,7 +6,9 @@ mod prerender;
 mod presentation;
 mod project;
 mod reference;
+mod review;
 mod server;
+mod tools;
 mod web;
 
 use project::{Inputs, Project};
@@ -20,11 +22,15 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 
 const HELP: &str = r#"Jot 0.6 preview
 
-  jot new <folder> [--example name]
+  jot doctor [--json]
+  jot new <folder> [--example name] | jot new --list
     Apps: counter, profile, pairs, players, registration, market, launch, trails
     Controls: accordion, breadcrumbs, carousel, dialog, disclosure, drag,
               drawer, pagination, popover, tabs, toast, tooltip
+  jot fmt file.jot [--check | --write]
   jot check [project|file.jot|module.jots|sheet.joss|data.jd] [--data input.json|input.jd] [--json]
+  jot inspect [project|file.jot] [--data input.jd] [--json]
+  jot review before/main.jot after/main.jot [--data input.jd | --before-data a.jd --after-data b.jd] [--json]
   jot docs [project|file.jot|module.jots] [-o folder]
   jot dev [project|file.jot] [--persist] [--port 4173] [--target preview|web]
   jot build [project|file.jot] [--persist] [--data input.json|input.jd] [--target web|html|auto|preview|native|wasm|rust|ir] [-o folder]
@@ -309,31 +315,48 @@ fn command_name() -> String {
     shell_arg(&env::args().next().unwrap_or_else(|| "jot".into()))
 }
 
+const STARTERS: &[(&str, &str)] = &[
+    ("counter", include_str!("../../examples/counter.jot")),
+    ("profile", include_str!("../../examples/profile.jot")),
+    ("players", include_str!("../../examples/players.jot")),
+    ("pairs", include_str!("../../examples/pairs.jot")),
+    (
+        "registration",
+        include_str!("../../examples/registration.jot"),
+    ),
+    ("market", include_str!("../../examples/market.jot")),
+    ("launch", include_str!("../../examples/launch.jot")),
+    ("trails", include_str!("../../examples/trails.jot")),
+    ("accordion", include_str!("../../examples/ui/accordion.jot")),
+    (
+        "breadcrumbs",
+        include_str!("../../examples/ui/breadcrumbs.jot"),
+    ),
+    ("carousel", include_str!("../../examples/ui/carousel.jot")),
+    ("dialog", include_str!("../../examples/ui/dialog.jot")),
+    (
+        "disclosure",
+        include_str!("../../examples/ui/disclosure.jot"),
+    ),
+    ("drag", include_str!("../../examples/ui/drag.jot")),
+    ("drawer", include_str!("../../examples/ui/drawer.jot")),
+    (
+        "pagination",
+        include_str!("../../examples/ui/pagination.jot"),
+    ),
+    ("popover", include_str!("../../examples/ui/popover.jot")),
+    ("tabs", include_str!("../../examples/ui/tabs.jot")),
+    ("toast", include_str!("../../examples/ui/toast.jot")),
+    ("tooltip", include_str!("../../examples/ui/tooltip.jot")),
+];
+
 fn create(opts: &Options) -> Result<()> {
     let example = opts.example.as_deref().unwrap_or("counter");
-    let code = match example {
-        "counter" => include_str!("../../examples/counter.jot"),
-        "profile" => include_str!("../../examples/profile.jot"),
-        "players" => include_str!("../../examples/players.jot"),
-        "pairs" => include_str!("../../examples/pairs.jot"),
-        "registration" => include_str!("../../examples/registration.jot"),
-        "market" => include_str!("../../examples/market.jot"),
-        "launch" => include_str!("../../examples/launch.jot"),
-        "trails" => include_str!("../../examples/trails.jot"),
-        "accordion" => include_str!("../../examples/ui/accordion.jot"),
-        "breadcrumbs" => include_str!("../../examples/ui/breadcrumbs.jot"),
-        "carousel" => include_str!("../../examples/ui/carousel.jot"),
-        "dialog" => include_str!("../../examples/ui/dialog.jot"),
-        "disclosure" => include_str!("../../examples/ui/disclosure.jot"),
-        "drag" => include_str!("../../examples/ui/drag.jot"),
-        "drawer" => include_str!("../../examples/ui/drawer.jot"),
-        "pagination" => include_str!("../../examples/ui/pagination.jot"),
-        "popover" => include_str!("../../examples/ui/popover.jot"),
-        "tabs" => include_str!("../../examples/ui/tabs.jot"),
-        "toast" => include_str!("../../examples/ui/toast.jot"),
-        "tooltip" => include_str!("../../examples/ui/tooltip.jot"),
-        _ => return Err("Use jot --help to see available examples.".into()),
-    };
+    let code = STARTERS
+        .iter()
+        .find(|(name, _)| *name == example)
+        .map(|(_, source)| *source)
+        .ok_or("Use jot new --list to see available examples.")?;
     let path = &opts.file;
     if path.symlink_metadata().is_ok() {
         return Err(format!(
@@ -418,6 +441,9 @@ fn run() -> Result<()> {
             println!("jot {} preview", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        "doctor" => return tools::doctor(args.collect()),
+        "fmt" | "format" => return tools::format(args.collect()),
+        "inspect" | "review" => return review::run(command == "inspect", args.collect()),
         "new" | "check" | "docs" | "build" | "dev" | "serve" => (),
         _ => return Err("Unknown command. Run jot --help.".into()),
     }
@@ -427,6 +453,12 @@ fn run() -> Result<()> {
         .any(|arg| matches!(arg.as_str(), "--help" | "-h"))
     {
         print!("{HELP}");
+        return Ok(());
+    }
+    if command == "new" && args == ["--list"] {
+        let mut names = STARTERS.iter().map(|(name, _)| *name).collect::<Vec<_>>();
+        names.sort_unstable();
+        println!("{}", names.join("\n"));
         return Ok(());
     }
     let opts = Options::parse(command, args.into_iter())?;

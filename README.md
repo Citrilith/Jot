@@ -8,21 +8,23 @@ Build an app with a `.jot` screen, local state and typed actions. JotKit compile
 
 ## Build your first app
 
-Use Git, **Node.js 24** with npm, and [stable Rust with rustup](https://rustup.rs/). Use a terminal in the folder where you keep projects. The commands create sibling folders named `Jot` for the tools and `my-counter` for your app. Choose an unused app name.
+If you have the **Jot 0.6 preview** executable, run `jot --version` first. On macOS, `/usr/bin/jot` is a different program. Use `./jot` in the extracted folder or put the framework's directory first on your terminal's search path.
+
+Need the executable? [Build it from this checkout](#build-the-jot-command) once. Project creation, checking, formatting, previews, documentation and behavior review run in the standalone executable. They need no Node, npm or Bun.
+
+Use a terminal in your projects folder. Choose an unused name for the counter.
 
 ```sh
-git clone https://github.com/Citrilith/Jot.git
-cd Jot
-npm ci --workspace jotlang
-rustup target add wasm32-unknown-unknown
-npm run jot -- new ../my-counter --example counter
-npm run jot -- check ../my-counter/main.jot
-npm run jot -- build ../my-counter/main.jot --target web -o ../my-counter/build/main --release
+jot new my-counter --example counter
+cd my-counter
+jot check
+jot inspect
+jot build
 ```
 
-**Open `my-counter/build/main/index.html` in a browser.** Click **Add 2**. The count becomes **2** and the line below reads **Double is 4**. Click **Reset**. The page works offline once built.
+**Open `build/preview/index.html` in a browser.** Click **Add 2**. The count becomes **2** and the line below reads **Double is 4**. Click **Reset**. The page works offline.
 
-The install step builds the local CLI. The first web build can take a few minutes while Cargo downloads and compiles dependencies. Run the commands from `Jot`. If your npm settings skip installation scripts, run `npm run build:cli` before the first `npm run jot` command. Use `npm run jot -- doctor` to check your Rust setup.
+For live edits, run `jot dev` and open the printed local address. Save `main.jot` to rebuild. Stop the server with Ctrl+C. For an app with imports, stores or the full Rust compiler, use `jot dev --target web`. Run `jot doctor` to check your local Rust installation.
 
 ### Make it yours
 
@@ -41,18 +43,41 @@ Change `state step = 2` to `state step = 5`. Repeat the build command and reload
 
 `&step` reads a value. `@add` calls an action that changes `count`. The derived value `doubled` updates automatically. After one click you should see **5** and **Double is 10**.
 
-For live edits, run the following in `Jot` and open the printed local address. Save `main.jot` to rebuild. Stop the server with Ctrl+C.
+### Check a change
 
 ```sh
-npm run jot -- dev ../my-counter/main.jot --port 0
+jot fmt main.jot --check
+jot docs
+jot build --target web --release
 ```
+
+`jot fmt main.jot` prints a preview. Add `--write` to apply it. Open `build/docs/index.html` for your local API reference. The compiled web app is at `build/web/index.html`. Compiled targets require Rust and Cargo. A web build also requires `rustup target add wasm32-unknown-unknown`. The first Cargo build can take a few minutes.
+
+Use `jot review old/main.jot new/main.jot` to [compare two saved revisions](jotkit/tools/REVIEW.md). A review reports changes and any controls it cannot match. `jot check --json` returns diagnostics for a script or a build pipeline.
+
+## Build the Jot command
+
+Use Git, [stable Rust with rustup](https://rustup.rs/) and [Bun](https://bun.sh/) for the one-time source build. The commands below use a POSIX shell. They put the new executable first for this terminal session.
+
+```sh
+git clone https://github.com/Citrilith/Jot.git
+cd Jot
+rustup target add wasm32-unknown-unknown
+cargo build --locked --release --manifest-path jotkit/play/Cargo.toml --target wasm32-unknown-unknown
+cargo build --locked --release --manifest-path jotkit/cli/Cargo.toml
+export PATH="$PWD/jotkit/cli/target/release:$PATH"
+jot --version
+cd ..
+```
+
+See the [source build notes](jotkit/cli/README.md#building-the-compiler-from-source) for custom Cargo paths. On Windows use `jot.exe` from the release folder. The [contributor workflow](CONTRIBUTING.md) also builds the TypeScript tools, which still cover 0.5 migration and Apple app packaging.
 
 ## Try a four-file app
 
-[Trail log](examples/trail) tracks walking distance. Build it and open `Jot/build/trail/index.html`. Press **Add a loop** to go from 0 km to 2 km.
+[Trail log](examples/trail) tracks walking distance. From the repository root, build it and open `build/trail/index.html`. Press **Add a loop** to go from 0 km to 2 km.
 
 ```sh
-npm run jot -- build examples/trail/main.jot --target web -o build/trail --release
+jot build examples/trail/main.jot --target web -o build/trail --release
 ```
 
 | File | What to try |
@@ -66,7 +91,7 @@ New projects use `jotkit.jd`. Existing `jotkit.json` projects still work. Keep o
 
 ## Where to go next
 
-- **Build another app** with `npm run jot -- new --list`. Explore [matching pairs and undo](jotkit/examples/pairs.jot), [forms](jotkit/examples/registration.jot) or [a component gallery](jotkit/examples/trails.jot).
+- **Build another app** with `jot new --list`. Explore [matching pairs and undo](jotkit/examples/pairs.jot), [forms](jotkit/examples/registration.jot) or [a component gallery](jotkit/examples/trails.jot).
 - **Use an editor** with [IntelliSense, diagnostics and API docs in VS Code or Cursor](packages/vscode-extension/README.md#installation). The [Zed extension](packages/zed-extension) targets 0.5.
 - **Review a screen edit** with the [experimental behavior reviewer](jotkit/tools/REVIEW.md). See which buttons changed actions, inputs or possible state writes.
 - **Choose a target** in the [JotKit guide](jotkit/README.md). The [native CLI](jotkit/cli/README.md) includes a local server, static HTML and hydration. Native graphical apps need a platform host. See [SwiftUI](jotkit/apple/JotView.swift) and [Flutter](flutter/jotl_flutter/README.md). Signing and distribution remain platform work.

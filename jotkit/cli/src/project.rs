@@ -138,6 +138,27 @@ impl Inputs {
         Ok(found)
     }
 
+    pub fn format(&self, path: &Path, original: &str, standalone: bool) -> Result<String> {
+        if !standalone {
+            let file = path.canonicalize()?;
+            let mut enabled = false;
+            for dir in file.ancestors().skip(1) {
+                if let Some(manifest) = self.manifest(dir)? {
+                    let parsed = run_compiler(
+                        json!({"mode":"manifest","file":manifest,"source":self.read(&manifest)?}),
+                        None,
+                    )?;
+                    enabled = parsed["value"]["edition"] == "0.6";
+                    break;
+                }
+            }
+            if !enabled {
+                return Err("Use a 0.6 project or --edition 0.6 for a standalone screen.".into());
+            }
+        }
+        starter(&path.to_string_lossy(), original)
+    }
+
     pub fn data(&self, file: &Path, check: bool) -> Result<Value> {
         let source = self.read(file).map_err(|_| {
             if check {
@@ -456,17 +477,48 @@ impl Project {
         if data.is_some() && self.profile != "template" {
             return Err("Use --data with a template project.".into());
         }
-        let mut input = json!({
+        let mut input = self.compiler_input(mode, skeletons)?;
+        if let Some(data) = data {
+            input["data"] = self.inputs.data(data, false)?;
+        }
+        run_compiler(input, Some((self.root.clone(), self.inputs.clone())))
+    }
+
+    fn compiler_input(&self, mode: &str, skeletons: bool) -> Result<Value> {
+        Ok(json!({
             "file":self.file,"root":self.root,"source":self.source,"name":self.name,"mode":mode,
             "preset":self.web_preset.is_some(),"skeletons":skeletons,
             "services":self.services, "manifest":self.manifest,
             "profile":self.profile,"strict":self.strict,"style":self.style,"configPath":self.settings,
             "config":self.settings.as_ref().map(|p| self.inputs.read(p)).transpose()?,
-        });
-        if let Some(data) = data {
-            input["data"] = self.inputs.data(data, false)?;
+        }))
+    }
+
+    pub fn review(files: &[(&Path, Option<&Path>)], json: bool) -> Result<Value> {
+        let mut screens = vec![];
+        let mut scopes = vec![];
+        for &(file, data) in files {
+            let p = Self::open(file, &Inputs::default())?;
+            if p.profile == "document" {
+                return Err("Use a local or template screen.".into());
+            }
+            let mut entry = p.compiler_input("review", false)?;
+            if let Some(path) = data {
+                if p.profile != "template" {
+                    return Err("Only templates accept sample data.".into());
+                }
+                entry["sample"] = match p.inputs.data(path, false) {
+                    Ok(value) => json!({"data":value}),
+                    Err(error) => json!({"problems":Report::failure(path, error).diagnostics}),
+                };
+            }
+            screens.push(entry);
+            scopes.push((p.root, p.inputs));
         }
-        run_compiler(input, Some((self.root.clone(), self.inputs.clone())))
+        run_scoped(
+            json!({"mode":"review","screens":screens,"json":json}),
+            scopes,
+        )
     }
 }
 
@@ -493,6 +545,10 @@ pub fn starter(file: &str, source: &str) -> Result<String> {
 }
 
 fn run_compiler(input: Value, modules: Option<(PathBuf, Inputs)>) -> Result<Value> {
+    run_scoped(input, modules.into_iter().collect())
+}
+
+fn run_scoped(input: Value, scopes: Vec<(PathBuf, Inputs)>) -> Result<Value> {
     let checking = input["mode"] == "check";
     let runtime = Runtime::new()?;
     runtime.set_memory_limit(96 * 1024 * 1024);
@@ -504,11 +560,13 @@ fn run_compiler(input: Value, modules: Option<(PathBuf, Inputs)>) -> Result<Valu
         let g = ctx.globals();
         g.set(
             "jotRead",
-            Func::from(move |ext: String, spec: String, from: String| {
-                modules
-                    .as_ref()
-                    .and_then(|(root, inputs)| inputs.module(root, &ext, &spec, &from))
-            }),
+            Func::from(
+                move |ext: String, spec: String, from: String, side: usize| {
+                    scopes
+                        .get(side)
+                        .and_then(|(root, inputs)| inputs.module(root, &ext, &spec, &from))
+                },
+            ),
         )?;
         g.set(
             "jotHash",

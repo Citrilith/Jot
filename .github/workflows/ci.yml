@@ -58,3 +58,4 @@ jobs:
           export JOT_DOM_BUNDLE="$PWD/packages/compiler/dist/jotkit/host/dom.mjs"
           cargo test --locked --manifest-path jotkit/cli/Cargo.toml
           node --test jotkit/tests/check-json.mjs
+          JOT_NATIVE_REVIEW=jotkit/cli/target/debug/jot node --test jotkit/tests/review.mjs
