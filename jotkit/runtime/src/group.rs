@@ -331,14 +331,40 @@ impl SessionGroup {
         self.commit(next, None)
     }
 
+    /// Experimental host entry point for already authorized service results.
+    /// Only this entry point accepts observations. Network input must never
+    /// select arbitrary group operations, session identities or local events.
+    #[cfg(feature = "observe-preview")]
+    pub fn request_observed(&mut self, input: Value) -> Value {
+        let mut out = if matches!(
+            input["op"].as_str(),
+            Some("observe" | "update" | "patch" | "check" | "release")
+        ) {
+            let mut next = self.stage();
+            match next.pool.apply_observation(next.generation, input) {
+                Ok(true) => self.commit(next, None),
+                Ok(false) => Ok(self.view()),
+                Err(error) => Err(error),
+            }
+            .unwrap_or_else(|error| self.failed(error))
+        } else {
+            self.request(input)
+        };
+        out["observations"] = self.pool.observations();
+        out
+    }
+
+    fn failed(&self, error: Fault) -> Value {
+        let mut out = self.view();
+        out["ok"] = json!(false);
+        out["error"] = json!(error);
+        out
+    }
+
     /// Group frames list physical requests once. Check the per-screen result
     /// for form feedback, focus, effects and recoverable application errors.
     pub fn request(&mut self, input: Value) -> Value {
-        self.handle(input).unwrap_or_else(|error| {
-            let mut out = self.view();
-            out["ok"] = json!(false);
-            out["error"] = json!(error);
-            out
-        })
+        self.handle(input)
+            .unwrap_or_else(|error| self.failed(error))
     }
 }
