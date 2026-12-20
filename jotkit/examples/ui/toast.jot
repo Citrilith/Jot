@@ -18,7 +18,7 @@
   > text: {if &pinned { "In your saved walks" } else { "Coastal trail · 2.4 km" }} <
   > button.primary [class="accent" part="pin" on.press=@pin]: {if &pinned { "Show notification" } else { "Save walk" }} <
   ~ if (&notice):
-    > toast.success [duration=8s part="saved" on.dismiss=@dismiss]:
+    > toast.success [part="saved" duration=8s on.dismiss=@dismiss]:
       > text: Walk saved <
       > button.link [part="undo" on.press=@undo]: Undo <
     < toast
