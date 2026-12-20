@@ -34,21 +34,15 @@ export function compileFileToIR(inputPath: string, options: FileOptions = {}): C
   return compileToIR(source, options.data === undefined ? config : { ...config, data: options.data })
 }
 
-/** Reads a `--data` file; exits with a message for missing or invalid JSON or JotData. */
+/** Leave reporting to the calling command so check --json can stay structured. */
 export function readDataFile(path: string): unknown {
   if (path.endsWith('.jd')) return readDataDocument(path).project()
-  let text: string
-  try {
-    text = readFileSync(resolve(process.cwd(), path), 'utf8')
-  } catch {
-    console.error(`Cannot read data file: ${path}`)
-    process.exit(1)
-  }
+  const text = readFileSync(resolve(process.cwd(), path), 'utf8')
   try {
     return JSON.parse(text)
-  } catch (e) {
-    console.error(`${path}: not valid JSON (${(e as Error).message})`)
-    process.exit(1)
+  } catch {
+    // Some JSON parsers insert the input itself into SyntaxError.message.
+    throw new SyntaxError(`${path}: not valid JSON`)
   }
 }
 

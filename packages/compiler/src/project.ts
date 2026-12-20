@@ -1,7 +1,7 @@
 /** Node project host shared by the CLI and the language server. */
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { findProjectConfig } from './cli/v05'
+import { findProjectConfig, readDataFile } from './cli/v05'
 import { readDataDocument, readTextFile, hasManifest } from './cli/data'
 import { JotDataError } from './jotdata'
 import { manifestNames, parseProjectManifest } from './manifest'
@@ -11,6 +11,7 @@ import { type StyleSettings, validateSettings } from './v06/presentation'
 import { servicePaths } from './jotscript/services'
 import { checkModule, compileLocal, type ModuleOptions } from './jotscript'
 import { collectControls, type BehaviorSnapshot } from './tooling/behavior'
+import { dataDiagnostic, fileDiagnostic, manifestDiagnostic } from './tooling/check'
 
 export type Edition = '0.5' | '0.6'
 export interface Overrides {
@@ -45,7 +46,8 @@ function readJSON(path: string): Record<string, unknown> {
 function readManifest(path: string, unsaved?: string) {
   try { return parseProjectManifest(unsaved ?? readTextFile(path), path) }
   catch (e) {
-    throw new ProjectError(path, 'Cannot read the project settings. ' + (e as Error).message, e instanceof JotDataError ? e.line : 1)
+    const diagnostic = manifestDiagnostic(path, e)
+    throw new ProjectError(path, diagnostic.message, diagnostic.line)
   }
 }
 
@@ -190,6 +192,20 @@ export interface ProjectOptions extends Overrides, current.TargetOptions {
   project?: Project
 }
 
+/** A failed input read belongs to the data file, including an imported JD
+ * document. Never silently retry the check without the requested inputs. */
+export function checkProjectFile(path: string, options: ProjectOptions & { dataFile?: string } = {}): current.CompileIRResult {
+  const { dataFile, ...settings } = options
+  if (dataFile !== undefined) {
+    try {
+      settings.data = readDataFile(dataFile)
+    } catch (error) {
+      return { ir: null, diagnostics: [dataDiagnostic(resolve(dataFile), error)] }
+    }
+  }
+  return compileProjectFile(resolve(path), { ...settings, check: true })
+}
+
 export function compileProjectFile(path: string, options: ProjectOptions = {}): current.CompileIRResult {
   try {
     const isManifest = manifestNames.some(name => basename(path) === name)
@@ -238,12 +254,14 @@ export function compileProjectFile(path: string, options: ProjectOptions = {}): 
     }
     return current.compileToIR(source, { ...opts, data: options.data })
   } catch (error) {
-    if (!(error instanceof ProjectError || error instanceof JotDataError)) throw error
-    const file = error instanceof JotDataError ? resolve(dirname(path), error.file) : error.file
-    return { ir: null, diagnostics: [{
-      file, line: error.line, column: 1, endLine: error.line, endColumn: 1, severity: 'error',
-      code: error instanceof JotDataError ? 'jd-' + error.code : 'invalid-config', message: error.message,
-    }] }
+    if (error instanceof JotDataError) return { ir: null, diagnostics: [dataDiagnostic(resolve(path), error)] }
+    if (error instanceof ProjectError) {
+      return { ir: null, diagnostics: [fileDiagnostic(error.file, 'invalid-config', error.message, error.line)] }
+    }
+    if (options.check && error instanceof Error && ('errno' in error || path.endsWith('.jd'))) {
+      return { ir: null, diagnostics: [fileDiagnostic(resolve(path), 'read-error', 'Cannot read this file.')] }
+    }
+    throw error
   }
 }
 

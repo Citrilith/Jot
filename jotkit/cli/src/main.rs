@@ -24,7 +24,7 @@ const HELP: &str = r#"Jot 0.6 preview
     Apps: counter, profile, pairs, players, registration, market, launch, trails
     Controls: accordion, breadcrumbs, carousel, dialog, disclosure, drag,
               drawer, pagination, popover, tabs, toast, tooltip
-  jot check [project|file.jot|module.jots|sheet.joss|data.jd] [--data input.json|input.jd]
+  jot check [project|file.jot|module.jots|sheet.joss|data.jd] [--data input.json|input.jd] [--json]
   jot docs [project|file.jot|module.jots] [-o folder]
   jot dev [project|file.jot] [--persist] [--port 4173] [--target preview|web]
   jot build [project|file.jot] [--persist] [--data input.json|input.jd] [--target web|html|auto|preview|native|wasm|rust|ir] [-o folder]
@@ -33,6 +33,7 @@ const HELP: &str = r#"Jot 0.6 preview
   jot serve <file.html|file.jot> [--port 4173] [--data input.json|input.jd]
 
 New projects use jotkit.jd. Existing jotkit.json files still work. Keep one per directory.
+Use check --json for an array of diagnostics on stdout. Errors exit with status 1.
 Run jot docs for an offline reference, Markdown and JSON in build/docs.
 A project uses main.jot. Omit the folder to work in the current project.
 A project build writes build/preview/index.html with no extra tools.
@@ -58,6 +59,7 @@ Use the same port to revisit local saves. Use Ctrl+C to stop.
 
 struct Options {
     command: String,
+    json: bool,
     file: PathBuf,
     target: String,
     data: Option<PathBuf>,
@@ -84,6 +86,7 @@ impl Options {
     fn parse(command: String, args: impl Iterator<Item = String>) -> Result<Self> {
         let mut args = args.peekable();
         let mut file = None;
+        let mut json = false;
         let mut target = None;
         let mut data = None;
         let mut dir = None;
@@ -107,6 +110,7 @@ impl Options {
                     .ok_or_else(|| format!("Missing value for {arg}."))
             };
             match arg.as_str() {
+                "--json" if command == "check" => json = true,
                 "--example" if command == "new" => example = Some(value()?),
                 "--port" if server => port = Some(value()?.parse::<u16>()?),
                 "--target" | "-t" if build => target = Some(value()?),
@@ -243,6 +247,7 @@ impl Options {
         }
         Ok(Self {
             command,
+            json,
             file,
             target,
             data,
@@ -421,8 +426,22 @@ fn run() -> Result<()> {
             .block_on(server::run(opts)),
         _ => {
             if opts.command == "check" {
-                Project::check(&opts.file, opts.data.as_deref())?;
-                println!("Checked {}.", opts.file.display());
+                let checked = Project::check(&opts.file, opts.data.as_deref());
+                if opts.json {
+                    let failed = checked.is_err();
+                    let report =
+                        checked.unwrap_or_else(|e| project::Report::failure(&opts.file, e));
+                    println!("{}", serde_json::to_string(&report.diagnostics)?);
+                    if failed {
+                        std::process::exit(1);
+                    }
+                } else {
+                    let report = checked?;
+                    if !report.messages.is_empty() {
+                        eprintln!("{report}");
+                    }
+                    println!("Checked {}.", opts.file.display());
+                }
             } else {
                 let p = Project::open(&opts.file, &Inputs::default())?;
                 let build::Built { html, selection } = build::page(&p, &opts, build::Mode::Build)?;

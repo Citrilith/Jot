@@ -8,6 +8,8 @@ New projects use `jotkit.jd`. An existing `jotkit.json` remains valid. Use only 
 
 Use `jotlang new counter` to create a local JotKit screen. Run `jotlang check counter/main.jot` to check types and markup. A native or WebAssembly build needs a Rust toolchain. `jotlang doctor` reports installed Rust targets. Run `jotlang build counter/main.jot --target web --release` and open `build/main/index.html`. The CLI includes JotKit runtime sources and browser adapters. Existing unversioned screens retain their original compiler behavior.
 
+`jotlang check main.jot --data input.jd --json` checks a template with a sample and prints a diagnostics array. Without `--data`, a template check only verifies the source and declared interfaces. The Node API `checkProjectFile(path, { dataFile })` from `jotlang/project` uses the same project and import rules. See [check results](../../jotkit/cli/README.md#check-results-in-other-tools) for locations and exit codes.
+
 ## Legacy HTML quick start
 
 Save a standalone file as `hello.jot` outside a JotKit project.

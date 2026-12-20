@@ -217,6 +217,16 @@ test('the bundled server checks an unsaved local screen, formats and resolves ac
     });
     const checkTotals = () => call<DocumentDiagnosticReport>('textDocument/diagnostic', { textDocument: totals });
     assert.deepEqual(await checkTotals(), { kind: 'full', items: [] });
+    notify('textDocument/didChange', {
+      textDocument: { ...data, version: 3 }, contentChanges: [{ text: '>> scores\n  count: 007' }],
+    });
+    const invalidImport = await checkTotals();
+    assert.equal(invalidImport.kind, 'full');
+    assert.equal(invalidImport.items[0]?.code, 'jd-leading-zero');
+    assert.deepEqual(invalidImport.items[0]?.relatedInformation?.[0]?.location, {
+      uri: data.uri,
+      range: { start: { line: 1, character: 0 }, end: { line: 1, character: 1 } },
+    });
     notify('textDocument/didClose', { textDocument: data });
     const missingFile = await checkTotals();
     assert.equal(missingFile.kind, 'full');

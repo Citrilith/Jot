@@ -24,7 +24,7 @@ export interface JotDataDocument {
 }
 
 export class JotDataError extends SyntaxError {
-  constructor(readonly code: string, readonly file: string, readonly line: number, detail: string) {
+  constructor(readonly code: string, readonly file: string, readonly line: number, readonly detail: string) {
     super(`${file}:${line} [${code}] ${detail}`)
     this.name = 'JotDataError'
   }

@@ -9,6 +9,7 @@ import { checkStyle, compileToIR, compileTemplate } from '../../packages/compile
 import { servicePaths } from '../../packages/compiler/src/jotscript/services'
 import { validateSettings } from '../../packages/compiler/src/v06/presentation'
 import { formatDiagnostic } from '../../packages/compiler/src/v05/diagnostics'
+import { dataDiagnostic, fileDiagnostic, manifestDiagnostic } from '../../packages/compiler/src/tooling/check'
 
 declare function jotRead(ext: string, spec: string, from: string): string | undefined
 declare function jotHash(text: string): string
@@ -38,7 +39,8 @@ function compile(input: string) {
       } })
       return JSON.stringify({ ok:true, messages:[], value:mode === 'read-data' ? doc.project() : null })
     } catch (error) {
-      return JSON.stringify({ ok:false, messages:[file + ': ' + (error as Error).message] })
+      const diagnostic = mode === 'manifest' ? manifestDiagnostic(file, error) : dataDiagnostic(file, error)
+      return JSON.stringify({ ok:false, diagnostics:[diagnostic], messages:[formatDiagnostic(diagnostic, file)] })
     }
   }
   if (mode === 'starter') {
@@ -60,7 +62,10 @@ function compile(input: string) {
   }
   let tokens, paths
   try { tokens = validateSettings(style); paths = servicePaths(services) }
-  catch (error) { return JSON.stringify({ ok: false, messages: [(error as Error).message] }) }
+  catch (error) {
+    const diagnostic = fileDiagnostic(manifest, 'invalid-config', (error as Error).message)
+    return JSON.stringify({ ok:false, diagnostics:[diagnostic], messages:[formatDiagnostic(diagnostic, file)] })
+  }
   const settings = { projectConfig: config ?? undefined, projectConfigPath: configPath ?? undefined,
     style: tokens, readStyle: (spec: string, from?: string) =>
       reader(spec.endsWith('.joss') ? 'joss' : 'jotstyle')(spec, from) }
@@ -84,7 +89,7 @@ function compile(input: string) {
     const diagnostics = file === manifest ? [] : file.endsWith('.jots')
       ? checkModule(source, { filename:file, readScript, readService })
       : checkStyle(source, { ...settings, filename:file })
-    return JSON.stringify({ ok:!diagnostics.some(d => d.severity === 'error'),
+    return JSON.stringify({ diagnostics, ok:!diagnostics.some(d => d.severity === 'error'),
       messages:diagnostics.map(d => formatDiagnostic(d, file)) })
   }
   if (sources) {
@@ -118,7 +123,8 @@ function compile(input: string) {
     }
   }
   return JSON.stringify({
-    ...result, presetIcons: preset ? art : undefined, ok: !result.diagnostics.some(d => d.severity === 'error'),
+    ...(mode === 'check' ? { diagnostics:result.diagnostics } : { ...result, presetIcons: preset ? art : undefined }),
+    ok: !result.diagnostics.some(d => d.severity === 'error'),
     messages: result.diagnostics.map(d => formatDiagnostic(d, file)),
   })
 }

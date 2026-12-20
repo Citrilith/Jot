@@ -11,7 +11,7 @@ import { runDev } from './cli/dev'
 import { runFormat } from './cli/format'
 import { runMigration } from './cli/migrate'
 import { readDataFile } from './cli/v05'
-import { compileProjectFile, resolveProject, ProjectError } from './project'
+import { checkProjectFile, compileProjectFile, resolveProject, ProjectError } from './project'
 import { formatDiagnostic } from './v05/diagnostics'
 import { irToDart } from './v05/dart'
 
@@ -153,17 +153,17 @@ function main(): void {
   if (command !== 'compile' && (values.target || values.output)) throw new Error('--target and --output apply to compile.')
   if (command !== 'check' && (values.json || template)) throw new Error('--template and --json apply to check.')
   if (template && profile && profile !== 'template') throw new Error('--template conflicts with the selected profile.')
-  const data = values.data === undefined ? undefined : readDataFile(values.data)
-
-  const settings = { edition, profile, strict, template, data, targetIR: version } as const
+  const overrides = { edition, profile, strict, template, targetIR: version } as const
   if (command === 'check') {
-    const result = compileProjectFile(path, { ...settings, check: true })
+    const result = checkProjectFile(path, { ...overrides, dataFile: values.data })
     if (values.json) process.stdout.write(JSON.stringify(result.diagnostics, null, 2) + '\n')
     else if (result.diagnostics.length === 0) console.log(`${path}: no problems`)
     else for (const d of result.diagnostics) console.error(formatDiagnostic(d, path))
     if (result.diagnostics.some(d => d.severity === 'error')) process.exitCode = 1
     return
   }
+  const data = values.data === undefined ? undefined : readDataFile(values.data)
+  const settings = { ...overrides, data }
   const project = resolveProject(path, settings)
   if (command === 'info') {
     process.stdout.write(JSON.stringify(project, null, 2) + '\n')

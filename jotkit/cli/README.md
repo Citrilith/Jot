@@ -19,6 +19,20 @@ New projects use `jotkit.jd` by default. Existing `jotkit.json` projects continu
 
 Use `jot check` on a Jot screen (`.jot`), JotScript module (`.jots`), Joss stylesheet (`.joss`) or JotData document (`.jd`). The old `.jotstyle` extension remains readable. For a template, `--data` accepts JSON or JD. Workspaces, package imports and the `jot add` command are still proposals.
 
+### Check results in other tools
+
+```sh
+jot check main.jot --json
+jot check input.jd --json
+jot check main.jot --data input.jd --json
+```
+
+The native CLI and `jotlang check --json` emit a JSON array on standard output. A successful check with no messages returns `[]`. Warnings exit with status 0. An error exits with status 1. Invalid command usage can still produce a usage error on standard error.
+
+Each diagnostic includes `code`, `severity`, `message`, `line`, `column`, `endLine` and `endColumn`. A diagnostic may include a `hint` and the affected `file`. Locations start at one, and the end is exclusive. JD errors point to the start of the affected line. An imported JD error identifies the imported file. Editor diagnostics use zero-based ranges and can link to that file.
+
+A template check without data verifies the source and its declarations. Pass a sample explicitly to exercise data-dependent checks. Checking a JD file alone permits concrete cycles. Passing it as template data also requires conversion to a JSON tree.
+
 ## Try the Mac preview
 
 Use the included `./jot` executable in the extracted folder. macOS also ships
