@@ -2,7 +2,9 @@
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { findProjectConfig, readDataFile } from './cli/v05'
-import { readDataDocument, readTextFile, hasManifest } from './cli/data'
+import { dataOptions, readDataDocument, readTextFile, hasManifest } from './cli/data'
+import { compareJotData } from './tooling/data-review'
+export { compareJotData, formatDataReview, type DataReview, type DataRevision } from './tooling/data-review'
 import { JotDataError } from './jotdata'
 import { manifestNames, parseProjectManifest } from './manifest'
 import * as old from './v05'
@@ -266,6 +268,11 @@ export function compileProjectFile(path: string, options: ProjectOptions = {}): 
     }
     throw error
   }
+}
+
+export function reviewDataFiles(before: string, after: string) {
+  const entry = (path: string) => ({ source:readTextFile(path), options:dataOptions(path) })
+  return compareJotData(entry(before),entry(after))
 }
 
 export { compareBehavior, type BehaviorReport, type BehaviorSnapshot, type BehaviorChange, type Control } from './tooling/behavior'

@@ -49,6 +49,7 @@ const dictionary = <T>(): Record<string, T> => Object.create(null)
 interface RawObject { [key: string]: Raw }
 type Raw = Scalar | RawObject | Raw[] | Link
 interface Unit {
+  file: string
   name?: string
   root?: Raw
   imports: Map<string, Unit>
@@ -126,7 +127,15 @@ function atom(s: string, inline: boolean, at: Site, unit: Unit, manifest: boolea
   return s
 }
 
-function read(source: string, options: JotDataOptions, manifest: boolean): JotDataDocument {
+/** @internal Tap source identities during review only. Do not project or walk
+ * the resolved graph. Two equal values can occupy different source slots. */
+export interface JotDataObserver {
+  root(node: unknown, at: Site, entry: boolean): void
+  slot(parent: object, key: string | number, value: unknown, at: Site, label?: string): void
+  link(node: object, path: readonly (string | number)[], parent: object | string, labelled: boolean): void
+}
+
+function read(source: string, options: JotDataOptions, manifest: boolean, observe?: JotDataObserver): JotDataDocument {
   const filename = options.filename ?? 'main.jd'
   const files = options.files ?? {}
   const units = new Map<string, Unit>()
@@ -156,7 +165,7 @@ function read(source: string, options: JotDataOptions, manifest: boolean): JotDa
     if (typeof text !== 'string') fail(from, 'missing-file', `No JD source supplied for ${file}.`)
     chars += text.length
     if (chars > MAX_CHARS) fail(from, 'limit', 'JotData input exceeds the source budget.')
-    const unit: Unit = { imports: new Map() }
+    const unit: Unit = { file, imports: new Map() }
     units.set(file, unit)
     loading.add(file)
     const stack: (RawObject | Raw[])[] = []
@@ -200,6 +209,7 @@ function read(source: string, options: JotDataOptions, manifest: boolean): JotDa
           pendingImport = undefined
         }
         put(obj, name, value)
+        if (obj !== imports) observe?.slot(obj, name, value, at)
         s = s.slice(end).trimStart()
       } while (s)
     }
@@ -210,6 +220,7 @@ function read(source: string, options: JotDataOptions, manifest: boolean): JotDa
         const end = cut(s, /\|/, at)
         const value = scalar(s.slice(0, end).trimEnd())
         const index = items.push(value) - 1
+        observe?.slot(items, index, value, at)
         if (value instanceof Link) patches.push(() => { items[index] = resolve(value) })
         s = s.slice(end)
       }
@@ -246,6 +257,7 @@ function read(source: string, options: JotDataOptions, manifest: boolean): JotDa
       }
       if (depth === 0 && /^\|(?:[ \t]|$)/.test(s)) {
         unit.root = scalar(s.slice(1).trimStart())
+        observe?.root(unit.root, at, file === filename)
         continue
       }
       const marker = /^(>>|>|#)(?:[ \t]+([\s\S]*)|$)/.exec(s)
@@ -277,6 +289,7 @@ function read(source: string, options: JotDataOptions, manifest: boolean): JotDa
         } else {
           unit.name = name
           unit.root = node
+          observe?.root(node, at, file === filename)
         }
       } else if (Array.isArray(parent)) {
         if (name !== undefined) {
@@ -288,9 +301,11 @@ function read(source: string, options: JotDataOptions, manifest: boolean): JotDa
           put(local, name, node)
         }
         parent.push(node)
+        observe?.slot(parent, parent.length - 1, node, at, name)
       } else {
         if (name === undefined) fail(at, 'missing-name', 'Supply a field name for this block.')
         put(parent, name, node)
+        observe?.slot(parent, name, node, at)
       }
       if (Array.isArray(node)) append(node, tail)
       else if (tail) {
@@ -322,16 +337,23 @@ function read(source: string, options: JotDataOptions, manifest: boolean): JotDa
     value.active = true
     const alias = typeof path[0] === 'string' ? unit.imports.get(path[0]) : undefined
     let x = resolve((alias ?? unit).root!, depth + 1)
+    let labelled = false
+    if (alias && path.length === 1) observe?.link(value, path, alias.file, false)
     for (let i = alias ? 1 : 0; i < path.length; i++) {
       const key = path[i]!
       let next: Raw | undefined
       if (typeof key === 'number') {
         if (!Array.isArray(x)) fail(at, 'index-type', 'Only an array can be indexed by position.')
         if (key < x.length) next = x[key]
-      } else if (Array.isArray(x)) next = labels.get(x)?.[key]
+      } else if (Array.isArray(x)) {
+        labelled = true
+        next = labels.get(x)?.[key]
+      }
       else if (x && typeof x === 'object') next = x[key]
       if (next === undefined) fail(at, 'missing-target', `Unknown reference segment ${JSON.stringify(key)}.`)
-      x = resolve(next, depth + 1)
+      const resolved = resolve(next, depth + 1)
+      if (i + 1 === path.length) observe?.link(value, path, x as object, labelled)
+      x = resolved
     }
     value.active = false
     return value.result = x
@@ -375,6 +397,11 @@ function project(root: JotDataValue, at: Site): JotDataValue {
 
 export function parseJotData(source: string, options: JotDataOptions = {}): JotDataDocument {
   return read(source, options, false)
+}
+
+/** @internal Observations are usable only when the entire read succeeded. */
+export function observeJotData(source: string, options: JotDataOptions, observer: JotDataObserver) {
+  read(source, options, false, observer)
 }
 
 /** A manifest is a self-contained, editable object. Project settings are validated by the host. */

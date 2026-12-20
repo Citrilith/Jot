@@ -1,7 +1,9 @@
 // Compare two saved 0.6 screens without running either application.
+import { basename } from 'node:path'
 import { parseArgs } from 'node:util'
 
 const usage = `Usage: node jotkit/tools/review.mjs before/main.jot after/main.jot [--data sample.jd | --before-data old.jd --after-data new.jd] [--json]
+       node jotkit/tools/review.mjs before.jd after.jd [--json]
        node jotkit/tools/review.mjs --inspect main.jot [--data sample.jd] [--json]`
 const requirements = 'Use Jot 0.6 with the local or template profile in each jotkit.jd or jotkit.json.'
 const help = `${usage}
@@ -35,12 +37,23 @@ async function main() {
     console.error(usage)
     return 2
   }
+  const jd = positionals.some(file => file.endsWith('.jd'))
+  if (jd && (values.inspect || split || values.data !== undefined ||
+      positionals.some(file => !file.endsWith('.jd') || basename(file) === 'jotkit.jd'))) {
+    console.error(usage)
+    return 2
+  }
   const tools = await import('../../packages/compiler/dist/project.js').catch(() => null)
   if (!tools?.reviewProjectFile || !tools.compareBehavior || !tools.formatReview) {
     console.error('Build the review tools with npm run build --workspace jotlang.')
     return 1
   }
   try {
+    if (jd) {
+      const report = tools.reviewDataFiles(...positionals)
+      console.log(values.json ? tools.printable(JSON.stringify(report)) : tools.formatDataReview(report))
+      return report.status === 'invalid' ? 1 : 0
+    }
     const read = (file, dataFile = values.data) => tools.reviewProjectFile(file, {dataFile})
     if (values.inspect) {
       const screen = read(positionals[0])
@@ -51,6 +64,10 @@ async function main() {
     console.log(values.json ? tools.printable(JSON.stringify(report)) : tools.formatReview(report))
     return report.status === 'invalid' ? 1 : 0
   } catch {
+    if (jd) {
+      console.error('Review unavailable. Check the JD paths and imports.')
+      return 1
+    }
     // Filesystem errors can contain absolute paths or fragments of private manifests.
     console.error('Review unavailable. Check the .jot paths. ' + requirements +
       (values.data !== undefined || split ? ' Use sample data only with templates.' : ''))

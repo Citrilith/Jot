@@ -31,6 +31,7 @@ const HELP: &str = r#"Jot 0.6 preview
   jot check [project|file.jot|module.jots|sheet.joss|data.jd] [--data input.json|input.jd] [--json]
   jot inspect [project|file.jot] [--data input.jd] [--json]
   jot review before/main.jot after/main.jot [--data input.jd | --before-data a.jd --after-data b.jd] [--json]
+  jot review before.jd after.jd [--json]
   jot docs [project|file.jot|module.jots] [-o folder]
   jot dev [project|file.jot] [--persist] [--port 4173] [--target preview|web]
   jot build [project|file.jot] [--persist] [--data input.json|input.jd] [--target web|html|auto|preview|native|wasm|rust|ir] [-o folder]

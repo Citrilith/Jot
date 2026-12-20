@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { parseJotData, type JotDataDocument } from '../jotdata'
+import { parseJotData, type JotDataOptions, type JotDataDocument } from '../jotdata'
 import { manifestNames } from '../manifest'
 
 export function hasManifest(dir: string) {
@@ -15,8 +15,12 @@ export function readTextFile(path: string): string {
 
 /** Data imports stay below the entry directory and cannot enter nested projects. */
 export function readDataDocument(path: string, source?: string, buffer?: (file: string) => string | undefined): JotDataDocument {
+  return parseJotData(source ?? readTextFile(path), dataOptions(path,buffer))
+}
+
+export function dataOptions(path: string, buffer?: (file: string) => string | undefined): JotDataOptions {
   const root = dirname(resolve(path))
-  return parseJotData(source ?? readTextFile(path), {
+  return {
     filename: basename(path),
     readFile(name) {
       const parts = name.split('/')
@@ -31,5 +35,5 @@ export function readDataDocument(path: string, source?: string, buffer?: (file: 
       if (stat && !stat.isFile()) return
       return buffer?.(file) ?? (stat ? readTextFile(file) : undefined)
     },
-  })
+  }
 }

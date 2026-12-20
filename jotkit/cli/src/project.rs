@@ -494,6 +494,27 @@ impl Project {
         }))
     }
 
+    pub fn review_data(files: &[PathBuf], json: bool) -> Result<Value> {
+        let mut entries = vec![];
+        let mut scopes = vec![];
+        for path in files {
+            let inputs = Inputs::default();
+            let source = inputs.read(path)?;
+            let file = path.canonicalize()?;
+            let root = file.parent().ok_or("Missing data directory.")?.to_owned();
+            let name = file
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or("Expected a UTF-8 filename.")?;
+            entries.push(json!({"file":file,"source":source,"name":name}));
+            scopes.push((root, inputs));
+        }
+        run_scoped(
+            json!({"mode":"review-data","entries":entries,"json":json}),
+            scopes,
+        )
+    }
+
     pub fn review(files: &[(&Path, Option<&Path>)], json: bool) -> Result<Value> {
         let mut screens = vec![];
         let mut scopes = vec![];

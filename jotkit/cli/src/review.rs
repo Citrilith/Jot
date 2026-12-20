@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 
 const USAGE: &str = r#"jot inspect [folder|main.jot] [--data input.jd] [--json]
 jot review before/main.jot after/main.jot [--data input.jd | --before-data old.jd --after-data new.jd] [--json]
+jot review before.jd after.jd [--json]
 
+JD compares data and references before projection. Use jot check for a manifest.
 A directory selects main.jot. Use local or template screens in Jot 0.6.
 Templates accept JD or JSON samples. The two revisions can use separate projects.
 Reports show changes and unmatched sites. A review with changes succeeds.
@@ -65,7 +67,24 @@ impl Review {
                 path.push("main.jot");
             }
         }
+        if result.data_review()
+            && (inspect
+                || result.common.is_some()
+                || result.before.is_some()
+                || result.files.iter().any(|p| {
+                    !p.extension().is_some_and(|s| s == "jd")
+                        || p.file_name().is_some_and(|s| s == "jotkit.jd")
+                }))
+        {
+            return None;
+        }
         Some(result)
+    }
+
+    fn data_review(&self) -> bool {
+        self.files
+            .iter()
+            .any(|p| p.extension().is_some_and(|s| s == "jd"))
     }
 }
 
@@ -92,7 +111,12 @@ pub fn run(inspect: bool, args: Vec<String>) -> Result<()> {
     } else {
         "Review unavailable. Check the paths and use Jot 0.6 local or template screens. Run jot check for details."
     };
-    let result = Project::review(&files, opts.json).map_err(|_| advice)?;
+    let result = if opts.data_review() {
+        Project::review_data(&opts.files, opts.json)
+            .map_err(|_| "Review unavailable. Check the JD paths and imports.")?
+    } else {
+        Project::review(&files, opts.json).map_err(|_| advice)?
+    };
     println!(
         "{}",
         result["output"].as_str().ok_or("Missing review output.")?

@@ -75,6 +75,29 @@ The row numbers are one-based positions among keyed siblings for locating a chan
 
 The text report shows up to 12 rendered changes. JSON includes every site, its key types and any source locations. Neither report prints rendered keys, labels, payload values or handles. A sample only exercises the paths it renders. For an app-specific rule such as “each Play button opens its own album”, compare against the expected album IDs in an independent test.
 
+## Compare JotData
+
+`jot review before.jd after.jd` compares two JD 0.1 data documents and their imports before conversion to JSON. Each side has a separate import root. Use `jot check jotkit.jd` for manifest validation. A template with `--data` needs a tree. A direct data review can also handle shared targets and cyclic objects.
+
+```jd
+>> playlist
+  > tracks
+    # Rain [duration: 45]
+    # Sea [duration: 45]
+  featured: &tracks.Rain
+  first: &tracks[0]
+  replay: &first
+```
+
+Swap the two track declarations. The reviewer reports the array reorder. The named selection still resolves to Rain. Both `first` and `replay` now point to Sea, even though all three tracks in a JSON projection of the selections would look alike.
+
+- **Reference retargeted** means a reference reached a different source slot.
+- **Reference path changed** means the selector changed but currently resolves to the same slot.
+- **Referenced data changed** indicates an edit to a dependency, including a changed value inside a shared object.
+- The report lists field moves as separate removals and additions. It follows explicit labels within each array. Anonymous items have positional identity only, including objects with an `id` field.
+
+The report uses file names, one-based lines and slot numbers. It omits keys, labels and values. Use `--json` to see all changes. A reference-only loop, missing target or other error blocks the comparison.
+
 ## Read the report
 
 - **Location** points to the event value. Lines and columns start at one. A control with two handlers contributes two sites.

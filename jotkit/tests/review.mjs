@@ -271,3 +271,44 @@ test('follows the same named imports in separate projects without leaking their 
   assert.deepEqual(changes.map(c => [c.kind,c.after.target,c.dependencies[0].name]),[['dependency','advance','amount']])
   assert.deepEqual(JSON.parse(run(pair[1],pair[1],'--json').stdout).changes,[])
 })
+
+test('reviews JD in two import scopes, preserving labels, positions and aliases without printing data', t => {
+  const { root, run } = fixture(t)
+  function save(name,items,selector) {
+    const dir = join(root,name)
+    mkdirSync(dir)
+    writeFileSync(join(dir,'tracks.jd'),'> tracks\n'+items)
+    const entry = join(dir,'picker.jd')
+    writeFileSync(entry,'>> import [db: "./tracks.jd"]\n>> picker\n  current: &db'+selector+'\n  next: &current\n')
+    return entry
+  }
+  const a='  # PrivateOne [key: "hidden-value"]\n', b='  # PrivateTwo [key: "hidden-value"]\n'
+  const one = save('one',a+b,'[0]')
+  const two = save('two',b+a,'[0]')
+  const text = run(one,two)
+  assert.equal(text.status,0,text.stderr)
+  assert.match(text.stdout,/Reference retargeted/)
+  assert.doesNotMatch(text.stdout,/Private|hidden-value/)
+  const report = run(one,two,'--json')
+  assert.equal(report.status,0)
+  assert.doesNotMatch(report.stdout,/Private|hidden-value/)
+  assert.deepEqual(JSON.parse(report.stdout).references,{before:2,after:2,matched:2,retargeted:2,affected:0})
+  const named = run(save('left',a+b,'.PrivateOne'),save('right',b+a,'.PrivateOne'),'--json')
+  assert.deepEqual(JSON.parse(named.stdout).changes.map(c=>c.kind),['order'])
+})
+
+test('accepts JD object cycles, redacts errors and refuses mixed input and extra samples', t => {
+  const { root, run,save } = fixture(t)
+  const data=join(root,'tree.jd'), bad=join(root,'bad.jd')
+  writeFileSync(data,'>> tree\n  # branch [loop: &branch]\n')
+  writeFileSync(bad,'>> tree\n  secret: &unavailableSensitiveKey\n')
+  assert.deepEqual(JSON.parse(run(data,data,'--json').stdout).changes,[])
+  const failed=run(data,bad,'--json')
+  assert.equal(failed.status,1)
+  assert.doesNotMatch(failed.stdout+failed.stderr,/unavailableSensitiveKey|secret/)
+  assert.deepEqual(JSON.parse(failed.stdout).diagnostics,[{side:'after',file:'bad.jd',line:2,code:'missing-target'}])
+  const other=save('project',local)
+  for (const args of [[data,other],[data,data,'--data',data],[data,join(root,'project','jotkit.jd')]]) {
+    assert.equal(run(...args).status,2)
+  }
+})

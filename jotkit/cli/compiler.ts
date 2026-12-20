@@ -11,6 +11,7 @@ import { validateSettings } from '../../packages/compiler/src/v06/presentation'
 import { formatDiagnostic } from '../../packages/compiler/src/v05/diagnostics'
 import { dataDiagnostic, fileDiagnostic, manifestDiagnostic } from '../../packages/compiler/src/tooling/check'
 
+import { compareJotData, formatDataReview } from '../../packages/compiler/src/tooling/data-review'
 import { reviewScreen, type Sample } from '../../packages/compiler/src/tooling/review'
 import { compareBehavior } from '../../packages/compiler/src/tooling/behavior'
 import { printable, formatInspection, formatReview } from '../../packages/compiler/src/tooling/review-output'
@@ -86,9 +87,21 @@ function review(entries: ProjectInput[], json: boolean) {
   return JSON.stringify({ok:true, messages:[], failed, output})
 }
 
+function reviewData(entries: { file: string; name: string; source: string }[], json: boolean) {
+  const side = (n: number) => {
+    const {file, name, source} = entries[n]!
+    const readFile = (path: string) => readModuleFile('jd','./' + path,file,n)?.source
+    return { source, options:{filename:name, readFile} }
+  }
+  const report = compareJotData(side(0),side(1))
+  const output = json ? printable(JSON.stringify(report)) : formatDataReview(report)
+  return JSON.stringify({ok:true, messages:[], failed:report.status === 'invalid', output})
+}
+
 function compile(input: string) {
   const entry = JSON.parse(input)
   const { source, file, name, root, mode, preset, config, data, profile, manifest, skeletons } = entry
+  if (mode === 'review-data') return reviewData(entry.entries,entry.json)
   if (mode === 'review') return review(entry.screens,entry.json)
   // Document only inputs visited by the checked module graph.
   const sources = mode === 'docs' ? new Map<string,string>([[file,source]]) : undefined
