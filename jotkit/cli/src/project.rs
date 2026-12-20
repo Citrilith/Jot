@@ -439,12 +439,26 @@ impl Project {
     }
 
     pub fn compile(&self, mode: &str, data: Option<&Path>) -> Result<Value> {
+        self.compile_with_loading(mode, data, false)
+    }
+
+    pub fn compile_with_loading(
+        &self,
+        mode: &str,
+        data: Option<&Path>,
+        skeletons: bool,
+    ) -> Result<Value> {
+        if skeletons && self.profile != "local" {
+            return Err(
+                "Use --skeletons with a local JotKit screen containing a resource boundary.".into(),
+            );
+        }
         if data.is_some() && self.profile != "template" {
             return Err("Use --data with a template project.".into());
         }
         let mut input = json!({
             "file":self.file,"root":self.root,"source":self.source,"name":self.name,"mode":mode,
-            "preset":self.web_preset.is_some(),
+            "preset":self.web_preset.is_some(),"skeletons":skeletons,
             "services":self.services, "manifest":self.manifest,
             "profile":self.profile,"strict":self.strict,"style":self.style,"configPath":self.settings,
             "config":self.settings.as_ref().map(|p| self.inputs.read(p)).transpose()?,

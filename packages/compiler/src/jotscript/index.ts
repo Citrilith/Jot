@@ -23,6 +23,8 @@ export interface LocalOptions extends ModuleOptions {
   bridge?: boolean
   /** Record source positions only in the native frame used for hydration diagnostics. */
   hydrationLocations?: boolean
+  /** Opt-in local preview. Explicit loading arms always take precedence. */
+  skeletons?: boolean
   /** Stable identifier for this application and its persisted model schema. */
   schema?: string | ((dependencies: readonly ModuleSource[], rootLayout?: SnapshotLayout) => string)
   projectConfig?: string
@@ -119,6 +121,7 @@ function compile(source: string, options: LocalOptions,
         actions = signatures(model.declarations)
         const transfers = new Transfers()
         const view = new View(model, bag, at, features, { breakpoints, views, sequence, transfers, styles, src,
+            skeletons: options.skeletons,
             diagnosticFile: options.hydrationLocations ? options.filename ?? 'main.jot' : undefined })
           .compile(file, capture ? document => capture(unit.items, document, snapshotLayout(model)) : undefined)
         if (view && !bag.hasErrors()) transfers.check()

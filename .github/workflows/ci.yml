@@ -36,6 +36,7 @@ jobs:
           npm test --workspace jotlang --workspace jotlang-lsp --workspace jotlang-language --workspace jotlang-server --workspace solid-jotlang
           node --test spec/drafts/packages/checks/contract.test.mjs
           node --test jotkit/tests/review.mjs
+          node --test jotkit/tests/skeletons.mjs
       - name: Test JotKit and build the preview interpreter
         run: |
           rustup target add wasm32-unknown-unknown

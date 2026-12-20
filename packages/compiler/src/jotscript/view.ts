@@ -15,6 +15,7 @@ import { type Component, type RenderContext, componentModel } from './components
 import { emit, instantiate, term } from './calls'
 import { Transfers } from './transfers'
 import { checkSlots } from './slots'
+import { skeleton } from './skeleton'
 
 type Boundary = { arm: BoundaryArm; children: IRNode[] }[]
 type Control = { boundary: Boundary } | { loop: ForNode; children: IRNode[] }
@@ -320,7 +321,8 @@ export class View {
       component.checked = true
       const frame = child.prepare(component.file)
       if (bag.hasErrors()) return 'Value::Null'
-      const body = child.node(frame.children[0]!, { vars: new Map(), scope: 'display', reads: env.reads, ownerKeys:env.ownerKeys }, call.key, true)
+      const body = child.node(frame.children[0]!, { vars: new Map(), scope: 'display', reads: env.reads,
+        ownerKeys:env.ownerKeys, customLoading:env.customLoading }, call.key, true)
       const ancestors = env.ownerKeys ?? []
       const path = call.key ? [...ancestors, `json!(${call.key.code})`] : ancestors
       const mounted = model.site ? model.site.mount(path, call.props, body) : body
@@ -458,9 +460,19 @@ export class View {
     const id = this.context.sequence.next++
     const state = 'status_' + id
     const items = 'content_' + id
-    const inner = this.push(arms[0]!.children, env, items, row)
+    const customLoading = env.customLoading || arms.some(({arm}) => arm.kind === 'loading')
+    const inner = this.push(arms[0]!.children, { ...env, customLoading }, items, row)
     const bubble = `boundary.bubble(${state});`
     let loading = bubble
+    if (this.context.skeletons && !customLoading) {
+      const layout = skeleton(arms[0]!.children, node => {
+        const control = this.controls.get(node)
+        if (!control || 'branches' in control) return
+        if ('loop' in control) return { children: control.children, repeat: true }
+        return { children: control.boundary[0]!.children }
+      })
+      loading = `${into}.push(${this.value(layout, env, arms[0]!.arm.span)});`
+    }
     let refreshing = bubble
     const handlers: string[] = []
     for (const { arm, children } of arms.slice(1)) {

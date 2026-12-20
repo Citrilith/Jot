@@ -324,7 +324,7 @@ pub fn page(p: &Project, opts: &Options, output: Mode<'_>) -> Result<Built> {
     } else {
         "build"
     };
-    let result = p.compile(mode, opts.data.as_deref())?;
+    let result = p.compile_with_loading(mode, opts.data.as_deref(), opts.skeletons)?;
     let images = opts
         .images
         .as_deref()

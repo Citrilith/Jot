@@ -35,6 +35,8 @@ A template check without data verifies the source and its declarations. Pass a s
 
 ## Try the Mac preview
 
+For local screens with resource boundaries, try [automatic loading layouts](../host/LOADING.md) with `jot build --target web --skeletons`. Supply a loader for the service calls in the host. A custom `~> loading:` branch takes precedence.
+
 Use the included `./jot` executable in the extracted folder. macOS also ships
 an unrelated `/usr/bin/jot`. No system files or shell settings need to change.
 

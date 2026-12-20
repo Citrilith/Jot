@@ -23,7 +23,7 @@ Object.assign(globalThis, {
 })
 
 function compile(input: string) {
-  const { source, file, name, root, mode, preset, config, configPath, strict, data, profile, style, services, manifest } = JSON.parse(input)
+  const { source, file, name, root, mode, preset, config, configPath, strict, data, profile, style, services, manifest, skeletons } = JSON.parse(input)
   // Document only inputs visited by the checked module graph.
   const sources = mode === 'docs' ? new Map<string,string>([[file,source]]) : undefined
   if (mode === 'new-manifest') {
@@ -83,6 +83,7 @@ function compile(input: string) {
     return name + '-' + jotHash(text).slice(0, 24)
   }
   const local = (checkOnly: boolean) => compileLocal(source, {
+    skeletons,
     ...settings, filename: file, hydrationLocations: mode === 'diagnostics', readScript, readService, readView: reader('jot'), schema, bridge:false, checkOnly,
   })
   if (mode === 'check' && (/\.(?:joss|jotstyle|jots)$/.test(file) || file === manifest)) {

@@ -840,3 +840,45 @@ fn loopback_preview_accepts_the_project_directory_and_persists_only_when_request
     let other = Server::start(&w, &["dev", "app"]);
     assert!(other.get("/", true, 200).contains("storageKey:\"\""));
 }
+
+#[test]
+fn automatic_loading_is_opt_in_and_an_authored_fallback_wins() {
+    let w = Work::new();
+    w.write("jotkit.jd", ">> jotkit [edition: \"0.6\" profile: local]");
+    w.write(
+        "main.jot",
+        ">> document:\n  ~> boundary:\n    > heading.2: Title <\n  <~\n<<",
+    );
+    w.run(&["build", "main.jot", "-t", "rust", "-o", "normal"], true);
+    let args = [
+        "build",
+        "main.jot",
+        "--skeletons",
+        "-t",
+        "rust",
+        "-o",
+        "auto",
+    ];
+    w.run(&args, true);
+    assert!(!w.read("normal/screen.rs").contains("\"skeleton\""));
+    assert!(w.read("auto/screen.rs").contains("\"skeleton\""));
+    w.write(
+        "main.jot",
+        &w.read("main.jot")
+            .replace("  <~", "  ~> loading:\n    > text: My fallback <\n  <~"),
+    );
+    w.run(&args, true);
+    let custom = w.read("auto/screen.rs");
+    assert!(!custom.contains("\"skeleton\""));
+    assert!(custom.contains("My fallback"));
+    for target in ["preview", "html", "auto", "ir"] {
+        let result = w.run(&["build", "main.jot", "-t", target, "--skeletons"], false);
+        assert!(String::from_utf8_lossy(&result.stderr).contains("--skeletons"));
+    }
+    w.write(
+        "jotkit.jd",
+        ">> jotkit [edition: \"0.6\" profile: template]",
+    );
+    let result = w.run(&args, false);
+    assert!(String::from_utf8_lossy(&result.stderr).contains("local"));
+}

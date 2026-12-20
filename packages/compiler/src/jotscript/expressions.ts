@@ -13,6 +13,8 @@ export type Env = {
   retry?: string
   /** Typed ancestor keys used by stateful component instances. */
   ownerKeys?: string[]
+  /** Preserve bubbling when an enclosing boundary owns the loading design. */
+  customLoading?: boolean
   /** Code generation on either side of a checked async suspension. */
   stage?: 'launch' | 'resume'
   changed?: Set<string>

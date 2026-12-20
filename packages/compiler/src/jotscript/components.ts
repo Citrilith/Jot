@@ -29,6 +29,7 @@ export interface Component extends ComponentShape {
 }
 export interface RenderContext {
   diagnosticFile?: string
+  skeletons?: boolean
   styles: Styles
   src: SourceText
   parts?: Parts

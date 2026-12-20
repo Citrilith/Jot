@@ -25,7 +25,7 @@ Usage:
   jotlang doctor [--json]                      Check installed Rust support
   jotlang compile <input.jot> [options]
   jotlang build <input.jot> [--target native|library|static|wasm|web|rust|all|ios|ios-sim|android|mac-app|ios-sim-app]
-                         [--out-dir <path>] [--arch <cpu>] [--app-name <name>] [--release] [--offline] [--persist]
+                         [--out-dir <path>] [--arch <cpu>] [--app-name <name>] [--release] [--offline] [--persist] [--skeletons]
   jotlang check <input.jot> [--data <file.json|file.jd> | --template] [--json]
   jotlang migrate [path] --from 0.5 --to 0.6 [--remote] [--write] [--json]
   jotlang fmt <input.jot> [--edition 0.6] [--check | --write]
@@ -68,6 +68,7 @@ dev options:
   --port <n>            Loopback port (default 3848, 0 picks a free port)
   -o, --out-dir <path>  Temporary build location (default build/.dev-<name>)
   --offline             Use installed Rust dependencies
+  --skeletons           Preview automatic loading layouts inside local resource boundaries
 
 serve options:
   --host <addr>         Bind address (default: 127.0.0.1)

@@ -46,6 +46,8 @@ Use --target html for static HTML with no script or Wasm. Local screens run
 once on the build machine and must not need live model interactions.
 Use --images assets.json with --prerender, --target html or --target auto for srcset and sizes.
 Use --diagnostics with --prerender to map hydration errors to Jot locations.
+Use --skeletons with a local web, wasm, native or rust build to preview
+automatic loading layouts. An explicit loading branch takes precedence.
 Use --container for breakpoints relative to a local HTML screen's width.
 Use --shared-host on a wasm build to emit reusable host modules and styles.
 Add --previews for a standalone light and dark screen preview in previews.html.
@@ -71,6 +73,7 @@ struct Options {
     persist: bool,
     prerender: bool,
     diagnostics: bool,
+    skeletons: bool,
     field_scope: Option<String>,
     props: Option<PathBuf>,
     page_meta: Option<PathBuf>,
@@ -96,6 +99,7 @@ impl Options {
         let (mut release, mut offline, mut persist) = (false, false, false);
         let mut prerender = false;
         let mut diagnostics = false;
+        let mut skeletons = false;
         let mut images = None;
         let mut field_scope = None;
         let (mut props, mut page_meta) = (None, None);
@@ -126,6 +130,7 @@ impl Options {
                 "--persist" if build => persist = true,
                 "--images" if command == "build" => images = Some(PathBuf::from(value()?)),
                 "--diagnostics" if command == "build" => diagnostics = true,
+                "--skeletons" if command == "build" || command == "dev" => skeletons = true,
                 "--prerender" if command == "build" => prerender = true,
                 "--field-scope" if command == "build" => field_scope = Some(value()?),
                 "--props" if command == "build" => props = Some(PathBuf::from(value()?)),
@@ -172,6 +177,14 @@ impl Options {
             return Err("Invalid target. Run jot --help.".into());
         }
         let initial_html = prerender || matches!(target.as_str(), "html" | "auto");
+        if skeletons
+            && (prerender || !matches!(target.as_str(), "web" | "wasm" | "rust" | "native"))
+        {
+            return Err(
+                "Use --skeletons with --target web, wasm, rust or native without --prerender."
+                    .into(),
+            );
+        }
         if (props.is_some() || page_meta.is_some()) && !initial_html {
             return Err(
                 "Use --props or --page-meta with --prerender, --target html or --target auto."
@@ -259,6 +272,7 @@ impl Options {
             persist,
             prerender,
             diagnostics,
+            skeletons,
             field_scope,
             props,
             page_meta,

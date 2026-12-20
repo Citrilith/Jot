@@ -42,6 +42,21 @@ function effective(node, width) {
 const scale = ['none','xs','sm','md','lg','xl','xxl']
 const palette = ['primary','muted','accent','brand','onBrand','surface','canvas','line','success','warning','danger']
 const weight = { regular:400, medium:500, semibold:600, bold:700, heavy:800 }
+const shapes = new Set(['title','line','caption','avatar','media','square','control','field'])
+
+// Only inert geometry gets a placeholder style. A hint on the real, loaded
+// layout must never turn it into a skeleton or hide an operable control.
+function loadingShape(el, node) {
+  const hint = node.data?.skeleton
+  const group = hint === 'group' && node.children?.length === 2 &&
+    node.children[0].tag === 'text' && node.children[0].aria?.live === 'polite' &&
+    node.children[1].aria?.busy === true && node.children[1].aria?.hidden === true
+  const leaf = shapes.has(hint) && node.aria?.hidden === true && !node.children?.length &&
+    !node.content?.length && !node.on && !node.attrs?.part
+  attr(el, 'data-jot-skeleton', group || leaf ? hint : null)
+  const ratio = leaf && hint === 'media' ? node.data.ratio : undefined
+  el.style.aspectRatio = Number.isFinite(ratio) && ratio > 0 ? String(ratio) : ''
+}
 function size(value, category = '') {
   if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
     return category === 'font-' ? (value / 16) + 'rem' : value + 'px'
@@ -598,6 +613,7 @@ function mountView(root, send, options, group, matched) {
       if (node.aria?.[name] != null || priorAria?.[name] != null) attr(el,'aria-'+name,references(node.aria?.[name]))
     }
     layout(el, node.tag, attrs)
+    if (node.tag === 'flex' && (node.data?.skeleton || el.hasAttribute('data-jot-skeleton'))) loadingShape(el,node)
     interactive(el, node, disabled)
     if (surfaces.render(el,node,attrs,disabled) || navigation.render(el,node,attrs,disabled) ||
         notices.render(el,node,attrs,disabled) || carousels.render(el,node,attrs,disabled)) {
