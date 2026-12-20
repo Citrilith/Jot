@@ -31,7 +31,7 @@ Press Control-C to stop the server. In the same folder, run
 
 Open `board/build/preview/index.html`. The single HTML file contains the app and can be copied by itself. It starts with the initial data in your source. A recipient does not get your browser's saved tasks.
 
-To start from a fresh folder, use `./jot new my-board --example launch` or `./jot new counter`. Run `./jot dev my-board` or `./jot dev counter`. From inside a project, `../jot check`, `../jot dev` and `../jot build` use `main.jot`. Use `--persist` only when you want local saves.
+To start from a fresh folder, use `./jot init my-board --example launch` or `./jot init counter --example counter`. Run `./jot dev my-board` or `./jot dev counter`. From inside a project, `../jot check`, `../jot dev` and `../jot build` use `main.jot`. Use `--persist` only when you want local saves.
 
 ## What is saved
 

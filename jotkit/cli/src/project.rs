@@ -113,7 +113,7 @@ impl Inputs {
         )
     }
 
-    fn manifest(&self, folder: &Path) -> Result<Option<PathBuf>> {
+    pub(crate) fn manifest(&self, folder: &Path) -> Result<Option<PathBuf>> {
         let mut found = None;
         for name in MANIFESTS {
             let path = folder.join(name);
@@ -264,6 +264,10 @@ pub struct Project {
 impl Project {
     pub fn open(file: &Path, inputs: &Inputs) -> Result<Self> {
         Self::open_source(file, inputs, Purpose::Screen)
+    }
+
+    pub(crate) fn for_setup(file: &Path, inputs: &Inputs) -> Result<Self> {
+        Self::open_source(file, inputs, Purpose::Check)
     }
 
     pub fn for_docs(file: &Path) -> Result<Self> {

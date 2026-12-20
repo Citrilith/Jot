@@ -19,8 +19,9 @@ function printHelp(): void {
   console.log(`Jot 0.6 preview · jotlang
 
 Usage:
-  jotlang new <directory> [--example <name>]   Start a local Jot project
-  jotlang new --list                           List runnable examples
+  jotlang init <directory> [--template app|components|blank | --example <name>]
+                                             Start a local Jot project
+  jotlang init --list                         List runnable examples
   jotlang dev <input.jot> [--port <n>] [--offline]   Live local preview
   jotlang doctor [--json]                      Check installed Rust support
   jotlang compile <input.jot> [options]
@@ -102,7 +103,7 @@ function main(): void {
   }
 
   const command = argv[0]
-  if (command === 'new') {
+  if (command === 'init') {
     createProject(argv.slice(1))
     return
   }

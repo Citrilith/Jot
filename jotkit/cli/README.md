@@ -8,23 +8,25 @@ The complete app compiler calls Cargo to build generated Rust.
 
 ## Start a project
 
-Run `jot new` in your terminal. The wizard asks for a folder and a display name, offers templates and examples, then lists the files it will add. Press Enter to accept a default. Type `:quit` to cancel. You can enter a path beginning with `~/` at the folder prompt. If project files conflict, `jot new` lets you choose a different folder and keeps your project name and starter. Press Enter at that retry prompt to cancel. `jot init` always stays in the current folder. The CLI checks the generated entry and test structure. It leaves the server stopped until you run the printed command.
+Run `jot init` in your terminal. The wizard asks for a folder and a display name, offers templates and examples, then lists the files it will add. Press Enter to accept a default. Type `:quit` to cancel. You can enter a path beginning with `~/` at the folder prompt. If project files conflict, `jot init` lets you choose a different folder and keeps your project name and starter. Press Enter at that retry prompt to cancel. The CLI checks the generated entry and test structure. It leaves the server stopped until you run the printed command.
 
 | Goal | Command |
 | --- | --- |
-| Set up this folder | `jot new .` or `jot init` |
-| Inspect the plan without writing | `jot new . --template components --dry-run` |
-| Create a working checklist | `jot new weekend --template app --name "Weekend plan"` |
-| Split that app into Jot, JotScript and Joss | `jot new weekend-ui --template components` |
-| Start with one heading | `jot new hello --template blank` |
-| Explore a small game | `jot new match --example pairs` |
-| List the examples | `jot new --list` |
+| Set up this folder | `jot init .` |
+| Inspect the plan without writing | `jot init . --template components --dry-run` |
+| Create a working checklist | `jot init weekend --template app --name "Weekend plan"` |
+| Split that app into Jot, JotScript and Joss | `jot init weekend-ui --template components` |
+| Start with one heading | `jot init hello --template blank` |
+| Explore a small game | `jot init match --example pairs` |
+| List the examples | `jot init --list` |
 
-Each choice includes `main.jot`, a strict `jotkit.jd` with a fresh local app ID, a JD test under `tests/`, a local guide and a `/build/` ignore rule in new projects. The components starter also includes `components/TaskRow.jot`, `logic/tasks.jots` and `styles/app.joss`. Open the guide for a first edit. After entering the folder, run `jot check` and `jot dev`. For `components` and the `trails` example, use `jot dev --target web` and `jot build --target web`. Run `jot doctor` to check for Cargo and the WebAssembly target.
+**Fresh projects.** The default App starter includes a checklist. Each new project gets `main.jot`, a strict `jotkit.jd` with a fresh local app ID, a JD test under `tests/`, a guide and an ignore rule for `/build/`. The Components starter also includes `components/TaskRow.jot`, `logic/tasks.jots` and `styles/app.joss`. Inside the project run `jot check` and `jot dev`. Components and the Trails example use `jot dev --target web` and `jot build --target web`. Setup checks for Rust, Cargo and the WebAssembly target when needed. It never installs them or opens a browser.
 
-**Existing folders.** Setup will use ordinary directories already present, including `tests/`. It looks for conflicts before writing and refuses to replace source, a test with the same name, an existing manifest or project overrides. Setup leaves Git history and existing ignore rules alone. Check your own `.gitignore` for `/build/`. If `README.md` already exists, the guide uses `JOT-START.md`. If both exist, setup skips the guide. No dependency install, Git initialization, browser or account is required.
+**Choosing a folder.** The wizard suggests `.` in an empty directory, a fresh repository or a Jot project. In a busy directory or your home folder it suggests an unused subfolder such as `my-app`. Type `.` to choose the current folder explicitly. Existing Git history, README files and ignore rules stay in place. In a fresh project with a README, the guide uses `JOT-START.md` if available.
 
-**Scripts.** Supply a folder and `--template` or `--example` to skip the wizard. With `--yes`, the default template is `app` and the default folder is `my-app`. Supplying `--name` without a template in a script selects `app`. For compatibility, a bare `jot new folder` in a non-interactive script still selects `counter`. `jot new .` and `jot init` use `app` without a terminal. Use `--interactive` to request the prompts explicitly. Piping `jot new --list` produces one example name per line.
+**Existing screens.** Run `jot init --dry-run` to see the plan, then `jot init` without a starter. It checks an existing `main.jot`. A standalone screen can gain a local manifest. A configured project keeps its settings and app ID, including a legacy `jotkit.json`. If the screen exactly matches a bundled starter, setup can restore missing companion files and tests. It leaves custom code alone. If a project uses a different entry file, check that file directly. To deliberately add `main.jot` to a compatible local project, select a template or example.
+
+**Scripts.** Use `jot init path --yes` to accept defaults or specify a folder and `--template` or `--example`. Without a terminal, a busy directory requires an explicit path or `--yes`. Use `--interactive` for prompts on standard input. Piping `jot init --list` produces one example name per line.
 
 ## Project files
 
@@ -63,7 +65,7 @@ A template check without data verifies the source and its declarations. Pass a s
 
 ```sh
 jot doctor
-jot new --list
+jot init --list
 jot fmt main.jot --check
 jot inspect main.jot
 jot review before/main.jot after/main.jot --json
@@ -83,7 +85,7 @@ Use the included `./jot` executable in the extracted folder. macOS also ships
 an unrelated `/usr/bin/jot`. No system files or shell settings need to change.
 
 ```sh
-./jot new hello --example pairs
+./jot init hello --example pairs
 ./jot check hello/main.jot
 ./jot dev hello/main.jot
 ```
@@ -101,7 +103,7 @@ Press Control-C to stop. The server listens only on this computer.
 ./jot docs trails/trails/Walk.jots -o walk-reference
 ```
 
-Run the third command after `./jot new trails --example trails`. A folder uses `main.jot`. With no argument the current folder is used. The main screen writes to `build/docs` next to the source. A different file gets its own subfolder named after the file. Use a new directory for `-o`. Documentation and application builds have separate ownership markers.
+Run the third command after `./jot init trails --example trails`. A folder uses `main.jot`. With no argument the current folder is used. The main screen writes to `build/docs` next to the source. A different file gets its own subfolder named after the file. Use a new directory for `-o`. Documentation and application builds have separate ownership markers.
 
 Open `index.html` for the searchable reference. It works offline and supports direct links without JavaScript. `API.md` contains the same declarations in Markdown. `api.json` contains the versioned declaration tree, relative filenames, one-based source positions, inferred signatures and descriptions. These files are for developers. They include private declaration names and comments. Check them before sharing.
 
@@ -146,7 +148,7 @@ bridge. A running dev server only offers its latest compiled model via
 Use the name of a component as a starter project. The Jot file and project settings are yours to edit. Change the `.accent` rule at the end of the starter to customize the controls. See [Joss](spec/JOTSTYLE.md) for colors, spacing and public parts.
 
 ```sh
-./jot new walks --example pagination
+./jot init walks --example pagination
 ./jot dev walks/main.jot
 ```
 
@@ -160,8 +162,8 @@ Start with the basket to see how an item change feeds a subtotal and a delivery
 rule. Use the board to see how one change affects several views.
 
 ```sh
-./jot new basket --example market
-./jot new launch --example launch
+./jot init basket --example market
+./jot init launch --example launch
 ./jot dev launch/main.jot
 ```
 
@@ -216,7 +218,7 @@ Add `--previews` to any standalone `web`, `preview` or `html` build. To try
 the self-contained version without Cargo, use the bundled preview interpreter.
 
 ```sh
-./jot new market --example market
+./jot init market --example market
 ./jot build market --target preview --previews --report -o market-preview
 ```
 

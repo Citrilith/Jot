@@ -46,6 +46,44 @@ fn targets() -> Vec<String> {
     result
 }
 
+struct Toolchain {
+    rustc: Option<String>,
+    cargo: Option<String>,
+    targets: Vec<String>,
+}
+
+impl Toolchain {
+    fn detect() -> Self {
+        let rustc = query("rustc", &["--version"]);
+        let cargo = query("cargo", &["--version"]);
+        let targets = if rustc.is_some() { targets() } else { vec![] };
+        Self {
+            rustc,
+            cargo,
+            targets,
+        }
+    }
+
+    fn native(&self) -> bool {
+        self.rustc.is_some() && self.cargo.is_some()
+    }
+
+    fn wasm(&self) -> bool {
+        self.native() && self.targets.iter().any(|t| t == "wasm32-unknown-unknown")
+    }
+}
+
+pub(crate) fn web_setup_hint() -> Option<&'static str> {
+    let tools = Toolchain::detect();
+    if !tools.native() {
+        Some("Install stable Rust with Cargo from https://rustup.rs, then run rustup target add wasm32-unknown-unknown.")
+    } else if !tools.wasm() {
+        Some("Add the WebAssembly standard library. With rustup, run rustup target add wasm32-unknown-unknown.")
+    } else {
+        None
+    }
+}
+
 pub fn doctor(args: Vec<String>) -> Result<()> {
     const HELP:&str="jot doctor [--json]\nCheck local Rust support. Project creation, checks, review and previews work without Rust.";
     if args == ["--help"] || args == ["-h"] {
@@ -55,11 +93,14 @@ pub fn doctor(args: Vec<String>) -> Result<()> {
     if !args.is_empty() && args != ["--json"] {
         return Err(HELP.into());
     }
-    let rustc = query("rustc", &["--version"]);
-    let cargo = query("cargo", &["--version"]);
-    let targets = if rustc.is_some() { targets() } else { vec![] };
-    let native = rustc.is_some() && cargo.is_some();
-    let wasm = native && targets.iter().any(|t| t == "wasm32-unknown-unknown");
+    let tools = Toolchain::detect();
+    let native = tools.native();
+    let wasm = tools.wasm();
+    let Toolchain {
+        rustc,
+        cargo,
+        targets,
+    } = tools;
     let version = env!("CARGO_PKG_VERSION");
     let (platform, architecture) = (env::consts::OS, env::consts::ARCH);
     if !args.is_empty() {
@@ -70,7 +111,7 @@ pub fn doctor(args: Vec<String>) -> Result<()> {
         );
     } else {
         println!("Jot {version} preview · {platform} {architecture}");
-        println!("Built in    new, check, fmt, inspect, review, docs and preview");
+        println!("Built in    init, check, fmt, inspect, review, docs and preview");
         println!(
             "{}",
             rustc

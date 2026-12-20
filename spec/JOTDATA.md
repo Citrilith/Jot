@@ -13,7 +13,7 @@
     # tokens [colors: require spacing: warn]
 ```
 
-Both `jot new` and `jotlang new` write `jotkit.jd`. Existing `jotkit.json` projects work without conversion. A directory with both names is ambiguous, even if the values match. Keep a single manifest per directory. The nearest one governs a screen and prevents its parent from reading private modules. A broken manifest cannot fall back to a parent. Directory overrides still use `jot.config.json`. Service contracts still use JSON.
+Both `jot init` and `jotlang init` write `jotkit.jd`. Existing `jotkit.json` projects work without conversion. A directory with both names is ambiguous, even if the values match. Keep a single manifest per directory. The nearest one governs a screen and prevents its parent from reading private modules. A broken manifest cannot fall back to a parent. Directory overrides still use `jot.config.json`. Service contracts still use JSON.
 
 The manifest is a self-contained object. Keep the edition quoted. Use `#` for nested objects and `>` for arrays. Avoid links, import directives and labels on array items in a manifest. The project reader rejects these features so every setting has a single editable location and the JSON representation preserves all values. Application checks validate the result, including the profile, edition, strictness and style policy. Duplicate names fail in either format. This preview reads settings. The [package proposal](drafts/packages/README.md) separately defines package resolution and lock management.
 

@@ -24,9 +24,9 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 const HELP: &str = r#"Jot 0.6 preview
 
   jot doctor [--json]
-  jot new [folder] [--template app|components|blank | --example name]
-  jot new . | jot init                    Set up the current folder
-  jot new --list | jot new --help         Browse examples and setup options
+  jot init [folder] [--template app|components|blank | --example name]
+  jot init .                              Set up the current folder
+  jot init --list | jot init --help       Browse examples and setup options
     Apps: counter, profile, pairs, players, registration, market, launch, trails
     Controls: accordion, breadcrumbs, carousel, dialog, disclosure, drag,
               drawer, pagination, popover, tabs, toast, tooltip
@@ -168,7 +168,7 @@ impl Options {
             file.push("main.jot");
             if !file.try_exists()? {
                 return Err(format!(
-                    "Could not find {}. Open an existing project or run {} new my-app.",
+                    "Could not find {}. Open an existing project or run {} init my-app.",
                     file.display(),
                     command_name()
                 )
@@ -331,7 +331,7 @@ fn run() -> Result<()> {
     let mut args = env::args().skip(1).peekable();
     let command = args.next().unwrap_or_else(|| "--help".into());
     match command.as_str() {
-        "help" if matches!(args.peek().map(String::as_str), Some("new" | "init")) => {
+        "help" if args.peek().map(String::as_str) == Some("init") => {
             print!("{}", scaffold::HELP);
             return Ok(());
         }
@@ -347,7 +347,8 @@ fn run() -> Result<()> {
         "doctor" => return tools::doctor(args.collect()),
         "fmt" | "format" => return tools::format(args.collect()),
         "inspect" | "review" => return review::run(command == "inspect", args.collect()),
-        "new" | "init" => return scaffold::run(command == "init", args.collect()),
+        "init" => return scaffold::run(args.collect()),
+        "new" => return Err("Unknown command. Run jot init to set up a project.".into()),
         "check" | "docs" | "build" | "dev" | "serve" => (),
         _ => return Err("Unknown command. Run jot --help.".into()),
     }

@@ -27,7 +27,7 @@ Run tests/*.test.jd in filename order against a freshly built local Jot screen.
 Each case starts a new process. The ordinary build needs Rust and Cargo.
 Use --runner only with a trusted JotKit JSON-lines executable you built yourself.
 No project scripts or runner paths are loaded from a test or manifest.
-Run jot new to create a project with a test.
+Run jot init to create a project with a test.
 
 Select by text, tag, part, id, name, testid or typed row key.
 Assert with expect, absent, state, pending or idle.

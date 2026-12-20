@@ -162,7 +162,7 @@ pub(super) fn sources(name: &str, title: &str) -> Result<Vec<(String, String)>> 
         _ => EXAMPLES
             .iter()
             .find(|(id, _)| *id == name)
-            .ok_or("Run jot new --list to see the examples.")?
+            .ok_or("Run jot init --list to see the examples.")?
             .1
             .to_owned(),
     };
@@ -229,7 +229,7 @@ pub(super) fn sources(name: &str, title: &str) -> Result<Vec<(String, String)>> 
     Ok(files)
 }
 
-pub(super) fn guide(name: &str, title: &str, test: &str) -> String {
+pub(super) fn guide(name: &str, title: &str, test: &str, manifest: &str) -> String {
     let heading = title.chars().fold(String::new(), |mut s, c| {
         if c.is_ascii_punctuation() {
             s.push('\\');
@@ -271,7 +271,7 @@ Open the local address it prints. Save a change to rebuild and press Ctrl+C to s
 {first}
 
 - `main.jot` is the entry screen.{modules}
-- `jotkit.jd` selects the language edition, strict checks and local app ID.
+- `{manifest}` contains project settings such as the language edition and profile.
 - `{test}` is an editable JotData test. Run `jot test` with Rust and Cargo installed. The first run may download Rust dependencies. Use `jot test --offline` when cached.
 
 ## Build and inspect
@@ -285,4 +285,30 @@ jot docs
 Open `build/docs/index.html` for the local reference. Keep generated `build/` files out of source control. Use `jot dev{target} --persist` if you want this browser to remember changes to the app's state.
 "#
     )
+}
+
+// Recover missing companions only when the entire entry matches a shipped
+// starter. A similar-looking user screen never supplies a guessed layout.
+pub(super) fn recognize(source: &str) -> Result<Option<(&'static str, String)>> {
+    let title = source
+        .lines()
+        .take(12)
+        .find_map(|line| line.trim().strip_prefix("let title = "))
+        .and_then(|value| serde_json::from_str::<String>(value).ok())
+        .filter(|s| super::valid_title(s));
+    if let Some(title) = title {
+        for &name in TEMPLATES {
+            if sources(name, &title)?[0].1 == source {
+                return Ok(Some((name, title)));
+            }
+        }
+    }
+    for &(name, raw) in EXAMPLES {
+        if raw.lines().next() == source.lines().next()
+            && project::starter("main.jot", raw)? == source
+        {
+            return Ok(Some((name, String::new())));
+        }
+    }
+    Ok(None)
 }

@@ -3,7 +3,7 @@
 `jot test` runs a local Jot 0.6 screen headlessly. It compiles the model for your computer with Cargo, then sends interactions to it using the same protocol as a native host. It runs without Node, Bun, a browser, a phone or a remote service. Use a trusted project and a local Rust toolchain. The first build can download Cargo dependencies. Use `--offline` once they are cached.
 
 ```sh
-jot new my-counter --example counter
+jot init my-counter --example counter
 cd my-counter
 jot test
 ```
@@ -12,7 +12,7 @@ The counter starter includes [a ten-step test](../tests/scenarios/counter.test.j
 
 ## Test repeated actions
 
-Run `jot new shop --example market` and look at `shop/tests/market.test.jd`. The test selects the **+** button in the second row by key and checks that the first quantity stays put. To reproduce a valid but incorrect edit, change `@adjust($item.id, 1)` to `@adjust(1, 1)`. Both arguments are still integers. `jot check shop` can accept this. `jot test shop` fails at the third step. A selector can identify the correct row while its displayed value is wrong.
+Run `jot init shop --example market` and look at `shop/tests/market.test.jd`. The test selects the **+** button in the second row by key and checks that the first quantity stays put. To reproduce a valid but incorrect edit, change `@adjust($item.id, 1)` to `@adjust(1, 1)`. Both arguments are still integers. `jot check shop` can accept this. `jot test shop` fails at the third step. A selector can identify the correct row while its displayed value is wrong.
 
 The `pairs` starter distinguishes cancelling a selection from clearing the board. Its test makes a match, starts another one and presses **Undo**. The first match should remain. Use `jot review` on two copies to see which control changed and `jot test` to check the actual outcome.
 

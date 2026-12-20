@@ -56,7 +56,7 @@ In a local web project, put the files next to the built page. Use `image` as a s
 The native Mac kit includes all twelve starters. From inside the extracted `Jot` folder, run the following commands. The local preview uses only the included executable.
 
 ```sh
-./jot new trips --example drawer
+./jot init trips --example drawer
 ./jot dev trips/main.jot
 ```
 

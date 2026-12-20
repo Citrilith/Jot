@@ -12,23 +12,23 @@ If you have the **Jot 0.6 preview** executable, run `jot --version` first. On ma
 
 Need the executable? [Build it from this checkout](#build-the-jot-command) once. Project creation, checking, formatting, previews, documentation and behavior review run in the standalone executable. They need no Node, npm or Bun.
 
-Run **`jot new`** in a terminal. Pick a folder and project name, choose a starter and review the files before creating them. Use **`jot new .`** or `jot init` inside an existing folder. Setup protects existing files.
+Run **`jot init`** in a terminal. Pick a folder and project name, choose a starter and review the files before creating them. Use **`jot init .`** to set up the current folder. Setup protects existing files.
 
 | Choose | What you get | Start from the project folder |
 | --- | --- | --- |
 | [App](jotkit/cli/starters/app/main.jot) | A checklist with state, a form, progress and an interaction test | `jot dev` |
 | [Components](jotkit/cli/starters/components/main.jot) | The same app with a reusable row, typed JotScript and a shared Joss stylesheet | `jot dev --target web` with Cargo and the Wasm target |
 | [Blank](jotkit/cli/starters/blank/main.jot) | A title and a test you can build on | `jot dev` |
-| Examples | Twenty small apps and controls with tests | `jot new --list` shows the names |
+| Examples | Twenty small apps and controls with tests | `jot init --list` shows the names |
 
-Accept the defaults for an app in `my-app`. Run `jot dev my-app` and open the local address it prints. Try marking the second item done, then add another item. See [project setup](jotkit/cli/README.md#start-a-project) for scripts, dry runs and existing folders.
+In an empty folder or a fresh repository, accept the defaults and run `jot dev`. In a busy directory the wizard suggests an unused subfolder. Follow the printed command and open the local address. Try marking the second item done, then add another item. See [project setup](jotkit/cli/README.md#start-a-project) for scripts, dry runs and existing folders.
 
 ### Follow the counter tutorial
 
 For this walkthrough, use the specific counter example in a new or existing folder.
 
 ```sh
-jot new my-counter --example counter
+jot init my-counter --example counter
 cd my-counter
 jot check
 jot inspect
@@ -68,7 +68,7 @@ jot build --target web --release
 
 `jot fmt main.jot` prints a preview. Add `--write` to apply it. Open `build/docs/index.html` for your local API reference. The compiled web app is at `build/web/index.html`. Compiled targets require Rust and Cargo. A web build also requires `rustup target add wasm32-unknown-unknown`. The first Cargo build can take a few minutes.
 
-Use `jot review old/main.jot new/main.jot` to [compare two saved revisions](jotkit/tools/REVIEW.md). A review reports changes and any controls it cannot match. `jot check --json` returns diagnostics for a script or a build pipeline.
+Use `jot review before/main.jot after/main.jot` to [compare two saved revisions](jotkit/tools/REVIEW.md). A review reports changes and any controls it cannot match. `jot check --json` returns diagnostics for a script or a build pipeline.
 
 Try `jot check --ux` to catch hidden controls and review [loading and recovery](jotkit/host/LOADING.md). Add `--deny-warnings` when a build needs to stop on warnings. `jot review before.jd after.jd` can also identify references that now select different data.
 
@@ -108,7 +108,7 @@ New projects use `jotkit.jd`. Existing `jotkit.json` projects still work. Keep o
 
 ## Where to go next
 
-- **Build another app** with `jot new --list`. Explore [matching pairs and undo](jotkit/examples/pairs.jot), [forms](jotkit/examples/registration.jot) or [a component gallery](jotkit/examples/trails.jot).
+- **Build another app** with `jot init --list`. Explore [matching pairs and undo](jotkit/examples/pairs.jot), [forms](jotkit/examples/registration.jot) or [a component gallery](jotkit/examples/trails.jot).
 - **Use an editor** with [IntelliSense, diagnostics and API docs in VS Code or Cursor](packages/vscode-extension/README.md#installation). The [Zed extension](packages/zed-extension) targets 0.5.
 - **Review a screen edit** with the [experimental behavior reviewer](jotkit/tools/REVIEW.md). See which buttons changed actions, inputs or possible state writes.
 - **Choose a target** in the [JotKit guide](jotkit/README.md). The [native CLI](jotkit/cli/README.md) includes a local server, static HTML and hydration. Native graphical apps need a platform host. See [SwiftUI](jotkit/apple/JotView.swift) and [Flutter](flutter/jotl_flutter/README.md). Signing and distribution remain platform work.

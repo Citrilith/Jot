@@ -82,7 +82,7 @@ export async function testPreviews(browser) {
     const target = process.env.CARGO_TARGET_DIR || fileURLToPath(new URL('../cli/target',import.meta.url))
     const cli = process.env.JOT_BIN || resolve(target,'release',process.platform==='win32'?'jot.exe':'jot')
     const run = args=>execFileSync(cli,args,{cwd:dir,stdio:'pipe'})
-    run(['new','market','--example','market'])
+    run(['init','market','--example','market'])
     run(['build','market','--target','web','--release','--offline','--prerender','--previews','-o','out'])
     const read = file=>readFileSync(join(dir,'out',file),'utf8')
     // Use the physical density for pointer tests. Overriding it in a

@@ -5,8 +5,8 @@ The experimental reviewer compares the event bindings of two saved Jot 0.6 scree
 ## Compare two generated projects
 
 ```sh
-jot new original --example pairs
-jot new edited --example pairs
+jot init original --example pairs
+jot init edited --example pairs
 jot review original edited --require-complete
 ```
 

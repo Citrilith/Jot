@@ -57,7 +57,7 @@ impl Drop for Work {
 #[test]
 fn docs_follow_checked_imports_and_use_only_the_declared_sources() {
     let w = Work::new();
-    w.run(&["new", "walk", "--example", "trails"], true);
+    w.run(&["init", "walk", "--example", "trails"], true);
     w.write("walk/unrelated.jots", "this file should not be read");
     w.run(&["docs", "walk"], true);
     let api: Value = serde_json::from_str(&w.read("walk/build/docs/api.json")).unwrap();
@@ -136,7 +136,7 @@ export fn twice(n: Int) -> Int { bonus(n) + n }"#,
 #[test]
 fn docs_have_their_own_output_and_never_replace_an_app_or_unowned_files() {
     let w = Work::new();
-    w.run(&["new", "app", "--example", "pairs"], true);
+    w.run(&["init", "app", "--example", "pairs"], true);
     w.run(&["docs", "app", "-o", "ref"], true);
     assert!(w
         .read("ref/API.md")
@@ -163,7 +163,7 @@ fn docs_have_their_own_output_and_never_replace_an_app_or_unowned_files() {
 #[test]
 fn prerender_is_for_compiled_local_screens_only() {
     let w = Work::new();
-    w.run(&["new", "app"], true);
+    w.run(&["init", "app"], true);
     for flags in [
         &["--target", "preview"][..],
         &["--target", "native"],
@@ -181,7 +181,7 @@ fn prerender_is_for_compiled_local_screens_only() {
 #[test]
 fn preview_matrix_is_opt_in_and_never_changes_the_shipping_page() {
     let w = Work::new();
-    w.run(&["new", "app", "--example", "market"], true);
+    w.run(&["init", "app", "--example", "market"], true);
     for flags in [
         &["--target", "wasm"][..],
         &["--target", "rust"],
@@ -242,7 +242,7 @@ fn standalone_preview_and_source_crate_need_no_toolchain() {
         "toast",
         "tooltip",
     ] {
-        w.run(&["new", example, "--example", example], true);
+        w.run(&["init", example, "--example", example], true);
         let file = format!("{example}/main.jot");
         let fresh = w.read(&file);
         assert!(
@@ -267,7 +267,7 @@ fn standalone_preview_and_source_crate_need_no_toolchain() {
         assert!(w
             .read(&format!("{dir}/runtime/src/lib.rs"))
             .contains("pub trait Model"));
-        w.run(&["new", example], false);
+        w.run(&["init", example, "--example", example], false);
     }
     w.run(
         &[
@@ -297,16 +297,16 @@ fn standalone_preview_and_source_crate_need_no_toolchain() {
 #[test]
 fn help_and_project_instructions_work_with_spaces_and_apostrophes() {
     let w = Work::new();
-    for cmd in ["new", "check", "build", "dev", "serve"] {
+    for cmd in ["init", "check", "build", "dev", "serve"] {
         let help = w.run(&[cmd, "untouched", "--help"], true);
         assert!(String::from_utf8_lossy(&help.stdout).contains("Jot 0.6 preview"));
     }
     assert!(!w.0.join("untouched").exists());
     let name = "Jacob's First App";
-    let made = w.run(&["new", name], true);
+    let made = w.run(&["init", name], true);
     assert!(String::from_utf8_lossy(&made.stdout).contains(r" dev 'Jacob'\''s First App'"));
     let src = w.read("Jacob's First App/main.jot");
-    let again = w.run(&["new", name], false);
+    let again = w.run(&["init", name, "--template", "blank"], false);
     assert!(String::from_utf8_lossy(&again.stderr).contains("already exists"));
     assert_eq!(w.read("Jacob's First App/main.jot"), src);
     w.run(&["check", name], true);
@@ -377,7 +377,7 @@ fn jd_data_resolves_relative_imports_but_manifests_are_self_contained() {
 #[test]
 fn shared_component_starter_is_complete() {
     let w = Work::new();
-    w.run(&["new", "walks", "--example", "trails"], true);
+    w.run(&["init", "walks", "--example", "trails"], true);
     w.run(&["check", "walks/main.jot"], true);
     w.run(&["check", "walks/trails/guide.joss"], true);
     w.run(&["check", "walks/trails/Walk.jots"], true);
@@ -521,7 +521,7 @@ fn template_progress_is_labeled_and_checks_its_range() {
 #[test]
 fn modules_are_resolved_relative_to_the_importer_in_one_project() {
     let w = Work::new();
-    w.run(&["new", "app"], true);
+    w.run(&["init", "app"], true);
     w.write("app/main.jot",">> script [type=jot]:\n  import { number } from \"./lib/value.jots\"\n<< script\n>> document:\n  > text: &number <\n<< document\n");
     fs::create_dir(w.0.join("app/lib")).unwrap();
     w.run(&["check", "app/main.jot"], false);
@@ -547,7 +547,7 @@ fn modules_are_resolved_relative_to_the_importer_in_one_project() {
 #[test]
 fn reject_source_and_output_symlinks() {
     let w = Work::new();
-    w.run(&["new", "app"], true);
+    w.run(&["init", "app"], true);
     std::os::unix::fs::symlink("app/main.jot", w.0.join("alias.jot")).unwrap();
     w.run(&["check", "alias.jot"], false);
     w.run(&["build", "app/main.jot", "-t", "rust"], true);
@@ -645,7 +645,7 @@ impl Server {
 #[test]
 fn loopback_dev_keeps_last_success_and_reloads_repaired_files() {
     let w = Work::new();
-    w.run(&["new", "demo"], true);
+    w.run(&["init", "demo", "--example", "counter"], true);
     let source = w.read("demo/main.jot");
     let server = Server::start(&w, &["dev", "demo/main.jot"]);
     let first = server.get("/", true, 200);
@@ -774,8 +774,8 @@ fn compiled_resources_use_only_the_project_service_contract_without_node() {
 #[test]
 fn directory_workflow_builds_with_an_empty_path_and_scopes_preview_saves() {
     let w = Work::new();
-    w.run(&["new", "Flight Plan", "--example", "launch"], true);
-    w.run(&["new", "Other", "--example", "launch"], true);
+    w.run(&["init", "Flight Plan", "--example", "launch"], true);
+    w.run(&["init", "Other", "--example", "launch"], true);
     w.run(&["check", "Flight Plan"], true);
     w.run(&["build", "Flight Plan", "--persist"], true);
     let key = |html: &str| -> String {
@@ -819,7 +819,7 @@ fn directory_workflow_builds_with_an_empty_path_and_scopes_preview_saves() {
     );
     assert!(String::from_utf8_lossy(&bad.stderr).contains("--persist"));
     w.run(&["check"], false);
-    w.run(&["new"], false);
+    w.run(&["init"], false);
     w.write(
         "Other/jotkit.jd",
         r#">> jotkit [edition: "0.6" profile: local appId: "<script>"]"#,
@@ -830,7 +830,7 @@ fn directory_workflow_builds_with_an_empty_path_and_scopes_preview_saves() {
 #[test]
 fn loopback_preview_accepts_the_project_directory_and_persists_only_when_requested() {
     let w = Work::new();
-    w.run(&["new", "app"], true);
+    w.run(&["init", "app"], true);
     let session = Server::start(&w, &["dev", "app", "--persist"]);
     let html = session.get("/", true, 200);
     assert!(html.contains("storageKey:\"jotkit:preview:"));
@@ -886,7 +886,7 @@ fn automatic_loading_is_opt_in_and_an_authored_fallback_wins() {
 #[test]
 fn discover_and_inspect_a_starter_with_no_external_tools() {
     let w = Work::new();
-    let result = w.run(&["new", "--list"], true);
+    let result = w.run(&["init", "--list"], true);
     let names = String::from_utf8(result.stdout).unwrap();
     assert!(names.lines().any(|n| n == "counter"));
     assert_eq!(names.lines().count(), 20);
@@ -894,7 +894,7 @@ fn discover_and_inspect_a_starter_with_no_external_tools() {
     let info: Value = serde_json::from_slice(&tools.stdout).unwrap();
     assert_eq!(info["preview"], true);
     assert!(info["rustc"].is_null());
-    w.run(&["new", "music"], true);
+    w.run(&["init", "music"], true);
     let inspected = w.run(&["inspect", "music", "--json"], true);
     let report: Value = serde_json::from_slice(&inspected.stdout).unwrap();
     assert_eq!(report["profile"], "local");
@@ -1052,7 +1052,7 @@ fn hidden_controls_in_templates_get_advice_only_after_a_successful_check() {
 #[test]
 fn test_validates_every_case_before_building_and_never_executes_jd() {
     let w = Work::new();
-    w.run(&["new", "fresh"], true);
+    w.run(&["init", "fresh", "--example", "counter"], true);
     assert!(w
         .read("fresh/tests/counter.test.jd")
         .contains("op: restore"));

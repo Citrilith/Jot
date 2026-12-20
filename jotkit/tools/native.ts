@@ -40,7 +40,7 @@ copy(join(root,'citrilith/icons/LICENSE.txt'),'Notices/Tabler.txt')
 if (mvp) {
   if (triple !== 'aarch64-apple-darwin') throw new Error('This MVP guide targets Apple silicon Macs.')
   copy(join(root,'tools/MVP.md'),'README.md')
-  run(join(out,exe),'new',join(out,'board'),'--example','launch')
+  run(join(out,exe),'init',join(out,'board'),'--example','launch')
   // Keep the sample's identity stable when a developer replaces the kit.
   // New user projects always get a fresh ID.
   const config = join(out,'board','jotkit.jd')

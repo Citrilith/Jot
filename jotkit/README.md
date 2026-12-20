@@ -6,7 +6,7 @@ Each screen owns a Rust model. The same runtime crate builds for native targets 
 
 The [Rust CLI and server](cli/README.md) support single-file previews, server-side
 templates and complete web builds without a Node installation. Run the packaged
-`./jot new hello` and `./jot dev hello/main.jot` to try a project with no other
+`./jot init hello` and `./jot dev hello/main.jot` to try a project with no other
 tools installed. The TypeScript CLI below remains available for features such as
 Apple packaging, migration and legacy editions.
 
@@ -27,7 +27,7 @@ The [Jot website](site/README.md) teaches state, list transformations, form vali
 
 See [Jot controls](../spec/CONTROLS.md) for editable examples, slots, styling hooks, drag and drop, overlays, notifications and navigation.
 
-[Weekend Walks](examples/trails.jot) uses [Joss](../spec/JOTSTYLE.md) to highlight only the featured instance of a shared trail card. Choose a different walk, reopen a persisted build and use Undo. The shared [Jot Style Sheet](examples/trails/guide.joss) and the two component files are in [trails](examples/trails). The native CLI can create them with `./jot new walks --example trails`. Use `./jot dev walks/main.jot --target web` with Cargo and the WebAssembly target for the component build.
+[Weekend Walks](examples/trails.jot) uses [Joss](../spec/JOTSTYLE.md) to highlight only the featured instance of a shared trail card. Choose a different walk, reopen a persisted build and use Undo. The shared [Jot Style Sheet](examples/trails/guide.joss) and the two component files are in [trails](examples/trails). The native CLI can create them with `./jot init walks --example trails`. Use `./jot dev walks/main.jot --target web` with Cargo and the WebAssembly target for the component build.
 
 ## Start a new app
 
@@ -35,12 +35,12 @@ Build the CLI with `npm run build --workspace jotlang`. The command in a checkou
 
 ```sh
 node packages/compiler/dist/jotl.mjs doctor
-node packages/compiler/dist/jotl.mjs new my-app --example registration
+node packages/compiler/dist/jotl.mjs init my-app --example registration
 node packages/compiler/dist/jotl.mjs check my-app/main.jot
 node packages/compiler/dist/jotl.mjs build my-app/main.jot --target web --release
 ```
 
-Open `build/main/index.html`. Use `new --list` for the other starters. A new project has a strict local manifest, one screen, a short guide and a build-directory ignore rule. Existing nonempty directories are protected.
+Open `build/main/index.html`. Use `init --list` for the other starters. A new project has a strict local manifest, one screen, a short guide and a build-directory ignore rule. Existing nonempty directories are protected.
 
 Run `npm run kit:jotkit -- ./build/Jot --vendor` to create a portable kit with the built CLI, runnable examples, versioned fixtures and pinned Cargo sources. Omit `--vendor` to use Cargo's ordinary cache. The kit includes no native binaries. The [quick start](tools/START.md) walks through the browser and native targets. `npm run test:kit` relocates a fresh kit, empties the build cache by using a new temporary directory and compares a native and WebAssembly interaction offline.
 
@@ -53,7 +53,7 @@ The preview serves only its fixed assets, the latest compiled module and build s
 ## Share JotScript code
 
 ```sh
-node packages/compiler/dist/jotl.mjs new shop --example basket
+node packages/compiler/dist/jotl.mjs init shop --example basket
 node packages/compiler/dist/jotl.mjs check shop/basket/money.jots
 node packages/compiler/dist/jotl.mjs dev shop/main.jot --offline
 ```

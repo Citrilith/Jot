@@ -3,7 +3,11 @@
 mod files;
 mod templates;
 
-use crate::{command_name, shell_arg, Result};
+use crate::{
+    command_name,
+    project::{Inputs, Project},
+    shell_arg, Result,
+};
 use std::{
     io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
@@ -12,26 +16,26 @@ use unicode_segmentation::UnicodeSegmentation;
 
 pub(crate) const HELP: &str = r#"Jot 0.6 preview   •   Project setup
 
-  jot new                              Choose a folder, name and starter
-  jot new .                            Add Jot to the current folder
-  jot init                             Same as jot new .
-  jot new [folder] --template app       Checklist with a built-in preview
-  jot new [folder] --template components
+  jot init                             Choose a folder, name and starter
+  jot init .                           Set up or check this folder
+  jot init my-app                      Set up a new or existing folder
+  jot init [folder] --template app      A checklist with a built-in preview
+  jot init [folder] --template components
                                        Component, JotScript and Joss with a web build
-  jot new [folder] --template blank     One heading and a test
-  jot new [folder] --example pairs      Start with an existing example
-  jot new --list                       Print available example names
+  jot init [folder] --template blank    One heading and a test
+  jot init [folder] --example pairs     Start with an existing example
+  jot init --list                      Print available example names
 
   --name "My app"       Set the guide title and the title in a new template
   --dry-run             Show planned paths without writing files
   --interactive, -i     Ask for missing choices and confirm the plan
   --yes, -y             Use defaults without questions, even in a terminal
 
-Supply a new or existing folder. Existing files are never replaced.
-With --yes the defaults are my-app and the app template. An unqualified
-folder in a non-interactive script keeps the original counter example.
-In the wizard, press Enter for a default or type :quit to cancel.
-Use . for this folder or ~/ for your home folder in a folder prompt.
+An empty folder, a fresh repository or a Jot project defaults to the current
+folder. In a busy folder Jot suggests a new subfolder. The default is app.
+Run again without a starter to check main.jot and fill in missing setup files.
+Existing files stay in place. Use --dry-run to see what would be added.
+Press Enter for a default or type :quit to cancel. Folder prompts accept ~/.
 "#;
 
 #[derive(Default)]
@@ -45,17 +49,14 @@ struct Setup {
 }
 
 impl Setup {
-    fn parse(init: bool, args: Vec<String>) -> Result<Self> {
+    fn parse(args: Vec<String>) -> Result<Self> {
         let mut cfg = Self::default();
-        if init {
-            cfg.folder = Some(PathBuf::from("."));
-        }
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
             let mut value = || {
                 args.next()
                     .filter(|s| !s.trim().is_empty() && !s.starts_with('-'))
-                    .ok_or_else(|| format!("Give {arg} a value. Run jot new --help."))
+                    .ok_or_else(|| format!("Give {arg} a value. Run jot init --help."))
             };
             match arg.as_str() {
                 "--template" | "--example" => {
@@ -68,7 +69,7 @@ impl Setup {
                     }
                     if arg == "--example" && !templates::EXAMPLES.iter().any(|(id, _)| *id == name)
                     {
-                        return Err("Unknown example. Run jot new --list for names.".into());
+                        return Err("Unknown example. Run jot init --list for names.".into());
                     }
                     cfg.kind = Some(name);
                 }
@@ -79,7 +80,7 @@ impl Setup {
                 _ if cfg.folder.is_none() && !arg.starts_with('-') => {
                     cfg.folder = Some(folder(&arg)?)
                 }
-                _ => return Err(format!("Unexpected argument {arg}. Run jot new --help.").into()),
+                _ => return Err(format!("Unexpected argument {arg}. Run jot init --help.").into()),
             }
         }
         if cfg.interactive && cfg.yes {
@@ -119,17 +120,16 @@ fn prompt_path(input: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn choose_folder(retry: bool) -> Result<Option<PathBuf>> {
-    let (message, default) = if retry {
-        ("Choose another folder, or press Enter to cancel", "")
-    } else {
-        ("Folder (new, existing, or . for here)", "my-app")
+fn choose_folder(suggestion: Option<&str>) -> Result<Option<PathBuf>> {
+    let (message, default) = match suggestion {
+        Some(folder) => ("Folder (new, existing, or . for here)", folder),
+        None => ("Choose another folder, or press Enter to cancel", "cancel"),
     };
     loop {
         let Some(input) = ask(message, default)? else {
             return Ok(None);
         };
-        if input.is_empty() {
+        if suggestion.is_none() && input == "cancel" {
             return Ok(None);
         }
         match prompt_path(&input) {
@@ -240,24 +240,24 @@ fn cancelled() -> Result<()> {
     Ok(())
 }
 
-pub fn run(init: bool, args: Vec<String>) -> Result<()> {
+pub fn run(args: Vec<String>) -> Result<()> {
     if args.iter().any(|s| matches!(s.as_str(), "-h" | "--help")) {
         print!("{HELP}");
         return Ok(());
     }
     if args == ["--list"] {
         if io::stdout().is_terminal() {
-            println!("Start with jot new my-app --example NAME\n");
+            println!("Start with jot init my-app --example NAME\n");
             for id in examples() {
                 println!("  {id:<13} {}", templates::lesson(id));
             }
-            println!("\nFor a new app, run jot new or use --template app, components or blank.");
+            println!("\nFor a new app, run jot init or use --template app, components or blank.");
         } else {
             println!("{}", examples().join("\n"));
         }
         return Ok(());
     }
-    let opts = Setup::parse(init, args)?;
+    let opts = Setup::parse(args)?;
     let guided = opts.interactive
         || (!opts.yes
             && !opts.dry
@@ -265,64 +265,89 @@ pub fn run(init: bool, args: Vec<String>) -> Result<()> {
             && io::stdin().is_terminal()
             && io::stdout().is_terminal());
     if guided {
-        println!("\n  Jot 0.6  •  New project\n  Press Enter to accept a default, or type :quit to cancel.\n");
+        println!("\n  Jot 0.6  •  Project setup\n  Press Enter to accept a default, or type :quit to cancel.\n");
     }
-    let explicit_name = opts.name.is_some();
-    let default_folder = opts.folder.is_none();
     let mut path = match opts.folder {
         Some(p) => p,
-        None if guided => {
-            let Some(choice) = choose_folder(false)? else {
-                return cancelled();
-            };
-            choice
-        }
-        None if opts.yes || opts.dry => PathBuf::from("my-app"),
         None => {
-            return Err(concat!(
-                "Run jot new in a terminal or supply a destination.\n",
-                "  jot new my-app --yes     Create a checklist in my-app\n",
-                "  jot new . --yes          Use the current folder\n",
-                "  jot new --interactive    Answer prompts on standard input",
-            )
-            .into())
-        }
-    };
-    files::check_folder(&path)?;
-    let suggested = default_title(&path);
-    let title = match opts.name {
-        Some(s) if valid_title(&s) => s,
-        Some(_) => return Err("Use a one-line project name with 1 to 80 characters.".into()),
-        None if guided => loop {
-            let Some(s) = ask("Project name", &suggested)? else {
-                return cancelled();
-            };
-            if valid_title(&s) {
-                break s;
+            let suggestion = files::suggested_folder()?;
+            if guided {
+                if suggestion != "." {
+                    println!("  This folder is in use. Press Enter for a new subfolder or type . to use it here.");
+                }
+                let Some(choice) = choose_folder(Some(&suggestion))? else {
+                    return cancelled();
+                };
+                choice
+            } else if suggestion == "." || opts.yes || opts.dry {
+                PathBuf::from(suggestion)
+            } else {
+                return Err(concat!(
+                    "This folder is in use. Choose a destination.\n",
+                    "  jot init my-app     Create an app in my-app\n",
+                    "  jot init .          Use this folder and keep existing files\n",
+                    "  jot init -i         Start guided setup",
+                )
+                .into());
             }
-            println!("  Use a one-line project name with 1 to 80 characters.");
-        },
-        None => suggested,
+        }
     };
-    let kind = match opts.kind {
-        Some(k) => k,
-        None if guided => {
-            let Some(k) = choose()? else {
+
+    let mut starter = opts.kind;
+    let mut name = opts.name;
+    let plan = loop {
+        files::check_folder(&path)?;
+        let resume = files::has_entry(&path)? && starter.is_none() && name.is_none();
+        if !resume
+            && starter.is_none()
+            && !files::has_entry(&path)?
+            && files::needs_starter_choice(&path)?
+        {
+            if !guided {
+                return Err("Found a Jot project with other files and no main.jot. Check your entry with jot check <file.jot> or explicitly choose --template or --example to add main.jot. Nothing was written.".into());
+            }
+            println!("  This Jot project has other files and no main.jot. Choose a starter to add main.jot or type :quit to keep the existing layout.");
+        }
+        let prepared = if resume {
+            files::Plan::prepare(&path, None)
+        } else {
+            if name.is_none() {
+                let suggested = default_title(&path);
+                name = Some(if guided {
+                    loop {
+                        let Some(s) = ask("Project name", &suggested)? else {
+                            return cancelled();
+                        };
+                        if valid_title(&s) {
+                            break s;
+                        }
+                        println!("  Use a one-line project name with 1 to 80 characters.");
+                    }
+                } else {
+                    suggested
+                });
+            }
+            let title = name
+                .as_deref()
+                .filter(|s| valid_title(s))
+                .ok_or("Use a one-line project name with 1 to 80 characters.")?;
+            if starter.is_none() {
+                starter = if guided {
+                    choose()?
+                } else {
+                    Some("app".into())
+                };
+            }
+            let Some(kind) = starter.as_deref() else {
                 return cancelled();
             };
-            k
-        }
-        None if opts.yes || explicit_name || default_folder || init || path == Path::new(".") => {
-            "app".into()
-        }
-        None => "counter".into(),
-    };
-    let plan = loop {
-        match files::Plan::prepare(&path, &kind, &title) {
+            files::Plan::prepare(&path, Some((kind, title)))
+        };
+        match prepared {
             Ok(plan) => break plan,
-            Err(error) if guided && !init => {
+            Err(error) if guided => {
                 println!("\n  {error}");
-                let Some(choice) = choose_folder(true)? else {
+                let Some(choice) = choose_folder(None)? else {
                     return cancelled();
                 };
                 path = choice;
@@ -330,6 +355,8 @@ pub fn run(init: bool, args: Vec<String>) -> Result<()> {
             Err(error) => return Err(error),
         }
     };
+    let title = &plan.title;
+    let kind = &plan.kind;
     let display = if path == Path::new(".") {
         "current folder".to_owned()
     } else {
@@ -342,10 +369,10 @@ pub fn run(init: bool, args: Vec<String>) -> Result<()> {
     for path in &plan.kept {
         println!("    Keep existing {path}");
     }
-    if plan.kept.contains(&".gitignore") {
+    if !plan.files.is_empty() && plan.kept.iter().any(|name| name == ".gitignore") {
         println!("  Check that your ignore rules cover /build/.");
     }
-    let target = templates::target(&kind);
+    let mut target = templates::target(kind);
     if !target.is_empty() {
         println!("  The web preview needs Rust, Cargo and wasm32-unknown-unknown.");
     }
@@ -353,7 +380,7 @@ pub fn run(init: bool, args: Vec<String>) -> Result<()> {
         println!("\nDry run. Nothing was written.");
         return Ok(());
     }
-    if guided {
+    if guided && !plan.files.is_empty() {
         println!();
         loop {
             match ask("Create these files?", "Y/n")?
@@ -373,14 +400,57 @@ pub fn run(init: bool, args: Vec<String>) -> Result<()> {
     } else {
         format!(" {}", shell_arg(&path.to_string_lossy()))
     };
-    println!("\nCreated and checked {title}. Start the preview with\n\n  {cmd} dev{dir}{target}\n");
-    if !target.is_empty() {
-        println!("  Run {cmd} doctor to check web build support.");
+    let entry = path.join("main.jot");
+    if plan.existing {
+        if plan.files.is_empty() {
+            println!(
+                "\nAlready set up. Checked {}. No files changed.",
+                entry.display()
+            );
+        } else {
+            println!(
+                "\nCompleted setup. Checked {} and kept your existing files.",
+                entry.display()
+            );
+        }
+        if kind == "existing" {
+            let project = Project::open(&entry, &Inputs::default())?;
+            if project.profile != "local" {
+                println!(
+                    "  Run {cmd} check{dir} to check this {} project.",
+                    project.profile
+                );
+                return Ok(());
+            }
+            if project.compile("preview", None).is_err() {
+                target = " --target web";
+            }
+        }
+    } else {
+        println!("\nCreated and checked {title}.");
     }
-    println!(
-        "  Edit {}. Run {cmd} test{dir} with Rust and Cargo.",
-        path.join("main.jot").display()
-    );
+    if !target.is_empty() {
+        if let Some(hint) = crate::tools::web_setup_hint() {
+            println!("  Check the source now with {cmd} check{dir}.");
+            println!("  Before the first web preview, complete setup for this starter.");
+            println!("  {hint}");
+            println!("  Run {cmd} doctor to check the installation.");
+        } else {
+            println!("  Detected Rust, Cargo and the WebAssembly target.");
+        }
+    }
+    println!("Start the preview with\n\n  {cmd} dev{dir}{target}\n");
+    if plan.test.is_some() {
+        println!(
+            "  Edit {}. Run {cmd} test{dir} with Rust and Cargo.",
+            entry.display()
+        );
+    } else {
+        println!(
+            "  Edit {}. Run {cmd} check{dir} to check it.",
+            entry.display()
+        );
+    }
     if let Some(guide) = plan.guide {
         println!(
             "  See {} for your first edit and build.",

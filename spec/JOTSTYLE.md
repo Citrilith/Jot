@@ -101,7 +101,7 @@ The screen can style the first route without knowing the card's internal class n
 To create this project with the native CLI, run the following commands. The full build needs Cargo and the `wasm32-unknown-unknown` target for this multi-file project.
 
 ```sh
-./jot new walks --example trails
+./jot init walks --example trails
 ./jot dev walks/main.jot --target web
 ```
 

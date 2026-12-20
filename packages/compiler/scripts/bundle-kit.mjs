@@ -27,6 +27,7 @@ sources('examples', '.jot')
 sources('examples', '.jots')
 sources('examples', '.joss')
 sources('examples', '.jotstyle')
+for (const ext of ['.jot', '.jots', '.joss', '.test.jd']) sources('cli/starters', ext)
 for (const name of include) {
   mkdirSync(dirname(join(dist, name)), { recursive: true })
   if (name === 'host/theme.css') writeFileSync(join(dist, name), host + '\n' + badge)
