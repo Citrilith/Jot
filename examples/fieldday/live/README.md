@@ -1,6 +1,6 @@
 # Fieldday with JotWire
 
-A browser application for one shared festival. The guest and organizer screens run in compiled Jot and JotScript. Each browser tab owns one WebAssembly session. A local Rust process owns bookings, check-in, permissions and session details. The [standalone version](../) still works without a server.
+One festival shared between the browser and a native iPhone simulator app. The guest and organizer screens run in compiled Jot and JotScript. Each browser tab owns one WebAssembly session. The iOS host runs the same generated Rust group with SwiftUI controls. A local Rust process owns bookings, check-in, permissions and session details. The [standalone version](../) still works without a server.
 
 ## Run locally
 
@@ -13,6 +13,29 @@ python3 build.py --serve
 Open the loopback address printed by the server. Use **New tab** in the account bar for each additional profile. To select another port or start a fresh event without deleting the first, use `python3 build.py --serve --port 4390 --data data/second.json`. Stop the server with Control-C. Add `--offline` for a build with cached dependencies. Use `JOT=/path/to/jot` to select a particular CLI.
 
 The four sample accounts are intentionally selectable by anyone with access to this local server. Use fictional names and addresses. There is no password check. Each login issues a distinct in-memory bearer session, expiring after 12 hours or a restart. The browser keeps that credential in session storage for reloads. Signing out clears the current profile. Guest profiles see only their own tickets. Both organizers can view all reservations and check guests in. Users of the same demo profile share that profile's tickets.
+
+## Run the native iPhone simulator app
+
+On an Apple silicon Mac with Xcode, an iOS 17 or newer simulator and the web build prerequisites above, build the shared screen and start one server. If a matching server is already listening on port 4388, skip the last command.
+
+~~~sh
+rustup target add aarch64-apple-ios-sim
+ios/build.sh
+build/fieldday-server --port 4388 --site build/public --data data/mobile.json
+~~~
+
+In a second terminal, set `IPHONE` to a booted test simulator's UDID. Run from this directory.
+
+~~~sh
+xcrun simctl install "$IPHONE" build/ios/Fieldday.app
+xcrun simctl launch "$IPHONE" com.citrilith.fieldday
+~~~
+
+Open [Fieldday on the web](http://127.0.0.1:4388/). Use **Organizer** on both clients. In the same session, choose **Edit session → Work offline**. Change the title in the browser and the location in iOS, then choose **Save offline** in each. Reconnect one at a time. Check **Program** for both changes. Repeat with different locations and review the conflict on whichever device reconnects second. Applying a choice prepares a draft. **Save changes** publishes it.
+
+For another server port, set `SIMCTL_CHILD_FIELDDAY_PORT=4390` before the launch command and use that port on the web too. Use `ios/build.sh --offline` with cached dependencies or `ios/build.sh --reuse` after a web build with unchanged Jot sources. The simulator links the generated Rust static library directly. The build checks its dependencies for embedded web runtimes.
+
+The [iOS client](ios/FielddayClient.swift) owns login, polling and receipt checks. Its [local store](ios/FielddayStore.swift) keeps public program fields, organizer drafts and pending commands in a file per event and account. Login credentials stay in memory. After terminating the app, select the same profile online or choose **Open offline** and later **Reconnect**. An unexpected outage retries automatically while the app runs. **Work offline** waits for an explicit reconnect. Only **Save offline** schedules automatic delivery. Sign-out removes the selected account's local work for this event.
 
 ## Try a last-seat race
 
@@ -69,6 +92,12 @@ Run `node tests/offline.cjs` for both organizer reconnect orders in headless Chr
 
 Run `node tests/devices.cjs` for one organizer with two independent Chromium profiles. It restarts the browser offline, changes the order of reconnection, loses a request and a response, runs two queued sessions, simulates full storage and checks a competing tab. It also restarts the server with a different event file on the same port and verifies the queued creation only reaches the original festival after a new login.
 
+### Native regression checks
+
+After the simulator build, run `ios/check.sh` for storage, binding and table checks and `node ../../../jotkit/tests/apple-group.mjs --headless` for the Apple group bridge. These run without opening windows.
+
+For the paired test use a disposable, already booted iPhone 17 simulator named with the prefix `Fieldday isolated `. Set `IPHONE` to its UDID and `AXE` to the path of the AXe simulator accessibility CLI, then run `node tests/ios.cjs` with Playwright and Chromium installed. The test installs and terminates the sample app on that simulator. It uses a fresh event, a loopback relay for the iOS connection and an isolated headless browser. It exercises process restart, both conflict orders, interruption and dropped responses to queued and manual saves. It checks actual server receipts and rendered results. Set `EVENT_QA` to an existing directory for screenshots. This macOS test runs separately from CI.
+
 ## Limits
 
-This is a local web preview. It has no remote access, real identity provider, email delivery, payments, native app or background process to send changes while the app is closed. Each device can queue one pending change per session and one new session at a time. The transport uses JSON over HTTP with full authorized snapshots and a revision check. It does not require a WebSocket connection. The server limits the largest complete board to 63 KiB, retains at most 10,000 successful request receipts per event and accepts up to 256 concurrent sessions. The runtime limit is 64 KiB per observed value. An oversized change is rejected without publishing partial state. Larger events need narrower, separately authorized views or a new projection strategy.
+This local preview targets browsers and iPhone Simulator. Physical phones, remote access, real identity providers, email delivery, payments and background delivery while closed are outside the example. Offline delivery covers organizer session edits and creation. Reservations and check-in require a connection. Each device can queue one pending change per session and one new session at a time. The transport uses JSON over HTTP with full authorized snapshots and a revision check. It does not require a WebSocket connection. The server limits the largest complete board to 63 KiB, retains at most 10,000 successful request receipts per event and accepts up to 256 concurrent sessions. The runtime limit is 64 KiB per observed value. An oversized change is rejected without publishing partial state. Larger events need narrower, separately authorized views or a new projection strategy.

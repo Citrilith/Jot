@@ -1,0 +1,85 @@
+import SwiftUI
+
+@main
+struct FielddayApp: App {
+    @State private var client = FielddayClient()
+    @State private var confirmRemoval = false
+
+    var body: some Scene {
+        WindowGroup {
+            VStack(spacing: 0) {
+                if let screen = client.screen {
+                    HStack(spacing: 12) {
+                        Menu {
+                            Button("Sign out", role:.destructive) {
+                                if client.hasWork { confirmRemoval = true }
+                                else { client.signOut() }
+                            }
+                        } label: {
+                            Label(client.name, systemImage:"person.crop.circle")
+                                .font(.subheadline.bold())
+                        }.disabled(client.sending)
+                        Spacer(minLength: 1)
+                        HStack(spacing: 5) {
+                            Circle().fill(client.connected ? Color.green : .orange).frame(width: 7, height: 7)
+                            Text(client.status).font(.caption)
+                        }
+                        if client.organizer || !client.connected {
+                            Button(client.connected ? "Work offline" : "Reconnect") {
+                                if client.connected { client.pause() } else { client.resume() }
+                            }
+                            .buttonStyle(.bordered).controlSize(.small)
+                            .disabled(client.sending || client.status == "Connecting" || client.status == "Checking")
+                        }
+                    }
+                    .padding(.horizontal).padding(.vertical, 8)
+                    .background(.bar)
+                    .confirmationDialog("Remove unsynced edits and drafts from this iPhone?",isPresented:$confirmRemoval) {
+                        Button("Sign out and remove drafts",role:.destructive) { client.signOut() }
+                    }
+                    if !client.notice.isEmpty {
+                        Text(client.notice).font(.callout).foregroundStyle(.orange).padding(8)
+                    }
+                    JotScreen(session:screen)
+                        .environment(\.jotDecorations,JotDecorations(symbols:[
+                            "pick":"calendar", "editSession":"pencil", "create":"plus",
+                            "saveOffline":"tray.and.arrow.down", "resume":"doc.text", "checkin":"checkmark.circle"
+                        ]))
+                } else {
+                    ScrollView {
+                        VStack(alignment:.leading, spacing:18) {
+                            Label("Fieldday",systemImage:"sun.horizon.fill").font(.title.bold())
+                            VStack(alignment:.leading, spacing:12) {
+                                Text("PORTLAND, OR    ·    JULY 17").tracking(1.1).font(.caption.bold()).foregroundStyle(.orange)
+                                Text("Common Ground").font(.system(size:44,weight:.medium,design:.serif))
+                                Text("A day of music, art and discovery along the Willamette River.").font(.callout)
+                            }.padding(24).frame(maxWidth:.infinity,alignment:.leading)
+                                .foregroundStyle(.white).background(Color(red:0.08,green:0.23,blue:0.19),in:.rect(cornerRadius:22))
+                            Text("Choose your role").font(.title2.bold())
+                            if !client.notice.isEmpty { Text(client.notice).foregroundStyle(.red) }
+                            ForEach(["desk","studio","rowan","mira"],id:\.self) { id in
+                                let organizer = id == "desk" || id == "studio"
+                                Button { Task { await client.join(id) } } label: {
+                                    HStack(spacing:14) {
+                                        Image(systemName:organizer ? "calendar.badge.clock" : "ticket").frame(width:30)
+                                        Text(FielddayClient.names[id] ?? id).font(.headline)
+                                        Spacer()
+                                        Text(organizer ? "Event desk" : "Guest").font(.footnote)
+                                        Image(systemName:"chevron.right").font(.caption)
+                                    }.padding(16).background(.quaternary,in:.rect(cornerRadius:16))
+                                }
+                                if organizer && client.savedEvent(id) != nil {
+                                    Button("Open offline · " + (FielddayClient.names[id] ?? id)) {
+                                        Task { await client.join(id,offline:true) }
+                                    }.font(.subheadline.bold())
+                                }
+                            }
+                            Text("Local demo · Use sample details only. Anyone on this device can choose a profile.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }.disabled(client.joining).padding(22)
+                    }
+                }
+            }.tint(Color(uiColor:.systemTeal))
+        }
+    }
+}
