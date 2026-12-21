@@ -27,7 +27,8 @@ export fn filled(value: String) -> Validation {
 }
 
 export type Revision = { id: Int, base: Edit, local: Edit }
-export type Connection = { connected: Bool, durable: Bool, saved: Revision[], received: Revision? }
+export type Delivery = { id: Int, reason: String }
+export type Connection = { connected: Bool, durable: Bool, cached: Edit[], saved: Revision[], received: Revision?, deliveries: Delivery[] }
 export type Difference = { id: String, label: String, original: String, local: String, shared: String }
 
 export fn compare(base: Edit, draft: Edit, shared: Edit) -> Difference[] {

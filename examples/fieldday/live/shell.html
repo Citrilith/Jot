@@ -27,8 +27,12 @@
       <button data-account="desk"><span class="avatar"></span><span><strong>Organizer</strong>Event desk</span></button>
       <button data-account="studio"><span class="avatar">S</span><span><strong>Studio</strong>Second organizer</span></button>
     </div>
+    <div class="local-profiles">
+      <button id="local-desk" hidden>Open offline · Organizer</button>
+      <button id="local-studio" hidden>Open offline · Studio</button>
+    </div>
     <p id="error" role="alert"></p>
-    <p class="hint">These profiles share one local event. Anyone with access can choose a profile. Use sample details only.</p>
+    <p class="hint">These profiles share one local event. Anyone with access can choose a profile. Organizer drafts stay in this browser until sign-out. Use sample details only.</p>
     <noscript>Enable JavaScript to join the live event.</noscript>
   </main>
   <div id="workspace" hidden>
@@ -38,6 +42,7 @@
         <span id="status" role="status"></span>
         <button id="pause" hidden title="Pause JotWire in this tab only">Work offline</button>
         <button id="retry" hidden>Reconnect</button>
+        <span id="delivery" role="status" hidden></span>
         <a href="/" target="_blank" rel="noopener">New tab <span aria-hidden="true">↗</span></a>
         <button id="logout">Sign out</button>
       </div>

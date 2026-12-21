@@ -67,6 +67,9 @@ struct Ticket {
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Festival {
+    // Only a missing ID from a pre-offline file may trigger migration.
+    #[serde(default, deserialize_with = "event_id")]
+    pub event: String,
     pub cursor: u32,
     events: Vec<Session>,
     tickets: Vec<Ticket>,
@@ -112,6 +115,21 @@ const HOURS: &[&str] = &[
 
 const MAX_RECEIPTS: usize = 10_000;
 
+fn lower_hex(value: &str, len: usize) -> bool {
+    value.len() == len
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn event_id<'de, D: serde::Deserializer<'de>>(de: D) -> std::result::Result<String, D::Error> {
+    let id = String::deserialize(de)?;
+    if !lower_hex(&id, 48) {
+        return Err(serde::de::Error::custom("Invalid Fieldday event ID."));
+    }
+    Ok(id)
+}
+
 fn valid_request(id: &str) -> bool {
     (1..=128).contains(&id.len())
         && id
@@ -132,10 +150,7 @@ fn valid_receipt(key: &str, digest: &str) -> bool {
     .iter()
     .any(|user| owner == user.receipt_owner())
         && valid_request(request)
-        && digest.len() == 64
-        && digest
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        && lower_hex(digest, 64)
 }
 
 impl Festival {
@@ -211,6 +226,7 @@ impl Festival {
         }
         let next_ticket = tickets.iter().map(|t| t.id).max().unwrap_or(0) + 1;
         Self {
+            event: String::new(),
             cursor: 1,
             events,
             tickets,

@@ -46,7 +46,12 @@
   derive editor = asEdit(editing, version, title, venue, hour, category, seats, description)
   derive checkpoint = mark(base, editor)
   derive alreadySaved = received != null && (received?.local ?? blank) == editor
-  derive conflicts = events.filter(s => !alreadySaved && s.id == editing && s.version != version)
+  derive availableOffline = cached.filter(s => !saved.some(row => row.id == s.id))
+  derive queued = deliveries.some(q => q.id == editing && q.reason == "")
+  derive stopReason = deliveries.filter(q => q.id == editing).get(0)?.reason ?? ""
+  derive locked = busy || alreadySaved || queued
+  derive incomplete = title.trim() == "" || venue.trim() == "" || description.trim() == ""
+  derive conflicts = events.filter(s => !queued && !alreadySaved && s.id == editing && s.version != version)
   derive newest = conflicts.map(s => formFor(s)).get(0) ?? blank
   derive differences = compare(base, editor, newest)
   derive chosen = if comparing == newest.version { useShared } else { none }
@@ -110,9 +115,9 @@
     problem = ""
   }
   action editSession(original: Edit, resume: Bool) {
-    let cached = saved.filter(d => d.id == original.id && resume).get(0)
-    let s = cached?.local ?? original
-    base = cached?.base ?? original
+    let draftRow = saved.filter(d => d.id == original.id && resume).get(0)
+    let s = draftRow?.local ?? original
+    base = draftRow?.base ?? original
     editing = s.id
     version = s.version
     title = s.title
@@ -142,6 +147,10 @@
     useLocal = []
     problem = ""
   }
+  %% Only this explicit button authorizes automatic delivery by the host.
+  action saveOffline(change: Revision) {
+    problem = ""
+  }
   action discardSession(id: Int) {
     page = "Desk"
     problem = ""
@@ -150,13 +159,18 @@
   %% This data is also the host's explicit, non-sensitive draft projection.
   action leaveEditor(change: Revision) {
     page = "Desk"
-    notice = if alreadySaved { "Session saved." } else if change.local != change.base { "Your draft is still in this tab." } else { "" }
+    notice = if alreadySaved { "Session saved." }
+      else if queued { "Saved offline. Sync starts when you reconnect." }
+      else if change.local == change.base { "" }
+      else if durable { "Your draft is saved on this device." }
+      else { "Storage unavailable. Keep this tab open to retain your draft." }
     problem = ""
   }
   %% Submit a command, never a client-computed count, role or owner.
   async action change(kind: String, id: Int, expected: Int) {
     if busy || !connected { return }
     let publishing = kind == "create" || kind == "edit"
+    if publishing && (queued || alreadySaved) { return }
     let request: Command = {
       kind, id, version:expected,
       name:if kind == "book" { registrant.trim() } else { "" },
@@ -216,29 +230,33 @@
         > text [class="secondary"]: Common Ground · Saturday, July 17 <
         ~> if (&alreadySaved):
           > text [part="applied" aria.live=polite]: The server confirmed your change. Reopen the session to see its latest details. <
+        ~> else if (&queued):
+          > text [part="queued" aria.live=polite]: {if &connected { "Syncing your saved changes…" } else { "Saved offline · Sync starts automatically when you reconnect." }} <
+        ~> else if (&stopReason != ""):
+          > text [part="stopped" aria.live=assertive]: &stopReason <
         ~> else if (!&durable):
           > text [part="volatile" aria.live=assertive]: Draft storage is unavailable. Keep this tab open and copy your edits before reloading. <
         ~> else if (!&connected && !&busy):
-          > text [part="offline" aria.live=polite]: Offline · Edits stay in this tab. Reconnect to review and publish. <
+          > text [part="offline" aria.live=polite]: Offline · Save offline to sync automatically, or reconnect to review your draft first. <
         ~> else if (&editor != &base && !&busy):
-          > text [part="localDraft" aria.live=polite]: Draft saved in this tab. Changes are not published yet. <
+          > text [part="localDraft" aria.live=polite]: Draft saved on this device. Changes are not published yet. <
         <~
         ~> if (&problem != ""):
           > text [part="problem" aria.live=assertive]: &problem <
         <~
-        !> field [on.input=@resetReview disabled={&busy || &alreadySaved} name="title" label="Session title" required maxLength=64 validate=filled bind=&title]
-        !> field [on.input=@resetReview disabled={&busy || &alreadySaved} name="venue" label="Location" required maxLength=60 validate=filled bind=&venue]
+        !> field [on.input=@resetReview disabled=&locked name="title" label="Session title" required maxLength=64 validate=filled bind=&title]
+        !> field [on.input=@resetReview disabled=&locked name="venue" label="Location" required maxLength=60 validate=filled bind=&venue]
         > flex [dir=col dir^tablet=row part="choices" gap=sm]:
-          !> field [on.change=@resetReview disabled={&busy || &alreadySaved} name="start" label="Start time" type=select options=&hours bind=&hour]
-          !> field [on.change=@resetReview disabled={&busy || &alreadySaved} name="kind" label="Category" type=select options="Workshop|Music|Outdoors" bind=&category]
-          !> field [on.change=@resetReview disabled={&busy || &alreadySaved} name="capacity" label="Capacity" type=select options=&sizes bind=&seats]
+          !> field [on.change=@resetReview disabled=&locked name="start" label="Start time" type=select options=&hours bind=&hour]
+          !> field [on.change=@resetReview disabled=&locked name="kind" label="Category" type=select options="Workshop|Music|Outdoors" bind=&category]
+          !> field [on.change=@resetReview disabled=&locked name="capacity" label="Capacity" type=select options=&sizes bind=&seats]
         < flex
-        !> field [on.input=@resetReview disabled={&busy || &alreadySaved} name="description" type=textarea label="Description" rows=3 required maxLength=320 validate=filled bind=&description]
+        !> field [on.input=@resetReview disabled=&locked name="description" type=textarea label="Description" rows=3 required maxLength=320 validate=filled bind=&description]
         ~> boundary:
           ~> for (&conflicts as $new):
             > flex [key=$new.id part="conflict" gap=sm]:
               > heading.2: Review changes <
-              > text [aria.live=polite]: Another organizer changed this session. Changes to different fields can be combined. Choose a value wherever both edits overlap. <
+              > text [aria.live=polite]: This session changed on another device. Changes to different fields can be combined. Choose a value wherever both edits overlap. <
               ~> for (&differences as $diff):
                 > flex [part="difference" key=$diff.id gap=xs]:
                   > text [class="strong"]: $diff.label <
@@ -257,14 +275,17 @@
               > button.ghost [part="latest" disabled={!&connected} on.press=@editSession({formFor($new)}, false)]: Discard draft and load latest <
             < flex
           <~
-          > button.primary [disabled={&busy || !&connected || &conflicts.length > 0 || &alreadySaved} part="publish" on.press=@form.submit]: {if &busy { "Saving…" } else if &editing == 0 { "Add to program" } else { "Save changes" }} <
+          > button.primary [disabled={&locked || !&connected || &conflicts.length > 0} part="publish" on.press=@form.submit]: {if &busy { "Saving…" } else if &editing == 0 { "Add to program" } else { "Save changes" }} <
         ~> loading:
           > text [aria.live=polite]: Waiting to check the published version. <
           > button.primary [part="publish" disabled=true on.press=@form.submit]: {if &editing == 0 { "Add to program" } else { "Save changes" }} <
         ~> catch (err: ApiError):
           > text [aria.live=polite]: $err.message <
         <~
-        ~> if (&alreadySaved):
+        ~> if (!&connected && &durable && !&locked && &stopReason == ""):
+          > button.primary [part="saveOffline" disabled={&incomplete || &editor == &base} on.press=@saveOffline(&checkpoint)]: Save offline <
+        <~
+        ~> if (&alreadySaved || &queued):
           > button.ghost [part="done" on.press=@leaveEditor(&checkpoint)]: Return to organizer <
         ~> else:
           > button.ghost [disabled=&busy part="discard" on.press=@discardSession(&editing)]: Discard draft <
@@ -272,10 +293,10 @@
       < form
     < main
   ~> else:
-    ~> if (&page == "Program"):
+    ~> if (&page == "Program" || &page == "Desk"):
       ~> for (&saved as $d):
         > flex [key=$d.id part="resumeRow" align=center dir=row wrap gap=sm]:
-          > text: Saved in this tab · {if $d.local.title == "" { "New session" } else { $d.local.title }} <
+          > text: {if &deliveries.some(q => q.id == $d.id && q.reason != "") { "Review changes" } else if &deliveries.some(q => q.id == $d.id) { "Waiting to sync" } else if &durable { "Draft on this device" } else { "Draft in this tab" }} · {if $d.local.title == "" { "New session" } else { $d.local.title }} <
           > button [part="resume" on.press=@editSession($d.base, true)]: Resume draft <
         < flex
       <~
@@ -474,7 +495,24 @@
         > text [class="secondary"]: Sample data is shared on this server. <
       < footer
     ~> loading:
-      > text [aria.live=polite]: Loading the festival program… <
+      ~> if (!&connected && &cached.length > 0):
+        > main [part="deviceProgram"]:
+          > heading.1: Offline program <
+          > text [class="secondary"]: Last saved on this device. Reconnect for current details and check-in. <
+          ~> for (&availableOffline as $s):
+            > flex [key=$s.id part="resumeRow" align=center dir=row wrap gap=sm]:
+              > flex [gap=xs]:
+                > heading.2: $s.title <
+                > text [class="secondary"]: $s.time · $s.place <
+              < flex
+              > button [part="editCached" on.press=@editSession($s, true)]: Edit session <
+            < flex
+          <~
+          > button.primary [part="newCached" on.press=@editSession(&blank, true)]: Add session <
+        < main
+      ~> else:
+        > text [aria.live=polite]: Loading the festival program… <
+      <~
     ~> catch (err: ApiError):
       > text [aria.live=polite]: $err.message <
       > button [on.press=@resource.retry]: Try again <

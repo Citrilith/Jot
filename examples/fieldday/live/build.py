@@ -59,7 +59,7 @@ def build(offline=False):
     copy = out/'fieldday-server'
     shutil.copy2(server, copy.with_suffix('.tmp'))
     copy.with_suffix('.tmp').replace(copy)
-    # Copy just the host modules reachable from these three entry points.
+    # Copy just the host modules reachable from these entry points.
     host = public/'host'
     host.mkdir(exist_ok=True)
     seen = set()
@@ -70,7 +70,7 @@ def build(offline=False):
         (host/name).write_text(code)
         for group in re.findall(r"""(?:from\s*|import\s*\(?\s*)['"]\./([\w-]+\.mjs)['"]""",code):
             module(group)
-    for name in ('dom.mjs','wire.mjs','wasm.mjs'):
+    for name in ('dom.mjs','wire.mjs','wasm.mjs','outbox.mjs'):
         module(name)
     font = base64.b64encode((kit/'citrilith/inter.woff2').read_bytes()).decode()
     license_text = (kit/'citrilith/inter-license.txt').read_text()
@@ -82,7 +82,7 @@ def build(offline=False):
         style += sheet.read_text() + '\n'
     (public/'index.css').write_text(style)
     (public/'index.html').write_text((root/'shell.html').read_text().replace('FIELD_ICON',assets['mark']))
-    scripts = ['client.mjs']
+    scripts = ['client.mjs','sync.mjs']
     if (root/'draft.mjs').is_file():
         scripts.append('draft.mjs')
     for name in scripts:

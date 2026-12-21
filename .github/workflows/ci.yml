@@ -38,7 +38,7 @@ jobs:
           node --test jotkit/tests/review.mjs
           node --test jotkit/tests/skeletons.mjs
           node --test jotkit/tests/booking-recovery.mjs jotkit/tests/table-dom.mjs
-          node --test jotkit/tests/wire.mjs jotkit/tests/wire-dom.mjs
+          node --test jotkit/tests/wire.mjs jotkit/tests/wire-dom.mjs jotkit/tests/outbox.mjs
       - name: Test JotKit and build the preview interpreter
         run: |
           rustup target add wasm32-unknown-unknown
@@ -82,4 +82,4 @@ jobs:
           export PATH="$PWD/jotkit/cli/target/debug:$PATH"
           cargo test --locked --manifest-path examples/fieldday/live/server/Cargo.toml
           python3 examples/fieldday/live/build.py --offline
-          node --test examples/fieldday/live/tests/compiled.mjs examples/fieldday/live/tests/drafts.mjs examples/fieldday/live/tests/worker.mjs
+          node --test examples/fieldday/live/tests/compiled.mjs examples/fieldday/live/tests/drafts.mjs examples/fieldday/live/tests/worker.mjs examples/fieldday/live/tests/sync.mjs

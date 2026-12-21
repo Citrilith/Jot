@@ -106,10 +106,13 @@ async fn login(State(app): State<App>, body: Body<Login>) -> Result<Response> {
         token.clone(),
         (account, now + Duration::from_secs(12 * 3600)),
     );
-    Ok(
-        Json(json!({"name":account.name(),"organizer":account.organizer(),"token":token}))
-            .into_response(),
-    )
+    Ok(Json(json!({
+        "name": account.name(),
+        "organizer": account.organizer(),
+        "token": token,
+        "event": db.store.current.event,
+    }))
+    .into_response())
 }
 
 async fn logout(State(app): State<App>, headers: HeaderMap) -> Result<StatusCode> {

@@ -23,20 +23,32 @@ The four sample accounts are intentionally selectable by anyone with access to t
 
 ## Try an offline conflict
 
-1. Open **Organizer** and **Studio** in separate tabs. Both profiles have organizer access and separate sessions. In each, go to **Organizer → Edit session** for the same session. Choose **Work offline** in each tab. This pauses that tab’s JotWire connection. It does not change your computer's network.
-2. Change the location in both tabs. Change the title in one and the description in the other. To check recovery, reload one tab and choose **Resume draft**. For a real network cut, first load the application online and let its service worker install.
-3. In either tab choose **Reconnect**, wait for **Live**, then **Save changes**. Reconnect the other tab. It will show the published location and your draft, along with changes to the other fields.
-4. Choose a location, then **Apply to draft**. The title and description are combined. Check the resulting fields before choosing **Save changes**. A further remote revision invalidates the previous choices. You can also discard your draft and load the published version.
+Use two separate browsers or browser profiles on the same computer. Choose **Organizer** in both. The same profile in two tabs shares storage, so Fieldday allows only one tab to edit that organizer's device copy. To test two different organizers in the same browser, select **Organizer** and **Studio**.
 
-A reconnect never publishes a draft. If a save was already sent and the reply was lost, Fieldday checks the server's receipt before interpreting the latest board. If the server did not receive the command, the organizer can retry the same unchanged edit with the original request ID. A missing receipt cannot prove a request will never arrive, so the client does not resubmit it automatically.
+1. Open **Organizer → Edit session** for the same session on both devices. Choose **Work offline** in each. This pauses JotWire for the current tab and leaves the computer's network alone.
+2. Change the title on the first device and the description on the second. Select **Save offline** on both. Reconnect each device. Both changes should appear without manually saving again.
+3. Repeat with different locations. Reconnect one device and wait for **Changes synced**. Then reconnect the other. The second device keeps its edit for review and shows the published location alongside the local value.
+4. Choose a location, then **Apply to draft** and **Save changes**. If the server changes again, review the new version before saving. You can also discard the draft and load the published version.
+
+**Typing saves a draft on this device. Save offline authorizes delivery.** A queued editor stays locked while the outcome is uncertain. Ordinary drafts remain editable and private to this browser profile. The automatic queue accepts organizer session creation and edits. Ticket sales, check-in, cancellation and pausing reservations still require a live connection.
+
+## Close and reopen offline
+
+First visit online and let the service worker install. After closing the browser, reopen the same address in the same browser profile. Choose **Open offline** to resume a draft or edit the cached program. When the connection returns, sign back in to sync. While an authenticated app is open, a real network reconnection starts sync automatically. If you used **Work offline**, choose **Reconnect** to end the simulation.
+
+The browser needs local storage and Web Locks for durable editing. A full or unavailable store shows a warning. Keep the tab open until the problem is resolved. Browser storage can be evicted or cleared. This sample stores public session details and unpublished organizer text in plain text. Anyone using this browser profile can open them. Use fictional data only.
+
+Closing a tab or expiring a credential leaves device edits available for the same organizer and event. **Sign out** clears that device's drafts, scheduled saves and cached program for the selected event and organizer. It cannot recall a change that has already reached the server.
 
 ## What runs where
 
 - [main.jot](main.jot), [helpers.jots](helpers.jots) and [live.jots](live.jots) implement both workflows, draft handling, validation, a session resource and a typed write. [api.json](api.json) is the service contract registered in [jotkit.jd](jotkit.jd). The browser never computes availability from a private guest list.
 - [group.rs](group.rs) opts the compiled screen into JotKit's experimental [observation protocol](../../../jotkit/runtime/OBSERVATIONS.md). The [browser host](client.mjs) handles the profile chooser and HTTP. The [adapter](../../../jotkit/host/wire.mjs) observes a scoped snapshot and polls for a newer revision every 500 ms while connected. Quiet responses are empty. It never forwards arbitrary wire messages to the runtime.
 - [The server](server/src/main.rs) serves only the local site and five endpoints. A guest cannot supply their role, owner ID or authoritative totals. Capacity, paused sessions, duplicate emails, ticket ownership, organizer actions and edit versions are checked on every relevant write. State and request receipts are saved together to a replacement file before an update becomes visible. One server can own a data file at a time.
-- A confirmed write reuses the returned full snapshot for its new watch. A refusal or missing receipt triggers a fresh read. The adapter never automatically resubmits a write. On interruption, the last board stays visible and the adapter retries reads with increasing delays. Check the current ticket or session before manually trying again.
-- [seed.json](seed.json) supplies the same three sessions and seven sample tickets as the offline example. The server writes changes to `data/fieldday.json` by default. The browser keeps only the selected organizer form fields, their original version and a pending editor receipt in tab-scoped draft storage. An expired session or sign-out clears them. Guest form text stays in memory. [The service worker](offline-worker.js) installs an integrity-checked application shell and never stores API calls, credentials, tickets or the roster. Offline relaunch requires a previously loaded shell, the same signed-in tab and available session storage. Start with an open editor to work through a disconnection. After a reload, the saved draft can be resumed without displaying cached guest data. Closing the tab can lose the draft.
+- The server assigns a durable event ID when opening a new or legacy data file. Each login returns that ID. Changing event files on the same port cannot transfer the previous event's queue to a new festival.
+- [draft.mjs](draft.mjs) stores an allowlist of editable session fields, the original version, drafts and a pending manual receipt. The tab retains its login separately. The [service worker](offline-worker.js) installs an integrity-checked application shell. It never caches API responses, credentials, tickets or the roster.
+- [sync.mjs](sync.mjs) connects the [JotWire outbox](../../../jotkit/host/outbox.mjs) to the Rust service. A queued save checks its exact receipt before delivery. Failed attempts retain their request ID. A confirmed stale version can be merged against the original draft and sent under a fresh ID. A conflict pauses just that row. The editor waits for the observed board to catch up before showing success.
+- An ordinary online save whose reply went missing checks the receipt. When the server has no receipt, a manual retry of the unchanged edit uses the same request ID. Only **Save offline** opts into automatic delivery.
 
 ## Regression checks
 
@@ -45,8 +57,8 @@ Run from this directory after installing the repository's locked JavaScript depe
 ~~~sh
 python3 build.py
 cargo test --locked --manifest-path server/Cargo.toml
-node --test ../../../jotkit/tests/wire.mjs ../../../jotkit/tests/wire-dom.mjs
-node --test tests/compiled.mjs tests/drafts.mjs tests/worker.mjs
+node --test ../../../jotkit/tests/wire.mjs ../../../jotkit/tests/wire-dom.mjs ../../../jotkit/tests/outbox.mjs
+node --test tests/compiled.mjs tests/drafts.mjs tests/worker.mjs tests/sync.mjs
 ~~~
 
 CI runs those checks. One compiled test launches a temporary local server and mounts two independent copies of the real Wasm app with jsdom. The guests contend for one seat, cancel and retry without retyping. The test also counts full snapshot reads to detect redundant network calls. A second compiled test checks conflict resolution against a newer revision that arrives mid-review.
@@ -55,6 +67,8 @@ For the additional four-browser exercise run `node tests/browser.cjs` with Playw
 
 Run `node tests/offline.cjs` for both organizer reconnect orders in headless Chromium. The test disables the network inside isolated browser contexts, reloads offline, merges independent changes, resolves competing locations, drops requests and responses separately, checks an unrelated receipt and verifies cache and sign-out behavior. The browser tests use temporary event files and do not run in CI.
 
+Run `node tests/devices.cjs` for one organizer with two independent Chromium profiles. It restarts the browser offline, changes the order of reconnection, loses a request and a response, runs two queued sessions, simulates full storage and checks a competing tab. It also restarts the server with a different event file on the same port and verifies the queued creation only reaches the original festival after a new login.
+
 ## Limits
 
-This is a local web preview. It has no remote access, real identity provider, email delivery, payments, native app or offline write queue. The transport uses JSON over HTTP with full authorized snapshots and a revision check. It does not require a WebSocket connection. The server limits the largest complete board to 63 KiB, retains at most 10,000 successful request receipts per event and accepts up to 256 concurrent sessions. The runtime limit is 64 KiB per observed value. An oversized change is rejected without publishing partial state. Larger events need narrower, separately authorized views or a new projection strategy.
+This is a local web preview. It has no remote access, real identity provider, email delivery, payments, native app or background process to send changes while the app is closed. Each device can queue one pending change per session and one new session at a time. The transport uses JSON over HTTP with full authorized snapshots and a revision check. It does not require a WebSocket connection. The server limits the largest complete board to 63 KiB, retains at most 10,000 successful request receipts per event and accepts up to 256 concurrent sessions. The runtime limit is 64 KiB per observed value. An oversized change is rejected without publishing partial state. Larger events need narrower, separately authorized views or a new projection strategy.

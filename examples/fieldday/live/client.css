@@ -93,3 +93,17 @@ body {font:16px/1.5 var(--sans)}
  #bar #status {min-width:0}
  #bar :is(#pause,#retry) {padding:5px 7px}
 }
+.local-profiles {display:flex;flex-wrap:wrap;gap:12px}
+.local-profiles button {cursor:pointer;color:#165444;background:#e1ede0;border:1px solid #c6dacc;border-radius:12px;font:600 15px var(--sans);padding:12px 16px}
+.local-profiles button:hover {border-color:#165444}
+#app :is([data-part=queued],[data-part=stopped]) {border-radius:12px;background:#e1ede0;color:#234f3c;padding:13px 16px;font-size:15px;overflow-wrap:anywhere}
+#app [data-part=stopped] {background:#f7e6cd;color:#864017}
+#app form:has([data-part=saveOffline],[data-part=queued]) [data-part=publish] {display:none}
+#bar>div {flex-wrap:wrap}
+#delivery {font-weight:600}
+@media (max-width:720px) {
+ #delivery {order:5;width:100%;padding:0 0 5px}
+}
+#app [data-part=deviceProgram] {max-width:760px;margin:32px auto}
+#app [data-part=deviceProgram] h2 {font-size:24px}
+#app [data-part=newCached] {margin-top:20px}

@@ -78,7 +78,7 @@ test('two compiled Fieldday sessions contest one seat and the loser can reuse th
     group.changeSession(true)
     const ready = group.request({op:'screen',screen:'fieldday',message:{
       op:'props',revision:group.value.screens.fieldday.revision,
-      values:{connected:true,durable:true,saved:[],received:null},
+      values:{connected:true,durable:true,cached:[],deliveries:[],saved:[],received:null},
     }})
     assert.equal(ready.ok,true)
     wire.sync()
@@ -150,7 +150,7 @@ test('an offline organizer draft merges against the exact reviewed version',asyn
   function local(payload) {
     send({op:'screen',screen:'fieldday',message:{...payload,revision:frame.screens.fieldday.revision}})
   }
-  const props=(connected,saved)=>local({op:'props',values:{connected,durable:true,saved,received:null}})
+  const props=(connected,saved)=>local({op:'props',values:{connected,durable:true,cached:[],deliveries:[],saved,received:null}})
   function lookup(match,n=frame.screens.fieldday.view) {
     if (match(n)) return n
     for (const node of n.children??[]) {

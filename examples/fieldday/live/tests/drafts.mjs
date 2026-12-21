@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {openDrafts} from '../draft.mjs'
+import {openDrafts,openProgram} from '../draft.mjs'
 
 const base = {id:1, version:1, title:'Prints', time:'9:00 AM', place:'Old', kind:'Workshop',seats:12,detail:'Watercolors'}
 const local = {...base,place:'Studio'}
@@ -82,4 +82,19 @@ test('discard and reverting a draft remove just that session',()=>{
   assert.deepEqual(drafts.saved.map(x=>x.id),[2])
   drafts.discard(2)
   assert.deepEqual(openDrafts(store,'one').saved,[])
+})
+
+test('cold-start program stores only editable public fields and rejects malformed or cross-owner caches',()=>{
+  const store=mock()
+  const open=()=>openProgram(store,'event.1')
+  assert.equal(open().update([{...base,taken:5,arrived:1,tickets:['Private'],token:'Private',email:'Private'}]),true)
+  assert.deepEqual(open().events,[base])
+  assert.doesNotMatch([...store.values.values()].join(''),/Private|taken|arrived|tickets|token|email/)
+  assert.deepEqual(openProgram(store,'event.2').events,[])
+  store.setItem('event.1:program',JSON.stringify({scope:'event.1',events:[base,base]}))
+  assert.deepEqual(open().events,[])
+  store.setItem('event.1:program',JSON.stringify({scope:'event.2',events:[base]}))
+  assert.deepEqual(open().events,[])
+  open().clear()
+  assert.equal(store.values.size,0)
 })

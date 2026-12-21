@@ -86,8 +86,8 @@ const shot = async (p,file) => {
       await has(second,'offline','Reconnect').waitFor()
       await shot(second,'draft'+index)
       assert.equal(commits.length,before)
-      // Keep only the editor projection and the separate session credential.
-      const stored = await second.evaluate(()=>sessionStorage.getItem('fieldday:edits:v1'))
+      // Keep the editor projection on the device and the credential in the tab.
+      const stored = await second.evaluate(()=>JSON.stringify(localStorage))
       assert.ok(stored?.includes(b))
       assert.doesNotMatch(stored,/marin@example|tickets|token|bearer|guest@/i)
       await second.reload()
@@ -182,7 +182,8 @@ const shot = async (p,file) => {
     await action(desk,'editSession')
     await desk.route('**/snapshot*',route=>route.abort('failed'),{times:1})
     await desk.waitForSelector('#status[data-state=offline]')
-    await desk.locator(part('publish')+':disabled').waitFor()
+    await desk.locator(part('saveOffline')).waitFor()
+    assert.equal(await desk.locator(part('publish')).isDisabled(),true)
     await ready(desk)
     await desk.locator('#pause').click()
     await desk.waitForSelector('#status[data-state=offline]')

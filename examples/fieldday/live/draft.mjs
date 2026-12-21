@@ -4,7 +4,7 @@ const keys = ['id','version','title','time','place','kind','seats','detail']
 const integer = x => Number.isSafeInteger(x) && x >= 0 && x <= 2147483647
 const equal = (a,b) => keys.every(k=>a[k]===b[k])
 
-function edit(value) {
+export function edit(value) {
   if (!value || !integer(value.id) || !integer(value.version) || !integer(value.seats) ||
       ['title','place','detail','time','kind'].some(k=>typeof value[k]!=='string'||value[k].length>4096)) {
     throw Error('Invalid event draft')
@@ -12,19 +12,18 @@ function edit(value) {
   return Object.fromEntries(keys.map(k=>[k,value[k]]))
 }
 
-function revision(row) {
+export function revision(row) {
   const base=edit(row.base), local=edit(row.local)
   if (row.id!==base.id || local.id!==base.id || local.version!==base.version) throw Error('Mixed drafts')
   return {id:base.id,base,local}
 }
 
-function payload(s) {
+export function payload(s) {
   return {kind:s.id===0?'create':'edit',id:s.id,version:s.version,name:'',email:'',
     title:s.title.trim(),place:s.place.trim(),time:s.time,category:s.kind,seats:s.seats,detail:s.detail.trim()}
 }
 
-export function openDrafts(storage,scope) {
-  const key='fieldday:edits:v1'
+export function openDrafts(storage,scope,key='fieldday:edits:v1') {
   const entries=new Map()
   let durable=Boolean(storage), sent=null, received=null
   try {
@@ -76,15 +75,22 @@ export function openDrafts(storage,scope) {
     persist()
     return request
   }
+  // Queued saves have their own receipt per session. A completion must
+  // compare against the actual draft, even after an automatic rebase.
+  function accept(row,visible=row.id) {
+    const current=entries.get(row.id)
+    if (current && equal(current.local,row.local) && equal(current.base,row.base)) {
+      entries.delete(row.id)
+      if (visible===row.id) received=row
+    }
+    persist()
+  }
   function finish(request,applied) {
     if (sent?.request!==request) return
     const row=sent.revision
-    if (applied && entries.has(row.id) && equal(entries.get(row.id).local,row.local)) {
-      entries.delete(row.id)
-      received=row
-    }
     sent=null
-    persist()
+    if (applied) accept(row)
+    else persist()
   }
   function clear() {
     entries.clear()
@@ -93,10 +99,50 @@ export function openDrafts(storage,scope) {
     persist()
   }
   return {
-    capture,discard,stage,finish,clear,
+    capture,discard,stage,finish,accept,clear,
     get saved(){return [...entries.values()]},
     get durable(){return durable},
     get received(){return received},
+    leaveEditor(){received=null},
     get pending(){return sent && {request:sent.request,command:payload(sent.revision.local)}},
+  }
+}
+
+// The offline program is a public list of editable session fields. Do not use
+// it as a resource snapshot, an attendance count, or evidence of a login.
+export function openProgram(storage,scope) {
+  const key=scope+':program'
+  let rows=[]
+  function project(events) {
+    const projected=events.map(edit)
+    const ids=new Set()
+    for (const row of projected) {
+      if (row.id===0 || row.version===0 || ids.has(row.id)) throw Error('Invalid program')
+      ids.add(row.id)
+    }
+    return projected
+  }
+  try {
+    const raw=storage?.getItem(key)
+    if (raw && raw.length<=65536) {
+      const saved=JSON.parse(raw)
+      if (saved.scope===scope) rows=project(saved.events)
+    }
+  } catch { /* A bad cache must not prevent recovery of pending edits. */ }
+  return {
+    get events(){return rows},
+    update(events) {
+      rows=project(events)
+      const data=JSON.stringify({scope,events:rows})
+      if (!storage || data.length>65536) return false
+      try {
+        if (storage.getItem(key)!==data) storage.setItem(key,data)
+        return true
+      } catch { return false }
+    },
+    clear() {
+      rows=[]
+      storage?.removeItem(key)
+    },
   }
 }

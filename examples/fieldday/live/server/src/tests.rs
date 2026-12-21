@@ -90,6 +90,84 @@ fn schedule(key: &str, id: u32, version: u32, seats: u32) -> Commit {
 }
 
 #[tokio::test]
+async fn an_event_has_one_durable_identity_even_before_its_first_edit() {
+    async fn identity(app: &Router, user: &str) -> String {
+        let (status, body) = call(app, "/login", "", Some(json!({"account":user}))).await;
+        assert_eq!(status, 200);
+        let event = body["event"].as_str().unwrap();
+        assert_eq!(event.len(), 48);
+        assert!(event
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)));
+        assert_ne!(event, body["token"]);
+        event.to_owned()
+    }
+    let folder = Fixture::new();
+    let app = folder.app();
+    let event = identity(&app, "desk").await;
+    assert_eq!(identity(&app, "studio").await, event);
+    drop(app);
+    let app = folder.app();
+    assert_eq!(identity(&app, "desk").await, event);
+    assert_ne!(identity(&Fixture::new().app(), "desk").await, event);
+    let token = enter(&app, "desk").await;
+    let mut forged = json!(schedule("forged", 1, 1, 12));
+    forged["command"]["event"] = json!("a".repeat(48));
+    assert_eq!(call(&app, "/commit", &token, Some(forged)).await.0, 400);
+    assert_eq!(identity(&app, "desk").await, event);
+}
+
+#[test]
+fn a_legacy_board_gains_an_identity_once_without_changing_receipts_or_versions() {
+    let folder = Fixture::new();
+    let mut db = folder.open();
+    db.commit(Desk, schedule("prior", 1, 1, 12)).unwrap();
+    let mut legacy = json!(db.current);
+    drop(db);
+    legacy.as_object_mut().unwrap().remove("event");
+    fs::write(folder.path(), serde_json::to_vec(&legacy).unwrap()).unwrap();
+    let migrated = json!(folder.open().current);
+    assert_eq!(migrated["event"].as_str().unwrap().len(), 48);
+    legacy["event"] = migrated["event"].clone();
+    assert_eq!(migrated, legacy);
+    let mut db = folder.open();
+    assert_eq!(json!(db.current), migrated);
+    let replay = db.commit(Desk, schedule("prior", 1, 1, 12)).unwrap();
+    assert_eq!(replay["cursor"], 2);
+}
+
+#[tokio::test]
+async fn same_organizer_on_two_devices_shares_receipts_and_rejects_stale_edits() {
+    let folder = Fixture::new();
+    let app = folder.app();
+    let a = enter(&app, "desk").await;
+    let b = enter(&app, "desk").await;
+    assert_ne!(a, b);
+    let original = || Some(json!(schedule("phone", 1, 1, 12)));
+    let (first, replay) = tokio::join!(
+        call(&app, "/commit", &a, original()),
+        call(&app, "/commit", &b, original())
+    );
+    assert_eq!(first, replay);
+    assert_eq!(first.0, 200);
+    assert_eq!(first.1["cursor"], 2);
+    assert_eq!(
+        call(&app, "/receipt", &b, original()).await,
+        (200, json!({"applied":true,"cursor":2}))
+    );
+    for (key, expected) in [("phone", "request-reused"), ("tablet", "stale-version")] {
+        let mut changed = schedule(key, 1, 1, 12);
+        changed.command.place = "Tent".into();
+        let (status, err) = call(&app, "/commit", &b, Some(json!(changed))).await;
+        assert_eq!(status, 409);
+        assert_eq!(err["code"], expected);
+    }
+    let (_, board) = call(&app, "/snapshot", &a, None).await;
+    assert_eq!(board["cursor"], 2);
+    assert_eq!(board["value"]["events"][0]["place"], "Park");
+}
+
+#[tokio::test]
 async fn race_last_seat_has_one_winner_and_one_visible_revision() {
     let folder = Fixture::new();
     let app = folder.app();
@@ -313,11 +391,14 @@ fn failed_replace_does_not_publish_or_consume_an_id() {
     let mut db = folder.open();
     let input = || book("request", 1, "x@example.test");
     // Deterministically fail rename, even if the test runner can write as root.
+    let initial = folder.0.join("initial.json");
+    fs::rename(folder.path(), &initial).unwrap();
     fs::create_dir(folder.path()).unwrap();
     assert_eq!(db.commit(Mira, input()).unwrap_err().1, "storage");
     assert_eq!(db.current.cursor, 1);
     assert_eq!(db.current.snapshot(Mira)["value"]["tickets"], json!([]));
     fs::remove_dir(folder.path()).unwrap();
+    fs::rename(initial, folder.path()).unwrap();
     let retry = db.commit(Mira, input()).unwrap();
     assert_eq!(retry["cursor"], 2);
     assert_eq!(retry["value"]["tickets"][0]["id"], 108);
@@ -357,6 +438,11 @@ fn corrupt_or_oversized_local_state_cannot_be_reopened_as_a_valid_board() {
     let original = json!(db.current);
     drop(db);
     for (pointer, bad) in [
+        ("/event", Value::Null),
+        ("/event", json!("")),
+        ("/event", json!("a".repeat(47))),
+        ("/event", json!("A".repeat(48))),
+        ("/event", json!("g".repeat(48))),
         ("/tickets/0/id", json!(102)),
         ("/tickets/1/session", json!(0)),
         ("/next_ticket", json!(104)),
@@ -537,6 +623,7 @@ async fn studio_has_organizer_access_and_cannot_claim_a_guest_ticket() {
 async fn receipt_lookup_never_mutates_or_reveals_another_accounts_changes() {
     let folder = Fixture::new();
     let app = folder.app();
+    let initial = fs::read(folder.path()).unwrap();
     let guest = enter(&app, "rowan").await;
     let other = enter(&app, "mira").await;
     let body = || Some(json!(book("lost", 1, "guest@example.test")));
@@ -545,7 +632,7 @@ async fn receipt_lookup_never_mutates_or_reveals_another_accounts_changes() {
         call(&app, "/receipt", &guest, body()).await,
         (200, json!({"applied":false,"cursor":1}))
     );
-    assert!(!folder.path().exists());
+    assert_eq!(fs::read(folder.path()).unwrap(), initial);
     assert_eq!(
         call(&app, "/receipt", &guest, Some(json!({"request":"lost"})))
             .await

@@ -43,11 +43,18 @@ impl Store {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Festival::seed(),
             Err(e) => return Err(e),
         };
-        Ok(Self {
+        let mut store = Self {
             _lock: lock,
             path,
             current,
-        })
+        };
+        // An offline queue may outlive this server or its address. Bind it
+        // to the event file before any login, even with no prior edits.
+        if store.current.event.is_empty() {
+            store.current.event = crate::random_id()?;
+            store.persist(&store.current)?;
+        }
+        Ok(store)
     }
 
     pub fn commit(&mut self, user: Account, input: Commit) -> Result<Value> {
