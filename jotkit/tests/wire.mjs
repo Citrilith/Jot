@@ -440,3 +440,57 @@ for (const online of [true,false]) test('disposing before dispatch retires unsen
   assert.equal(current.reads.length,1)
   assert.deepEqual(operations.at(-1),{op:'decline',request:'write-1',error:offlineError})
 })
+
+test('automatic delivery runs only behind a verified watch and stops synchronously on a new owner',async t=>{
+  const states=[]
+  const {reads,wire,current,submit,writes}=fixture(t,{outbox:{setOnline:on=>states.push(on)}})
+  await turn()
+  assert.deepEqual(states,[false])
+  reads[0].resolve(snapshot(1))
+  await turn()
+  assert.deepEqual(states,[false,true])
+  wire.retry()
+  assert.equal(states.at(-1),false)
+  await turn()
+  reads[1].resolve(null)
+  await turn()
+  assert.equal(states.at(-1),true)
+  submit()
+  assert.equal(states.at(-1),false,'the foreground write retires this watch before dispatch')
+  await turn()
+  writes[0].resolve(snapshot(2))
+  await turn()
+  assert.equal(states.at(-1),true)
+  current.session.generation++
+  wire.sync()
+  assert.equal(states.at(-1),false)
+  wire.setOnline(true)
+  assert.equal(states.at(-1),false)
+})
+
+test('failed polls, suspension and teardown stop the outbox until a fresh read succeeds',async t=>{
+  const transitions=[]
+  const {wire,reads}=await ready(t,{outbox:{setOnline:on=>transitions.push(on)}})
+  wire.setOnline(false)
+  wire.setOnline(true)
+  await turn()
+  assert.deepEqual(transitions,[false,true,false])
+  reads[1].reject(Error('no route'))
+  await turn()
+  assert.equal(transitions.at(-1),false)
+  wire.retry()
+  await turn()
+  reads[2].resolve(snapshot(7))
+  await turn()
+  assert.equal(transitions.at(-1),true)
+  wire.dispose()
+  assert.equal(transitions.at(-1),false)
+})
+
+test('release without a pending read immediately pauses scheduled delivery',async t=>{
+  const states=[]
+  const {wire,current}=await ready(t,{outbox:{setOnline:on=>states.push(on)}})
+  current.observations=[]
+  wire.sync()
+  assert.deepEqual(states,[false,true,false])
+})

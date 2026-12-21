@@ -13,15 +13,18 @@
  * checks the last accepted cursor before reporting live. Supply offlineError
  * matching the service's error type to decline new commands locally until
  * the check succeeds. A dispatched command always has an uncertain outcome
- * if the connection drops. No command is queued for later delivery.
+ * if the connection drops. Model commands are never implicitly queued.
+ * An optional createOutbox instance drains separately authorized items
+ * only while this watch is live. The caller owns its storage and disposal.
  *
  * Mount without load/write handlers. Forward the group's onResponse to sync,
  * and dispose before replacing the signed-in owner or unmounting the group.
  */
 export function observeGroup(group, {
-  screen, resource, scope, layout, read, write, onStatus, interval = 500, offlineError,
+  screen, resource, scope, layout, read, write, onStatus, interval = 500, offlineError, outbox,
 }) {
   if (!screen || !resource || ![scope,layout].every(validLabel) ||
+      (outbox !== undefined && typeof outbox?.setOnline !== 'function') ||
       (offlineError !== undefined && !rejection({error:offlineError})) ||
       typeof read !== 'function' || !Number.isSafeInteger(interval) || interval <= 0) {
     throw new TypeError('Invalid observation settings.')
@@ -30,7 +33,19 @@ export function observeGroup(group, {
   let stopped = false, publishing = false, failures = 0, cursor = -1
   let suspended = false, verified = false
 
+  // Switching foreground actions, dropping a watch or changing owners
+  // closes the delivery gate synchronously. An online signal alone never
+  // starts a replay. Only a successfully installed watch may do that.
+  let draining
+  function drain(enabled) {
+    if (!outbox || draining===enabled) return
+    draining=enabled
+    outbox.setOnline(enabled)
+  }
+  drain(false)
+
   function status(next) {
+    drain(!stopped && !suspended && verified && next==='live')
     if (!stopped && state !== next) {
       state = next
       onStatus?.(state)
@@ -72,6 +87,7 @@ export function observeGroup(group, {
     if (generation === undefined) return
     if (!session.active || session.generation !== generation) return dispose()
     const next = task()
+    if (!next?.row) drain(false)
     if (next && (timer?.key === next.key || pending?.key === next.key)) return
     cancelTimer()
     const old = pending
@@ -210,7 +226,8 @@ export function observeGroup(group, {
     suspended = false
     // A sleeping tab can miss the offline event. An explicit check is a
     // revalidation boundary for hosts which opt in to the typed refusal.
-    if (offlineError) verified = false
+    if (offlineError || outbox) verified = false
+    drain(false)
     cancelTimer()
     sync()
   }
@@ -221,6 +238,7 @@ export function observeGroup(group, {
     if (value) return retry()
     suspended = true
     verified = false
+    drain(false)
     cancelTimer()
     if (pending && !publishing) {
       const job = pending
@@ -235,6 +253,7 @@ export function observeGroup(group, {
   function dispose() {
     if (stopped) return
     stopped = true
+    drain(false)
     cancelTimer()
     const flight = pending
     pending = undefined
