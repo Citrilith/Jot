@@ -57,6 +57,9 @@ const shot = async (p,file) => {
       await action(p,'organize')
     }
     const location = p=>p.getByLabel('Location').inputValue()
+    const queued = p=>p.evaluate(()=>Object.keys(localStorage)
+      .filter(key=>key.endsWith(':sync'))
+      .flatMap(key=>JSON.parse(localStorage.getItem(key)).items))
     const disconnected = async p=>{
       await p.context().setOffline(true)
       await p.waitForSelector('#status[data-state=offline]')
@@ -84,6 +87,7 @@ const shot = async (p,file) => {
       await fill(second,'Description','Bring a sketchbook '+index)
       await second.getByLabel('Location').press('Enter')
       await has(second,'offline','Reconnect').waitFor()
+      assert.deepEqual(await queued(second),[],'typing and Enter must leave the automatic queue empty')
       await shot(second,'draft'+index)
       assert.equal(commits.length,before)
       // Keep the editor projection on the device and the credential in the tab.
@@ -127,6 +131,40 @@ const shot = async (p,file) => {
       await action(first,'discard')
       console.log('Round '+index+': offline reload, no blind publish, overlapping + independent changes, both clients converged.')
     }
+    // A script request is not yet a durable save. Fail only the queue write
+    // so the last checkpoint remains available for an explicit retry.
+    const prior=commits.length
+    await action(desk,'editSession')
+    await disconnected(desk)
+    await fill(desk,'Location','Rooftop garden')
+    await desk.evaluate(()=>{
+      const write=Storage.prototype.setItem
+      Storage.prototype.setItem=function(key,value) {
+        if (key.endsWith(':sync')) {
+          Storage.prototype.setItem=write
+          throw new DOMException('Storage full','QuotaExceededError')
+        }
+        return write.call(this,key,value)
+      }
+    })
+    await action(desk,'saveOffline')
+    await desk.locator('#delivery').filter({hasText:'Could not schedule sync'}).waitFor()
+    assert.equal(await desk.locator(part('queued')).count(),0)
+    assert.deepEqual(await queued(desk),[])
+    await action(desk,'draftBack')
+    await action(desk,'resume')
+    assert.equal(await location(desk),'Rooftop garden')
+    assert.deepEqual(await queued(desk),[],'returning to a draft must not replay a failed enqueue')
+    await action(desk,'saveOffline')
+    await desk.locator(part('queued')).waitFor()
+    assert.equal((await queued(desk)).length,1)
+    assert.equal(commits.length,prior)
+    await reconnect(desk)
+    await desk.locator(part('applied')).waitFor()
+    assert.deepEqual(await queued(desk),[])
+    assert.equal(commits.length,prior+1)
+    await action(desk,'done')
+    console.log('A failed queue write preserved the draft. Only the explicit retry delivered it once.')
     await action(desk,'editSession')
     await fill(desk,'Location','Sunrise porch')
     const before=commits.length

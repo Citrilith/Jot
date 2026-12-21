@@ -3,9 +3,10 @@
 >> props [from="./helpers.jots" type="Connection"]
 
 >> script:
+  import { wire } from "jot/wire"
   import { live } from "./live.jots"
   import { Session, Ticket, Command, ApiError } from "app/api"
-  import { Draft, Edit, slot, pass, filled, sizes, blank, formFor, Revision, compare, combine, asEdit, mark } from "./helpers.jots"
+  import { Draft, Edit, slot, pass, filled, sizes, blank, formFor, compare, combine, asEdit, mark } from "./helpers.jots"
 
   state busy = false
   state version = 0
@@ -113,6 +114,7 @@
     useLocal = []
     useShared = []
     problem = ""
+    wire.draft(live.board, checkpoint)
   }
   action editSession(original: Edit, resume: Bool) {
     let draftRow = saved.filter(d => d.id == original.id && resume).get(0)
@@ -132,6 +134,7 @@
     useLocal = []
     problem = ""
     page = "Create"
+    wire.draft(live.board, checkpoint)
   }
   action merge(latest: Edit, combined: Edit) {
     base = latest
@@ -146,22 +149,25 @@
     useShared = []
     useLocal = []
     problem = ""
+    wire.draft(live.board, checkpoint)
   }
   %% Only this explicit button authorizes automatic delivery by the host.
-  action saveOffline(change: Revision) {
+  action saveOffline() {
     problem = ""
+    wire.enqueue(live.board, checkpoint)
   }
   action discardSession(id: Int) {
     page = "Desk"
     problem = ""
-    notice = "Draft discarded."
+    notice = ""
+    wire.discard(live.board, id)
   }
-  %% This data is also the host's explicit, non-sensitive draft projection.
-  action leaveEditor(change: Revision) {
+  action leaveEditor() {
+    wire.leave(live.board)
     page = "Desk"
     notice = if alreadySaved { "Session saved." }
       else if queued { "Saved offline. Sync starts when you reconnect." }
-      else if change.local == change.base { "" }
+      else if editor == base { "" }
       else if durable { "Your draft is saved on this device." }
       else { "Storage unavailable. Keep this tab open to retain your draft." }
     problem = ""
@@ -221,8 +227,8 @@
 >> document:
   ~> if (&page == "Create"):
     > header [part="mast"]:
-      > button.ghost [part="brand" disabled=&busy on.press=@leaveEditor(&checkpoint)]: Fieldday <
-      > button.ghost [part="draftBack" disabled=&busy on.press=@leaveEditor(&checkpoint)]: Back to organizer <
+      > button.ghost [part="brand" disabled=&busy on.press=@leaveEditor]: Fieldday <
+      > button.ghost [part="draftBack" disabled=&busy on.press=@leaveEditor]: Back to organizer <
     < header
     > main:
       > form [part="createForm" on.submit=@change({if &editing == 0 { "create" } else { "edit" }}, &editing, &version) class="panel"]:
@@ -283,10 +289,10 @@
           > text [aria.live=polite]: $err.message <
         <~
         ~> if (!&connected && &durable && !&locked && &stopReason == ""):
-          > button.primary [part="saveOffline" disabled={&incomplete || &editor == &base} on.press=@saveOffline(&checkpoint)]: Save offline <
+          > button.primary [part="saveOffline" disabled={&incomplete || &editor == &base} on.press=@saveOffline]: Save offline <
         <~
         ~> if (&alreadySaved || &queued):
-          > button.ghost [part="done" on.press=@leaveEditor(&checkpoint)]: Return to organizer <
+          > button.ghost [part="done" on.press=@leaveEditor]: Return to organizer <
         ~> else:
           > button.ghost [disabled=&busy part="discard" on.press=@discardSession(&editing)]: Discard draft <
         <~

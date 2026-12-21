@@ -75,6 +75,12 @@ pub trait Model: Default + Clone + Serialize + DeserializeOwned {
         self.render_with(reads)
     }
     fn call(&mut self, name: &str, args: &[Value]) -> Result<(), Fault>;
+    /// Drain local JotWire intents staged by a synchronous action. Keep this
+    /// transient buffer out of snapshots. The host only sees an intent after
+    /// the entire candidate frame has passed validation.
+    fn take_wire(&mut self) -> Vec<Value> {
+        Vec::new()
+    }
     /// A press or valid submit can stage one service write instead of completing
     /// immediately. No I/O takes place while the candidate is being validated.
     fn launch(&mut self, name: &str, args: &[Value]) -> Result<Option<resource::Mutation>, Fault> {

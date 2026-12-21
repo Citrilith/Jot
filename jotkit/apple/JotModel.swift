@@ -160,16 +160,31 @@ struct JotNode: Identifiable {
         Data(text.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
     }
 
+    // A draft notice can move a whole layout group between two edits.
+    // Anchor its path to the first ordinary field within it. Stop at keyed
+    // rows so reordering a list cannot change the identity of its container.
+    private static func fieldAnchor(_ node: JotValue) -> String? {
+        guard node["attrs"]["key"] == .null else { return nil }
+        if node["tag"] == .string("field") {
+            let name = node["attrs"]["name"].text
+            return name.isEmpty || name.hasSuffix("[]") ? nil : name
+        }
+        for child in node["children"].values {
+            if let name = fieldAnchor(child) { return name }
+        }
+        return nil
+    }
+
     init(
         _ raw: JotValue, revision: Int, path: String = "", index: Int = 0,
-        owner: Int? = nil, blocked: Bool = false, namedField: Bool = false
+        owner: Int? = nil, blocked: Bool = false, anchor: String? = nil
     ) {
         let attrs = raw["attrs"]
         let part =
             switch attrs["key"] {
             case .int(let key): "n\(key)"
             case .string(let key): "s" + Self.pathKey(key)
-            case .null where namedField: "f" + Self.pathKey(attrs["name"].text)
+            case .null: if let anchor { "f" + Self.pathKey(anchor) } else { "i\(index)" }
             default: "i\(index)"
             }
         let kind = raw["tag"].text
@@ -183,19 +198,19 @@ struct JotNode: Identifiable {
         self.form = form
         self.disabled = disabled
         let items = (raw["children"] == .null ? raw["content"] : raw["children"]).values
-        // An inline notice can move every later sibling after one keystroke.
-        // Keep a unique form field's binding, but never identify a collection
-        // row by its shared name. Explicit keys always take precedence.
+        // A shared name cannot identify a particular sibling.
+        var anchors: [Int: String] = [:]
         var names: [String: Int] = [:]
         if form != nil {
-            for child in items where child["tag"] == .string("field") {
-                let name = child["attrs"]["name"].text
-                if !name.isEmpty && !name.hasSuffix("[]") { names[name, default: 0] += 1 }
+            for (i, child) in items.enumerated() {
+                guard let name = Self.fieldAnchor(child) else { continue }
+                anchors[i] = name
+                names[name, default: 0] += 1
             }
         }
         children = items.enumerated().map { i, child in
-            let named = !names.isEmpty && child["tag"] == .string("field") && names[child["attrs"]["name"].text] == 1
-            return JotNode(child, revision: revision, path: id, index: i, owner: form, blocked: disabled, namedField: named)
+            let anchor = anchors[i].flatMap { names[$0] == 1 ? $0 : nil }
+            return JotNode(child, revision: revision, path: id, index: i, owner: form, blocked: disabled, anchor: anchor)
         }
     }
 
@@ -670,6 +685,39 @@ struct JotWatch: Equatable, Sendable {
     let resource: String
 }
 
+/// One committed local JotScript action. The bound store validates the
+/// application-specific draft schema and decides what may reach disk.
+enum JotWireIntent: Equatable, Sendable {
+    case draft(JotValue)
+    case enqueue(JotValue)
+    case discard(JotValue)
+    case leave
+
+    static func validResource(_ name: String) -> Bool {
+        name.range(of: #"\A[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*\z"#, options: .regularExpression) != nil
+    }
+
+    init?(_ value: JotValue) {
+        guard case .string(let resource) = value["resource"], Self.validResource(resource),
+              case .string(let action) = value["action"],
+              value.object.count == (action == "leave" ? 2 : 3) else { return nil }
+        if action == "leave" { self = .leave; return }
+        let row = value["draft"]
+        let id = action == "discard" ? value["id"] : row["id"]
+        switch id {
+        case .int(let key) where Int32(exactly: key) != nil: break
+        case .string(let key) where !key.isEmpty: break
+        default: return nil
+        }
+        switch action {
+        case "draft": self = .draft(row)
+        case "enqueue": self = .enqueue(row)
+        case "discard": self = .discard(id)
+        default: return nil
+        }
+    }
+}
+
 /// Hold one group for the lifetime of the authenticated workspace. A screen
 /// borrows its group weakly. Logging out invalidates every retained binding.
 @MainActor @Observable
@@ -680,9 +728,10 @@ final class JotSessionGroup {
     private let owner = UUID()
     private var generation: Int?
     private var observations: [JotValue] = []
-    /// Runs after every accepted operation, once all screens and pending
-    /// service calls reflect the committed frame. Capture the host weakly.
+    /// Runs after an accepted operation while its committed frame is current.
+    /// A wire callback may replace inputs or switch sessions first.
     @ObservationIgnored var onResponse: ((JotValue, JotValue) -> Void)?
+    @ObservationIgnored private var wireHandlers: [String: [String: (JotWireIntent) -> Void]] = [:]
     let screens: [String: JotSession]
     private(set) var sessionActive: Bool
     private(set) var revision: Int
@@ -716,6 +765,14 @@ final class JotSessionGroup {
     var loadFailed: Bool { services.loadFailed }
 
     func retryLoads() { services.retryLoads() }
+
+    /// Bind once per active session. Session replacement revokes all bindings,
+    /// even when the new account uses the same screen and resource names.
+    func bindWire(screen: String, resource: String, _ receive: @escaping (JotWireIntent) -> Void) throws {
+        guard sessionActive, generation != nil, screens[screen] != nil, JotWireIntent.validResource(resource),
+              wireHandlers[screen]?[resource] == nil else { throw JotFailure.unavailable }
+        wireHandlers[screen, default: [:]][resource] = receive
+    }
 
     /// Opt into an authorized read continuation on a request_observed endpoint.
     /// The trusted host supplies values only. Rust validates the schema and
@@ -826,6 +883,7 @@ final class JotSessionGroup {
             }
             self.revision = revision
             sessionActive = active
+            if !active || generation != frame["session"]["generation"].integer { wireHandlers.removeAll() }
             generation = frame["session"]["generation"].integer
             observations = frame["observations"].values
             message = frame["error"].issue
@@ -835,7 +893,15 @@ final class JotSessionGroup {
             }
             services.sync(frame)
             let accepted = ok && (target.map { pages[$0]?["ok"] == .bool(true) } ?? true)
-            if accepted, let onResponse {
+            // Only the initiating screen may emit an intent. Never infer one
+            // from a sibling's rendered view, a refresh or a server reply.
+            if accepted, op == "screen", sessionActive, self.revision == revision,
+               let target, let page = pages[target], page["error"] == .null, page["actionError"] == .null,
+               case .string(let resource) = page["wire"]["resource"],
+               let receive = wireHandlers[target]?[resource], let intent = JotWireIntent(page["wire"]) {
+                receive(intent)
+            }
+            if accepted, self.revision == revision, let onResponse {
                 var request = args
                 request["op"] = .string(op)
                 onResponse(.object(request), frame)

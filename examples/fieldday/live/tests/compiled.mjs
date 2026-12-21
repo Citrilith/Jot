@@ -136,21 +136,22 @@ test('two compiled Fieldday sessions contest one seat and the loser can reuse th
   assert.ok(other.part('pass').textContent.includes(other.account+'@example.test'))
 })
 
-test('an offline organizer draft merges against the exact reviewed version',async t=>{
+async function organizer(t) {
   const model=await openModel(readFileSync(new URL('../build/public/fieldday.wasm',import.meta.url)))
   t.after(()=>model.close())
   const seed=JSON.parse(readFileSync(new URL('../seed.json',import.meta.url)))
-  const shared={...seed.events[0],version:1,taken:2,arrived:1}
+  const {open,...fields}=seed.events[0]
+  const base={...fields,version:1}
+  const shared={...base,open,taken:2,arrived:1}
   const board={id:'studio',name:'Studio',organizer:true,events:[shared],tickets:[]}
   let frame=model({op:'view'})
   function send(m) {
     frame=model(m)
     assert.equal(frame.ok,true,JSON.stringify(frame.error))
   }
-  function local(payload) {
-    send({op:'screen',screen:'fieldday',message:{...payload,revision:frame.screens.fieldday.revision}})
-  }
-  const props=(connected,saved)=>local({op:'props',values:{connected,durable:true,cached:[],deliveries:[],saved,received:null}})
+  const message=payload=>({op:'screen',screen:'fieldday',message:{...payload,revision:frame.screens.fieldday.revision}})
+  const local=payload=>send(message(payload))
+  const props=(connected,saved,cached=[],deliveries=[])=>local({op:'props',values:{connected,durable:true,cached,deliveries,saved,received:null}})
   function lookup(match,n=frame.screens.fieldday.view) {
     if (match(n)) return n
     for (const node of n.children??[]) {
@@ -160,19 +161,81 @@ test('an offline organizer draft merges against the exact reviewed version',asyn
   }
   const part=name=>lookup(n=>n.attrs?.part===name)
   const field=name=>lookup(n=>n.attrs?.name===name)
-  const press=name=>local({op:'press',event:part(name).on.press.event})
+  const click=name=>message({op:'press',event:part(name).on.press.event})
+  const press=name=>send(click(name))
   const change=(name,value)=>local({op:'edit',field:field(name).field,value})
   const publish=()=>local({op:'submit',form:part('createForm').form})
   const refresh=()=>send({op:'update',watch:frame.observations[0].watch,cursor:shared.version,value:board})
   send({op:'session',active:true,revision:frame.revision})
+  return {model,shared,board,base,send,props,part,field,click,press,change,publish,refresh,
+    get frame(){return frame},get screen(){return frame.screens.fieldday}}
+}
+
+test('JotScript can draft and explicitly enqueue a cached session before the board loads',async t=>{
+  const app=await organizer(t)
+  const {model,base,props,part,press,click,change,publish,send}=app
+  const resource='live.board'
+  props(false,[],[base])
+  const pending=app.frame.reads
+  assert.equal(pending.length,1)
+  assert.equal(app.screen.wire,undefined)
+  press('editCached')
+  assert.equal(part('saveOffline').attrs.disabled,true)
+  change('venue','   ')
+  assert.equal(app.screen.wire.action,'draft','incomplete edits are drafts, never deliveries')
+  assert.equal(part('saveOffline').attrs.disabled,true)
+  const disabled=model(click('saveOffline'))
+  assert.equal(disabled.error.code,'disabled')
+  assert.equal(disabled.screens.fieldday.wire,undefined)
+  publish()
+  assert.equal(app.screen.error.code,'validation')
+  assert.equal(app.screen.wire,undefined)
+
+  const draft={id:1,base,local:{...base,place:'Rooftop'}}
+  change('venue','Rooftop')
+  assert.deepEqual(app.screen.wire,{action:'draft',resource,draft})
+  send({op:'view'})
+  assert.equal(app.screen.wire,undefined,'view cannot replay the draft')
+  props(false,[draft],[base])
+  assert.equal(app.screen.wire,undefined,'host feedback cannot issue a second intent')
+  press('draftBack')
+  assert.deepEqual(app.screen.wire,{action:'leave',resource})
+  press('resume')
+  press('discard')
+  assert.deepEqual(app.screen.wire,{action:'discard',resource,id:1})
+
+  props(false,[],[base])
+  press('editCached')
+  change('venue','Rooftop')
+  publish()
+  assert.equal(app.screen.wire,undefined,'offline form submit is not authorization to sync')
+  const request=click('saveOffline')
+  send(request)
+  assert.deepEqual(app.screen.wire,{action:'enqueue',resource,draft})
+  assert.deepEqual(app.frame.reads,pending,'enqueue must not start or replace the pending board request')
+  assert.deepEqual(app.frame.writes,[])
+  const replay=model(request)
+  assert.equal(replay.error.code,'stale-event')
+  assert.equal(replay.screens.fieldday.wire,undefined)
+  send({op:'view'})
+  assert.equal(app.screen.wire,undefined,'the enqueue intent is consumed once')
+  props(false,[draft],[base],[{id:1,reason:''}])
+  assert.equal(app.screen.wire,undefined)
+  assert.ok(part('queued'))
+  assert.equal(part('saveOffline'),undefined)
+})
+
+test('an offline organizer draft merges against the exact reviewed version',async t=>{
+  const app=await organizer(t)
+  const {shared,board,base,send,props,part,field,press,change,publish,refresh}=app
   props(true,[])
-  send({op:'observe',generation:frame.session.generation,scope:'local',layout:'festival-v1',
-    request:frame.reads[0].request,cursor:1,value:board})
+  send({op:'observe',generation:app.frame.session.generation,scope:'local',layout:'festival-v1',
+    request:app.frame.reads[0].request,cursor:1,value:board})
   press('organize')
   press('editSession')
   assert.equal(part('publish').attrs.disabled,true,'an unchanged editor has no draft to stage')
   publish()
-  assert.equal(frame.writes.length,0,'submitting an unchanged form must not send a command')
+  assert.equal(app.frame.writes.length,0,'submitting an unchanged form must not send a command')
   change('venue','Temporary change')
   assert.equal(part('publish').attrs.disabled,false)
   change('venue','Eastbank Landing')
@@ -180,12 +243,12 @@ test('an offline organizer draft merges against the exact reviewed version',asyn
   props(false,[])
   change('venue','Patio')
   change('description','Local instructions')
-  const row=part('draftBack').on.press.args[0]
-  assert.equal(row.local.place,'Patio')
-  assert.equal(row.base.place,'Eastbank Landing')
+  const row={id:1,base,local:{...base,place:'Patio',detail:'Local instructions'}}
+  assert.deepEqual(app.screen.wire,{action:'draft',resource:'live.board',draft:row})
   assert.equal(part('publish').attrs.disabled,true)
   publish()
-  assert.equal(frame.writes.length,0)
+  assert.equal(app.screen.wire,undefined)
+  assert.equal(app.frame.writes.length,0)
   Object.assign(shared,{version:2,place:'Studio',title:'Updated program'})
   refresh()
   props(true,[row])
@@ -197,11 +260,15 @@ test('an offline organizer draft merges against the exact reviewed version',asyn
   assert.equal(part('merge').attrs.disabled,true,'a new version requires a fresh choice')
   press('theirs')
   press('merge')
+  const reviewed={...base,version:3,place:'Annex',title:'Updated program'}
+  assert.deepEqual(app.screen.wire,{action:'draft',resource:'live.board',
+    draft:{id:1,base:reviewed,local:{...reviewed,detail:'Local instructions'}}})
   assert.equal(field('venue').attrs.value,'Annex')
   assert.equal(field('title').attrs.value,'Updated program')
   assert.equal(field('description').attrs.value,'Local instructions')
-  assert.equal(frame.writes.length,0)
+  assert.equal(app.frame.writes.length,0)
   publish()
-  assert.equal(frame.writes.length,1)
-  assert.equal(frame.writes[0].args[0].version,3)
+  assert.equal(app.screen.wire,undefined)
+  assert.equal(app.frame.writes.length,1)
+  assert.equal(app.frame.writes[0].args[0].version,3)
 })

@@ -180,6 +180,15 @@ impl Frame {
                 }
             }
         };
+        // A completed local action drains its intent before building the
+        // frame. Never retain one from rendering, a continuation or a host
+        // update for a later event to consume.
+        if !model.take_wire().is_empty() {
+            return Err(Fault::new(
+                "invalid-wire-intent",
+                "Only a completed local action can issue a JotWire intent.",
+            ));
+        }
         if view["jotl"] != "0.6" {
             return Err(Fault::new("unsupported-version", "Expected IR 0.6."));
         }

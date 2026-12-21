@@ -150,6 +150,7 @@ import Foundation
     private let scope: String
     private var active: JotValue?
     private var received: Revision?
+    private(set) var visible: Int?
     private(set) var durable = true
 
     init(directory: URL, account: String, event: String) throws {
@@ -284,14 +285,35 @@ import Foundation
         return candidate
     }
 
-    func capture(_ row: JotValue) {
-        guard let draft = try? Revision(row), draft != received else { return }
+    /// Only a committed editor projection can authorize a subsequent save
+    /// or discard. Navigation clears that authority, never a pending delivery.
+    func apply(_ intent: JotWireIntent, connected: Bool) throws {
+        switch intent {
+        case .draft(let row):
+            let draft = try Revision(row)
+            visible = draft.id
+            try capture(draft)
+        case .enqueue(let row):
+            guard !connected, durable, let id = row["id"].integer, visible == id else { throw Failure.invalid }
+            try enqueue(row)
+        case .discard(let key):
+            guard let id = key.integer, visible == id else { throw Failure.invalid }
+            defer { leaveEditor() }
+            try discard(id)
+        case .leave:
+            leaveEditor()
+        }
+    }
+
+    private func capture(_ draft: Revision) throws {
+        guard draft != received else { return }
         if state.drafts.contains(draft) {
             // Retrying a failed file write is not an edit to a blocked row.
-            if !durable { try? save(state) }
+            if !durable { try save(state) }
             return
         }
-        guard var changed = try? removing(draft.id) else { return }
+        if durable, draft.local == draft.base, !state.drafts.contains(where: { $0.id == draft.id }) { return }
+        var changed = try removing(draft.id)
         if draft.local == draft.base {
             changed.drafts.removeAll { $0.id == draft.id }
         } else if let index = changed.drafts.firstIndex(where: { $0.id == draft.id }) {
@@ -304,17 +326,21 @@ import Foundation
             // Keep ordinary typing in memory, but never publish a queue
             // mutation that couldn't be written to disk.
             if changed.queue == state.queue { state.drafts = changed.drafts }
+            throw error
         }
     }
 
-    func discard(_ id: Int) {
-        guard var changed = try? removing(id) else { return }
+    private func discard(_ id: Int) throws {
+        var changed = try removing(id)
         changed.drafts.removeAll { $0.id == id }
         if changed.manual?.original.id == id { changed.manual = nil }
-        try? save(changed)
+        try save(changed)
     }
 
-    func leaveEditor() { received = nil }
+    func leaveEditor() {
+        visible = nil
+        received = nil
+    }
 
     func enqueue(_ row: JotValue) throws {
         let draft = try Revision(row)

@@ -93,7 +93,7 @@ export class ScriptDependencies {
     const local = this.symbols.get(model)?.get(name!)
     if (local) return local
     const external = model.imports.get(name!)
-    if (!external || external.kind === 'service') return
+    if (!external || external.kind === 'service' || external.kind === 'wire') return
     if (external.kind === 'store') return field ? this.symbols.get(external.model)?.get(field) : undefined
     return this.originals.get(external.declaration)
   }

@@ -17,16 +17,18 @@
  * An optional createOutbox instance drains separately authorized items
  * only while this watch is live. The caller owns its storage and disposal.
  *
- * Mount without load/write handlers. Forward the group's onResponse to sync,
+ * Pass onIntent to handle local JotScript draft/enqueue/discard/leave calls.
+ * Mount without load/write handlers. Forward both onResponse arguments to sync,
  * and dispose before replacing the signed-in owner or unmounting the group.
  */
 export function observeGroup(group, {
   screen, resource, scope, layout, read, write, onStatus, interval = 500, offlineError, outbox,
-  retryDelay,
+  retryDelay, onIntent,
 }) {
   if (!screen || !resource || ![scope,layout].every(validLabel) ||
       (outbox !== undefined && typeof outbox?.setOnline !== 'function') ||
       (offlineError !== undefined && !rejection({error:offlineError})) ||
+      (onIntent !== undefined && typeof onIntent !== 'function') ||
       typeof read !== 'function' || !Number.isSafeInteger(interval) || interval <= 0) {
     throw new TypeError('Invalid observation settings.')
   }
@@ -81,12 +83,26 @@ export function observeGroup(group, {
     }, delay)}
   }
 
-  function sync() {
+  // Only a committed local input can issue an intent. An observation, an old
+  // frame and a subsequent sync of the current view cannot issue it again.
+  const delivered = new WeakSet()
+  function sync(message,frame) {
     if (stopped || publishing) return
     const {session} = group.value
     if (generation === undefined && session.active) generation = session.generation
     if (generation === undefined) return
     if (!session.active || session.generation !== generation) return dispose()
+    if (onIntent && frame?.ok && frame === group.value && message?.op === 'screen' &&
+        message.screen === screen && !delivered.has(frame)) {
+      const page = frame.screens?.[screen]
+      const intent = page?.wire
+      if (page?.ok === true && !page.error && !page.actionError &&
+          intent?.resource === resource && validIntent(intent)) {
+        delivered.add(frame)
+        onIntent(structuredClone(intent))
+        if (stopped || group.value !== frame) return
+      }
+    }
     const next = task()
     if (!next?.row) drain(false)
     if (next && (timer?.key === next.key || pending?.key === next.key)) return
@@ -280,6 +296,14 @@ export function observeGroup(group, {
 }
 
 const record = v => v !== null && typeof v === 'object' && !Array.isArray(v)
+function validIntent(intent) {
+  const fields = Object.keys(intent).length
+  if (intent.action === 'leave') return fields === 2
+  if (fields !== 3) return false
+  const id = intent.action === 'discard' ? intent.id :
+    ['draft','enqueue'].includes(intent.action) && record(intent.draft) ? intent.draft.id : null
+  return typeof id === 'string' ? id.length > 0 : Number.isInteger(id) && id >= -2147483648 && id <= 2147483647
+}
 const validLabel = v => typeof v === 'string' && /^[a-zA-Z0-9._:/-]{1,96}$/.test(v)
 const fits = v => new TextEncoder().encode(JSON.stringify(v)).byteLength <= 64*1024
 

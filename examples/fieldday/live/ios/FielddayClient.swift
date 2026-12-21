@@ -58,7 +58,6 @@ final class FielddayClient {
     private var store: FielddayStore?
     @ObservationIgnored private var worker: Task<Void, Never>?
     @ObservationIgnored private var lastProps: [String: JotValue] = [:]
-    @ObservationIgnored private var previous: JotNode?
     @ObservationIgnored private var uncertain: (request:String, write:JotWrite)?
     private(set) var account = ""
     private(set) var event = ""
@@ -99,8 +98,14 @@ final class FielddayClient {
             }
             let fresh = try JotSessionGroup()
             group = fresh
-            fresh.onResponse = { [weak self] message, _ in self?.record(message) }
             guard fresh.changeSession(active:true), screen != nil else { throw JotFailure.invalidResponse }
+            if organizer, let store {
+                try fresh.bindWire(screen: "fieldday", resource: resource) { [weak self, weak fresh, weak store] intent in
+                    guard let self, let fresh, let store, self.group === fresh, self.store === store,
+                          self.organizer, fresh.sessionActive else { return }
+                    self.record(intent, store: store)
+                }
+            }
             paused = offline
             status = offline ? "Offline" : "Connecting"
             applyProps()
@@ -139,11 +144,9 @@ final class FielddayClient {
         if let token {
             Task { [api] in _ = try? await api.call("logout",token:token,body:.object([:])) }
         }
-        group?.onResponse = nil
         group?.changeSession(active:false)
         group = nil
         lastProps = [:]
-        previous = nil
         uncertain = nil
         store = nil
         event = ""
@@ -155,34 +158,17 @@ final class FielddayClient {
         notice = ""
     }
 
-    private func part(_ root: JotNode?, _ key: String) -> JotNode? {
-        root?.first { $0.attrs["part"].text == key }
-    }
-    private var editor: JotValue? { part(screen?.root,"draftBack")?.raw["on"]["press"]["args"].values.first }
-    private var visible: Int? { editor?["id"].integer }
-
-    // Persist the editor projection accepted by Jot, never an arbitrary
-    // UIKit text callback or a copy of the full authenticated screen.
-    private func record(_ message: JotValue) {
-        let old = previous
-        previous = screen?.root
-        let input = message["message"]
-        guard let store, message["op"].text == "screen", ["edit","press"].contains(input["op"].text) else { return }
-        func pressed(_ name: String) -> Bool {
-            guard let event = input["event"].integer else { return false }
-            return part(old,name)?.event == event
-        }
-        if let row = editor {
-            store.capture(row)
-            if pressed("saveOffline") && !connected {
-                do { try store.enqueue(row); notice = "" }
-                catch { notice = error.localizedDescription }
+    private func record(_ intent: JotWireIntent, store: FielddayStore) {
+        do {
+            try store.apply(intent, connected: connected)
+            if intent != .leave { notice = "" }
+        } catch {
+            switch intent {
+            case .discard: notice = "Couldn’t discard the draft. Check device storage and try again."
+            case .draft: notice = "Couldn’t save this draft. Keep the editor open and copy your changes."
+            case .enqueue: notice = error.localizedDescription
+            case .leave: break
             }
-        } else {
-            if pressed("discard"), let id = part(old,"discard")?.raw["on"]["press"]["args"].values.first?.integer {
-                store.discard(id)
-            }
-            store.leaveEditor()
         }
         applyProps()
     }
@@ -322,7 +308,7 @@ final class FielddayClient {
             case .wait: break
             case .refresh: throw Loopback.Failure.invalid
             case .done, .refused:
-                guard store.finish(request, applied: plan == .done, visible: visible) else {
+                guard store.finish(request, applied: plan == .done, visible: store.visible) else {
                     throw Loopback.Failure.invalid
                 }
                 if let uncertain, uncertain.request == request {
@@ -364,7 +350,7 @@ final class FielddayClient {
             try install(fresh,group:group,watch:watch)
         }
         guard current(), let cursor = group.cursor(resource:resource) else { return }
-        try store.persist(plan, observed:cursor, visible:visible)
+        try store.persist(plan, observed:cursor, visible:store.visible)
     }
 
     private func foreground(_ write:JotWrite, _ group:JotSessionGroup) async throws {
@@ -387,11 +373,16 @@ final class FielddayClient {
             }
             if result["error"] != .null {
                 group.complete(write,with:.error(result["error"]))
-                store?.finish(request,applied:false,visible:visible)
+                store?.finish(request,applied:false,visible:store?.visible)
             } else {
                 _ = try version(result)
                 guard group.complete(write,with:.value(result["value"])) else { throw Loopback.Failure.invalid }
-                store?.finish(request,applied:true,visible:visible)
+                if let store, ["edit", "create"].contains(command["kind"].text) {
+                    store.leaveEditor()
+                    if !store.finish(request, applied: true, visible: nil) {
+                        notice = "The server saved your change. Couldn’t clear the local draft yet."
+                    }
+                }
             }
             setConnection(false, "Checking")
         } catch {

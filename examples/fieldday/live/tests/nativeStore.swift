@@ -62,14 +62,22 @@ enum NativeStoreRegression {
         store.updateProgram(.array([changing(base, extra), second]))
         store.updateProgram(.array([base, base]))
         let draft = row(base, ["place": .string("Gallery")])
-        store.capture(row(changing(base, extra), ["place": .string("Gallery")]))
+        try store.apply(.draft(row(changing(base, extra), ["place": .string("Gallery")])), connected: false)
         store = try open()
         precondition(store.props["cached"] == .array([base, second]))
         precondition(store.props["saved"] == .array([draft]) && store.next == nil)
         let other = try open("studio")
         let differentEvent = try open("desk", String(repeating: "b", count: 48))
         precondition(other.props["saved"] == .array([]) && differentEvent.props["cached"] == .array([]))
-        try store.enqueue(draft)
+        rejects { try store.apply(.enqueue(draft), connected: false) }
+        rejects { try store.apply(.discard(.int(1)), connected: false) }
+        try store.apply(.draft(draft), connected: false)
+        rejects { try store.apply(.draft(changing(draft, ["id": .int(2)])), connected: false) }
+        rejects { try store.apply(.enqueue(draft), connected: true) }
+        rejects { try store.apply(.discard(.int(2)), connected: false) }
+        rejects { try store.apply(.enqueue(row(base, ["place": .string("Stale")])), connected: false) }
+        precondition(store.visible == 1 && store.next == nil)
+        try store.apply(.enqueue(draft), connected: false)
         let contents = try String(contentsOf: file, encoding: .utf8)
         for field in ["PRIVATE", "tickets", "taken", "arrived", "token", "email"] {
             precondition(!contents.contains(field))
@@ -77,8 +85,9 @@ enum NativeStoreRegression {
         print("PASS  Scoped offline program and draft retain only public editor fields")
 
         let first = store.next!
-        store.capture(row(base, ["place": .string("Unconfirmed")]))
-        store.discard(1)
+        rejects { try store.apply(.draft(row(base, ["place": .string("Unconfirmed")])), connected: false) }
+        rejects { try store.apply(.discard(.int(1)), connected: false) }
+        precondition(store.visible == nil)
         rejects { try store.enqueue(draft) }
         store = try open()
         precondition(store.next == first && store.next?["command"]["kind"] == .string("edit"))
@@ -111,7 +120,7 @@ enum NativeStoreRegression {
         let both = row(base, ["place": .string("Gallery"), "detail": .string("Meet at noon")])
         let another = row(second, ["title": .string("Second session")])
         for entry in [both, another] {
-            store.capture(entry)
+            try store.apply(.draft(entry), connected: false)
             try store.enqueue(entry)
         }
         try check(same)
@@ -124,16 +133,16 @@ enum NativeStoreRegression {
         try Data("temporarily unavailable".utf8).write(to: file)
         precondition(store.next == nil && !store.durable)
         try blocked.write(to: file)
-        store.capture(both)
+        try store.apply(.draft(both), connected: false)
         precondition(store.durable && store.next?["id"] == .int(2))
         precondition(store.props["deliveries"]!.values[0]["reason"].text.contains("overlap"))
         print("PASS  Storage recovery retains a blocked draft and keeps the next delivery eligible")
         try check(second, applied: true)
         precondition(store.props["received"] == .null && store.props["saved"] == .array([both]))
-        store.capture(both)
+        try store.apply(.draft(both), connected: false)
         precondition(!store.props["deliveries"]!.values.isEmpty)
         let resolved = row(moved, ["place": .string("Gallery"), "detail": .string("Meet at noon")])
-        store.capture(resolved)
+        try store.apply(.draft(resolved), connected: false)
         precondition(store.props["deliveries"] == .array([]))
         print("PASS  A second race compares original intent and pauses only the conflicting session")
 
@@ -164,17 +173,19 @@ enum NativeStoreRegression {
         let refresh = try store.recover(request, receipt: confirmed, observed: 4)
         precondition(refresh == .refresh(5) && store.pending == sent && store.props["received"] == .null)
         let newer = row(moved, ["place": .string("Newer")])
-        store.capture(newer)
+        try store.apply(.draft(newer), connected: false)
         let acknowledged = try store.recover(request, receipt: confirmed, observed: 6)
         precondition(acknowledged == .done)
         precondition(store.finish(request, applied: true, visible: 1))
         store = try open()
         precondition(store.pending == nil && store.props["saved"] == .array([newer]))
         precondition(store.props["received"] == .null)
-        store.discard(1)
+        try store.apply(.draft(newer), connected: true)
+        try store.apply(.discard(.int(1)), connected: true)
+        precondition(store.visible == nil && store.props["saved"] == .array([]))
         print("PASS  Manual recovery waits for an installed board and preserves later input")
 
-        store.capture(resolved)
+        try store.apply(.draft(resolved), connected: false)
         let rejected = try store.stage(manual)["request"].text
         let refusal: JotValue = .object(["error": .object(["code": .string("refused"), "message": .string("Changed")])])
         let rejectedPlan = try store.recover(rejected, receipt: refusal, observed: 4)
@@ -194,11 +205,11 @@ enum NativeStoreRegression {
 
         let blank = changing(base, ["id": .int(0), "version": .int(0), "title": .string("")])
         let partial = row(blank, ["title": .string(" ")])
-        store.capture(partial)
+        try store.apply(.draft(partial), connected: false)
         rejects { try store.enqueue(partial) }
         let create = row(blank, ["title": .string("  Festival  ")])
         for entry in [create, another] {
-            store.capture(entry)
+            try store.apply(.draft(entry), connected: false)
             try store.enqueue(entry)
         }
         let creation = store.next!
@@ -244,7 +255,7 @@ enum NativeStoreRegression {
         let legacyBody = store.pending!
         precondition(legacyBody["request"] == .string(legacyID) && legacyBody["command"] == first["command"])
         let whitespace = row(base, ["place": .string("  Gallery  ")])
-        store.capture(whitespace)
+        try store.apply(.draft(whitespace), connected: false)
         let sameCommand = try store.stage(first["command"])
         precondition(sameCommand == legacyBody)
         store = try open()
@@ -267,9 +278,9 @@ enum NativeStoreRegression {
         print("PASS  Legacy iOS v1 rebase and delayed receipt survive upgrade without changing the request")
 
         let stale = try open()
-        store.capture(draft)
+        try store.apply(.draft(draft), connected: false)
         try store.enqueue(draft)
-        stale.capture(another)
+        rejects { try stale.apply(.draft(another), connected: false) }
         precondition(!stale.durable && stale.props["saved"] == .array([another]))
         rejects { try stale.enqueue(another) }
         rejects { try stale.clear() }
@@ -294,7 +305,7 @@ enum NativeStoreRegression {
         store = try open()
         let suspended = try open()
         let scheduled = suspended.next!
-        other.capture(another)
+        try other.apply(.draft(another), connected: false)
         try store.clear()
         precondition(suspended.next == nil, "A stale window could send an edit cleared on sign-out")
         rejects {
@@ -310,13 +321,15 @@ enum NativeStoreRegression {
         let unavailable = try FielddayStore(directory: temporary, account: "desk", event: event)
         try FileManager.default.removeItem(at: temporary)
         try Data().write(to: temporary)
-        unavailable.capture(draft)
+        rejects { try unavailable.apply(.draft(draft), connected: false) }
         precondition(!unavailable.durable && unavailable.props["saved"] == .array([draft]))
-        rejects { try unavailable.enqueue(draft) }
+        rejects { try unavailable.apply(.enqueue(draft), connected: false) }
+        rejects { try unavailable.apply(.discard(.int(1)), connected: false) }
+        precondition(unavailable.visible == nil && unavailable.props["saved"] == .array([draft]))
         precondition(!unavailable.hasQueued && unavailable.next == nil)
         try FileManager.default.removeItem(at: temporary)
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
-        unavailable.capture(draft)
+        try unavailable.apply(.draft(draft), connected: false)
         try unavailable.enqueue(draft)
         let recovered = try FielddayStore(directory: temporary, account: "desk", event: event)
         precondition(recovered.durable && recovered.next?["original"] == draft)

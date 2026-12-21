@@ -93,6 +93,62 @@ test('discard and reverting a draft remove just that session',()=>{
   assert.deepEqual(openDrafts(store,'one').saved,[])
 })
 
+test('failed discard preserves later edits, other sessions and the original receipt until retry',()=>{
+  const store=mock(), drafts=openDrafts(store,'one')
+  const later={...checkpoint,local:{...local,place:'Later'}}
+  const other={id:2,base:{...base,id:2},local:{...local,id:2}}
+  drafts.capture(checkpoint)
+  manual(drafts).stage('sent',command,checkpoint)
+  drafts.capture(later)
+  drafts.capture(other)
+  const write=store.setItem
+  store.setItem=()=>{throw Error('full')}
+  assert.equal(drafts.discard(1),false)
+  drafts.leaveEditor()
+  assert.equal(drafts.durable,false)
+  for (const copy of [drafts,openDrafts(store,'one')]) {
+    assert.deepEqual(copy.saved,[later,other])
+    assert.deepEqual(copy.pending,{request:'sent',draft:checkpoint})
+  }
+  store.setItem=write
+  assert.equal(drafts.discard(1),true)
+  assert.equal(drafts.durable,true)
+  const reopened=openDrafts(store,'one')
+  assert.deepEqual(reopened.saved,[other])
+  assert.equal(reopened.pending,null)
+})
+
+test('discard and queued confirmation wait for storage before removing the final draft',()=>{
+  for (const [operation,received] of [[drafts=>drafts.discard(1),null],[drafts=>drafts.accept(checkpoint),checkpoint]]) {
+    const store=mock(), drafts=openDrafts(store,'one')
+    drafts.capture(checkpoint)
+    const remove=store.removeItem
+    store.removeItem=()=>{throw Error('blocked')}
+    assert.equal(operation(drafts),false)
+    assert.deepEqual(drafts.saved,[checkpoint])
+    assert.deepEqual(openDrafts(store,'one').saved,[checkpoint])
+    assert.equal(drafts.received,null)
+    store.removeItem=remove
+    assert.equal(operation(drafts),true)
+    assert.deepEqual(drafts.saved,[])
+    assert.equal(store.values.size,0)
+    assert.deepEqual(drafts.received,received)
+    drafts.leaveEditor()
+    assert.equal(drafts.received,null)
+  }
+})
+
+test('a memory-only editor can still discard and leave without losing another draft',()=>{
+  const drafts=openDrafts(null,'one')
+  const other={id:2,base:{...base,id:2},local:{...local,id:2}}
+  drafts.capture(checkpoint)
+  drafts.capture(other)
+  assert.equal(drafts.discard(1),true)
+  drafts.leaveEditor()
+  assert.deepEqual(drafts.saved,[other])
+  assert.equal(drafts.durable,false)
+})
+
 test('cold-start program stores only editable public fields and rejects malformed or cross-owner caches',()=>{
   const store=mock()
   const open=()=>openProgram(store,'event.1')

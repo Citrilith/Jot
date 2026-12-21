@@ -76,6 +76,47 @@ function fixture(t,overrides={}) {
   return {wire,group,current,reads,writes,operations,states,submit,options}
 }
 
+test('only a fresh local response reaches its bound JotWire handler, once and even offline', t=>{
+  const calls=[]
+  const {wire,group,current,operations}=fixture(t,{onIntent:intent=>{
+    calls.push(structuredClone(intent))
+    if (intent.draft) intent.draft.id='handler-local'
+  }})
+  wire.setOnline(false)
+  const message={op:'screen',screen:'desk',message:{op:'press'}}
+  const intent={resource,action:'enqueue',draft:{id:'local'}}
+  const frame=(value,ok=true)=>({...current,ok,screens:{desk:{ok:true,wire:value}}})
+  const response=group.value=frame(intent)
+  wire.sync({op:'update'},response)
+  wire.sync({...message,screen:'other'},response)
+  wire.sync(message,frame(intent))
+  wire.sync()
+  assert.deepEqual(calls,[])
+  wire.sync(message,response)
+  wire.sync(message,response)
+  assert.deepEqual(calls,[intent])
+  assert.equal(intent.draft.id,'local')
+  assert.deepEqual(operations,[])
+  wire.sync(message,group.value=frame(intent,false))
+  for (const issue of [{ok:false},{error:{code:'failed'}},{actionError:{code:'failed'}}]) {
+    group.value=frame(intent)
+    Object.assign(group.value.screens.desk,issue)
+    wire.sync(message,group.value)
+  }
+  for (const invalid of [
+    {...intent,resource:'other.board'}, {...intent,action:'send'}, {...intent,id:1},
+    {...intent,draft:{id:''}}, {...intent,draft:{id:2**31}}, {resource,action:'leave',id:1},
+  ]) wire.sync(message,group.value=frame(invalid))
+  assert.equal(calls.length,1)
+  const next=[{resource,action:'draft',draft:{id:0}},{resource,action:'discard',id:0},{resource,action:'leave'}]
+  for (const value of next) wire.sync(message,group.value=frame(value))
+  group.value=frame(intent)
+  group.value.session.generation++
+  wire.sync(message,group.value)
+  wire.sync(message,group.value=frame(intent))
+  assert.deepEqual(calls,[intent,...next])
+})
+
 async function ready(t,overrides) {
   const app=fixture(t,overrides)
   await turn()

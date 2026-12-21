@@ -177,7 +177,7 @@ impl SessionGroup {
         *self = next;
         let mut out = self.view();
         if let Some((id, body)) = response {
-            for key in ["effect", "actionError", "error", "focus", "ok"] {
+            for key in ["effect", "wire", "actionError", "error", "focus", "ok"] {
                 if let Some(v) = body.get(key) {
                     out["screens"][&id][key] = v.clone();
                 }

@@ -30,7 +30,7 @@ export type Service = {
   lifetime: StoreDecl['scope']
   operations: Map<string, { effect: 'read' | 'write'; params: Type[]; result: Extract<Type, { kind: 'result' }> }>
 }
-export type External = Service | ({ file: string; declaration: Declaration } & (
+export type External = Service | { kind: 'wire' } | ({ file: string; declaration: Declaration } & (
   | { kind: 'record'; type: RecordType }
   | { kind: 'fn'; signature: Signature }
   | { kind: 'let'; term: Term }

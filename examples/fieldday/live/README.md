@@ -65,6 +65,16 @@ The browser needs local storage and Web Locks for durable editing. A full or una
 
 Closing a tab or expiring a credential leaves device edits available for the same organizer and event. **Sign out** clears that device's drafts, scheduled saves and cached program for the selected event and organizer. It cannot recall a change that has already reached the server.
 
+## Follow an edit through JotScript
+
+Open [main.jot](main.jot) and look for `import { wire } from "jot/wire"`. This built-in preview uses the current checkout's compiler and runtime. An older installed CLI may reject the import. See the [JotWire integration guide](../../../jotkit/runtime/OBSERVATIONS.md#call-jotwire-from-jotscript).
+
+1. Open an editor or change a field. The action calls `wire.draft(live.board, checkpoint)` with the accepted values. It can run with only the cached program available.
+2. Select **Save offline**. Only this action calls `wire.enqueue(live.board, checkpoint)`. The host checks and persists that draft, then updates the screen's delivery list. Ordinary **Save changes** uses the online service action.
+3. Leave the editor to keep the work, or discard the active draft. These actions call `wire.leave` and `wire.discard`. Renaming a button or changing its visual part has no effect on delivery.
+
+Both clients apply the same [Rust policy](policy.rs). The [browser](client.mjs) and [iOS client](ios/FielddayClient.swift) bind the screen and resource, store the permitted fields and return updated status via props. The headless checks below cover failed storage, stale events, repeated edits, interrupted delivery and account replacement.
+
 ## What runs where
 
 - [main.jot](main.jot), [helpers.jots](helpers.jots) and [live.jots](live.jots) implement both workflows, draft handling, validation, a session resource and a typed write. [api.json](api.json) is the service contract registered in [jotkit.jd](jotkit.jd). The browser never computes availability from a private guest list.

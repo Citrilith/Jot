@@ -40,6 +40,33 @@ Call `wire.setOnline(true)` or `wire.retry()` to check the last accepted cursor 
 
 A matching server receipt can resolve an interrupted request after the authoritative state is installed. Keep the server request UUID associated with the original local write token. Call `group.acknowledgeWrite(screen, localRequest)` with that original runtime token to clear the matching uncertain warning. This does not change the model, release a watch or confirm a pending write. An unrelated receipt, a new owner or a later validation error leaves this operation with nothing to clear.
 
+## Call JotWire from JotScript
+
+This local preview is opt-in. Import the built-in `wire` binding in the screen that owns the editor. The [Fieldday screen](../../examples/fieldday/live/main.jot) uses a session store and a typed projection of the draft. Its actions include these calls.
+
+~~~ts
+import { wire } from "jot/wire"
+import { live } from "./live.jots"
+
+action edited() { wire.draft(live.board, checkpoint) }
+action saveOffline() { wire.enqueue(live.board, checkpoint) }
+action discardSession(id: Int) { wire.discard(live.board, id) }
+action leaveEditor() { wire.leave(live.board) }
+~~~
+
+Here `checkpoint` is a derived record containing `id`, `base` and `local`. The compiler checks that the first argument names a declared `@session` resource. Naming it does not trigger a read or require a loaded value. For each resource in the screen, use one draft record type with an `Int` or `String` ID. String IDs must be nonempty. Pass the same ID type to `discard`. The application policy defines the remaining fields. Project only the editable data you intend to store.
+
+| Call | When to use it | Fieldday behavior |
+| --- | --- | --- |
+| `draft` | On opening an editor, after a bound field changes, or after conflict resolution | Keep local work without permission to send it. Reopening a blocked draft preserves its review status. |
+| `enqueue` | On explicit offline save | Ask to persist this exact edit for automatic delivery. |
+| `discard` | When the organizer discards the active draft | Check the owner and pending delivery before deleting. |
+| `leave` | On navigation out of the editor | Clear the visible confirmation and retain saved work. |
+
+Use these as statements in synchronous screen actions. A local input can produce at most one JotWire request. Rust rejects conflicting requests or a simultaneous host effect and rolls back the action. A successful action attaches `wire` once to the initiating screen's response. Snapshots, redraws, props and network responses cannot replay it. Keep ordinary online writes in typed async actions.
+
+The call returns no delivery result. It requests work from the bound host. Reflect actual persistence, errors and connectivity back through screen inputs. Only show a queued confirmation after the host has durably recorded the request. A host without a matching handler performs no work. Server-rendered templates and unattended background delivery are outside this preview.
+
 ## Connect a screen
 
 Enable `observe-preview`, define an application [Policy](src/outbox.rs), and bind it once for both targets. The [Fieldday policy](../../examples/fieldday/live/policy.rs) projects editable fields, merges independent edits and checks that a service response actually contains the expected change. The [notes fixture](tests/outbox.rs) shows a much smaller policy.
@@ -67,6 +94,7 @@ const group = mountGroup({fieldday: root}, model, {
 wire = connectWire(group, {
   model, scope, storage, call,
   screen: 'fieldday', resource: 'live.board', layout: 'festival-v1',
+  onIntent: handleEditorRequest,
   draft: id => drafts.saved.find(row => String(row.id) === id),
   manual: {
     store: drafts,
@@ -75,7 +103,9 @@ wire = connectWire(group, {
     onChange: updateEditor
   },
   onChange(event) {
-    if (event.type === 'done') drafts.accept(event.item.command.original, visibleId())
+    if (event.type === 'done' && !drafts.accept(event.item.command.original, visibleId())) {
+      reportStorageFailure()
+    }
     updateEditor()
   },
   offlineError: {code: 'offline', message: 'Reconnect before publishing.'}
@@ -83,6 +113,10 @@ wire = connectWire(group, {
 group.changeSession(true)
 wire.sync()
 ~~~
+
+Supply a synchronous `handleEditorRequest` like [Fieldday's onIntent](../../examples/fieldday/live/client.mjs). It receives a validated envelope with `action`, `resource` and either `draft`, `id` or no payload. Check the app-specific fields, active editor, owner and delivery state before performing work. Report storage failures to the user. Forward the original message and frame to `sync` directly from the group's response callback. A later `sync()` only advances observation.
+
+For Swift, bind the same resource on the active group with `try group.bindWire(screen: "fieldday", resource: "live.board") { intent in … }`. Handle the four cases of `JotWireIntent` in your store. See [FielddayClient](../../examples/fieldday/live/ios/FielddayClient.swift) and [FielddayStore](../../examples/fieldday/live/ios/FielddayStore.swift). A new session requires a new binding.
 
 Call `wire.outbox.enqueue(revision)` only on an explicit offline save. Typing saves a draft locally. A foreground save checks its own receipt after a lost reply and waits for explicit retry if unapplied. The optional `manual` adapter identifies which commands have recoverable drafts. Other commands retain ordinary observation behavior. Its store exposes `pending` (null or the original `{request, draft}`), synchronously persists `stage({request, draft})` or throws, and implements `finish(request, clearDraft)`. Return false from `finish` on storage failure and retain the previous record so settlement can be retried. Keep pending records scoped to their original owner.
 

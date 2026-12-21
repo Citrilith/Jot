@@ -311,7 +311,7 @@ export function connectWire(group, {
     ...wire,outbox,
     sync(message,frame) {
       if (message && frame?.ok) accepted(message)
-      wire.sync()
+      wire.sync(message,frame)
     },
     dispose() { outbox?.dispose(); wire.dispose() },
   }

@@ -41,6 +41,7 @@ export class ScriptModel extends Expressions {
   private deriveDefault = true
   private methods: string[] = []
   private commands: string[] = []
+  private wireTargets = new Map<string, { id?: Type; draft?: RecordType }>()
   private writePlans = new Map<string, string>()
   private saves = new Map<string, ReturnType<typeof screenWrite>>()
   private bindings: string[] = []
@@ -228,6 +229,7 @@ export class ScriptModel extends Expressions {
     const env: Env = { scope: method.kind, vars: new Map(), returns: fn.result }
     const params = fn.params.map(({ name, type }, i) => {
       const param = method.params[i]!
+      if (imports.get(name)?.kind === 'wire') problem(param.at, 'A parameter cannot shadow the wire import.')
       if (this.cells.has(name) || this.stores.has(name)) problem(param.at, `Parameter \`${name}\` shadows a cell.`)
       local(env, param, type)
       return `p_${name}: ${rustType(type)}`
@@ -306,6 +308,47 @@ export class ScriptModel extends Expressions {
     return { type: target, code: `Ok(${success.code})` }
   }
 
+  /** The first argument names a destination. Never demand its value while offline. */
+  private wireStatement(e: Expression, env: Env): string | undefined {
+    if (e.kind !== 'call' || e.fn.kind !== 'member' || e.fn.object.kind !== 'name' ||
+        this.imports.get(e.fn.object.name)?.kind !== 'wire') return
+    if (env.scope !== 'action' || env.stage || this.options.local || this.options.inStore || this.options.module) {
+      problem(e.at, 'Use JotWire in a synchronous screen action.')
+    }
+    const op = e.fn.field
+    if (e.fn.optional || e.fn.object.sigil || !['draft','enqueue','discard','leave'].includes(op)) {
+      problem(e.fn.at, 'Use wire.draft, wire.enqueue, wire.discard or wire.leave.')
+    }
+    arity(e.at, 'wire.' + op, e.args.length, op === 'leave' ? 1 : 2)
+    const target = e.args[0]!
+    if (target.kind !== 'member' || target.optional || target.object.kind !== 'name' || target.object.sigil) {
+      problem(target.at, 'Name the destination as store.resource.')
+    }
+    const store = this.stores.get(target.object.name)?.declaration
+    if (store?.scope !== 'session' || !store.members.some(m => m.kind === 'resource' && m.name === target.field)) {
+      problem(target.at, 'JotWire needs a declared @session store resource.')
+    }
+    const resource = target.object.name + '.' + target.field
+    const shape = this.wireTargets.get(resource) ?? {}
+    this.wireTargets.set(resource, shape)
+    const fields = `"action":${quoted(op)},"resource":${quoted(resource)}`
+    if (op === 'leave') return `self.pending_wire.push(json!({${fields}}));`
+    const value = e.args[1]!
+    const discard = op === 'discard'
+    const payload = this.expression(value, env, discard ? shape.id : shape.draft)
+    let id: Type | undefined = payload.type
+    if (!discard) {
+      if (typeof payload.type === 'string' || payload.type.kind !== 'record') problem(value.at, 'Pass a draft record with an id field.')
+      if (shape.draft) requireType(value.at, shape.draft, payload.type)
+      shape.draft = payload.type
+      id = payload.type.fields.get('id')
+    }
+    if (id !== 'Int' && id !== 'String') problem(value.at, 'A JotWire id must be Int or String.')
+    if (shape.id) requireType(value.at, shape.id, id)
+    shape.id = id
+    return `{ let payload = ${payload.code}; self.pending_wire.push(json!({${fields},"${discard ? 'id' : 'draft'}":payload})); }`
+  }
+
   block(statements: Block, env: Env, at: Span, expected?: Type, returning = false): Term {
     const lines: string[] = []
     let type: Type = 'Unit'
@@ -323,6 +366,7 @@ export class ScriptModel extends Expressions {
               if (typeof v.type !== 'string' && v.type.kind === 'result') throw new ScriptError(n.at, 'Handle this Result before discarding its value.', 'unhandled-result')
               return '_'
             }
+            if (this.imports.get(n.name)?.kind === 'wire') problem(n.at, 'A local binding cannot shadow the wire import.')
             if (this.cells.has(n.name) || this.stores.has(n.name)) problem(n.at, `A local binding cannot shadow the cell \`${n.name}\`.`)
             local(env, n, s.names.length === 1 ? v.type : tuple![j]!)
             return 'p_' + n.name
@@ -357,6 +401,8 @@ export class ScriptModel extends Expressions {
           break
         }
         case 'expr': {
+          const wire = this.wireStatement(s.value, env)
+          if (wire) { lines.push(wire); break }
           if (last && !s.discard) {
             const value = returning ? this.returned(s.value, env, s.at) : this.expression(s.value, env, expected)
             lines.push(value.code)
@@ -410,6 +456,10 @@ impl Store_${name} {
     const fields = [...this.fields]
     const defaults = [...this.defaults]
     const commands = [...this.commands]
+    if (this.wireTargets.size) {
+      fields.push('#[serde(skip)] pending_wire: Vec<Value>,')
+      defaults.push('pending_wire: Vec::new(),')
+    }
     if (locals.length) {
       fields.push('#[serde(skip)] locals: Locals,')
       defaults.push('locals: Locals::default(),')
@@ -502,7 +552,7 @@ impl Screen {
 }
 impl Model for Screen {
     const SCHEMA: &'static str = ${quoted(schema)};${requiresSession ? '\n    const REQUIRES_SESSION: bool = true;' : ''}
-    ${lifecycle}${inputs ? '\n    ' + inputMethods : ''}
+    ${lifecycle}${inputs ? '\n    ' + inputMethods : ''}${this.wireTargets.size ? '\n    fn take_wire(&mut self) -> Vec<Value> { std::mem::take(&mut self.pending_wire) }' : ''}
     fn call(&mut self, name: &str, args: &[Value]) -> Result<(), Fault> {
         ${guard}${this.dispatch(commands)}
     }

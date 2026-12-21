@@ -12,6 +12,38 @@ use std::sync::{Arc, Weak};
 mod group;
 pub use group::SessionGroup;
 
+// Check the protocol envelope here. Only a trusted host knows the allowed
+// resource, draft schema and queue policy for this particular application.
+fn valid_wire(intent: &Value) -> bool {
+    fn ident(s: &str) -> bool {
+        let mut bytes = s.bytes();
+        bytes
+            .next()
+            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+            && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    }
+    fn valid_id(id: &Value) -> bool {
+        id.as_i64().is_some_and(|n| i32::try_from(n).is_ok())
+            || id.as_str().is_some_and(|s| !s.is_empty())
+    }
+    let Some(fields) = intent.as_object() else {
+        return false;
+    };
+    let Some((store, resource)) = intent["resource"].as_str().and_then(|s| s.split_once('.'))
+    else {
+        return false;
+    };
+    if !ident(store) || !ident(resource) {
+        return false;
+    }
+    match intent["action"].as_str() {
+        Some("draft" | "enqueue") => fields.len() == 3 && valid_id(&intent["draft"]["id"]),
+        Some("discard") => fields.len() == 3 && valid_id(&intent["id"]),
+        Some("leave") => fields.len() == 2,
+        _ => false,
+    }
+}
+
 #[derive(Clone)]
 struct Owner {
     id: Arc<()>,
@@ -312,7 +344,32 @@ impl<M: Model> Session<M> {
         Ok(())
     }
 
-    fn commit(
+    fn commit_action(
+        &mut self,
+        mut next: M,
+        drafts: &Drafts,
+        effect: Option<Value>,
+    ) -> Result<Value, Fault> {
+        let mut intents = next.take_wire();
+        let intent = intents.pop();
+        if !intents.is_empty()
+            || intent
+                .as_ref()
+                .is_some_and(|v| effect.is_some() || !valid_wire(v))
+        {
+            return Err(Fault::new(
+                "invalid-wire-intent",
+                "An action can issue one valid JotWire intent or one host effect.",
+            ));
+        }
+        let mut out = self.commit_local(next, drafts, effect)?;
+        if let Some(intent) = intent {
+            out["wire"] = intent;
+        }
+        Ok(out)
+    }
+
+    fn commit_local(
         &mut self,
         mut next: M,
         drafts: &Drafts,
@@ -410,7 +467,7 @@ impl<M: Model> Session<M> {
         let mut drafts = self.frame.controls.drafts.clone();
         let mut next = self.model.clone();
         let effect = drafts.editor(id)?.interact(&mut next, op, value)?;
-        self.commit(next, &drafts, effect)
+        self.commit_action(next, &drafts, effect)
     }
 
     fn form_command(&mut self, id: usize, action: &str) -> Result<Value, Fault> {
@@ -421,7 +478,7 @@ impl<M: Model> Session<M> {
             "form.submit" => match drafts.submit(&next, id, form) {
                 Submission::Invalid { errors, focus } => {
                     // Only the field feedback changes. The submit handler has not run.
-                    let mut out = self.commit(next, &drafts, None)?;
+                    let mut out = self.commit_local(next, &drafts, None)?;
                     out["ok"] = json!(false);
                     out["error"] = json!({"code":"validation","detail":errors});
                     if let Some(field) = focus {
@@ -442,7 +499,7 @@ impl<M: Model> Session<M> {
             },
             "form.reset" => {
                 drafts.reset(&mut next, id)?;
-                None
+                return self.commit_local(next, &drafts, None);
             }
             "form.cancel" => match &form.cancel {
                 Some(handler) => handler.run(&mut next, None)?,
@@ -450,7 +507,7 @@ impl<M: Model> Session<M> {
             },
             _ => return Err(Fault::unknown(action)),
         };
-        self.commit(next, &drafts, effect)
+        self.commit_action(next, &drafts, effect)
     }
 
     fn handle(&mut self, request: Request) -> Result<Value, Fault> {
@@ -549,7 +606,7 @@ impl<M: Model> Session<M> {
                         Ok(response)
                     }
                     Invocation::Complete => {
-                        self.commit(next, &self.frame.controls.drafts.clone(), None)
+                        self.commit_action(next, &self.frame.controls.drafts.clone(), None)
                     }
                     Invocation::Write(mutation) => {
                         self.begin_write(next, &self.frame.controls.drafts.clone(), mutation)
@@ -569,7 +626,7 @@ impl<M: Model> Session<M> {
                     .ok_or_else(|| Fault::new("unknown-pager", pager))?;
                 let mut next = self.model.clone();
                 controller.select(&mut next, page)?;
-                self.commit(next, &self.frame.controls.drafts.clone(), None)
+                self.commit_action(next, &self.frame.controls.drafts.clone(), None)
             }
             Request::Drop {
                 revision,
@@ -579,7 +636,7 @@ impl<M: Model> Session<M> {
                 self.current(revision)?;
                 let mut next = self.model.clone();
                 self.frame.transfers.dispatch(&mut next, source, target)?;
-                self.commit(next, &self.frame.controls.drafts.clone(), None)
+                self.commit_action(next, &self.frame.controls.drafts.clone(), None)
             }
             Request::Adopt { revision, fields } => {
                 self.current(revision)?;
@@ -597,7 +654,7 @@ impl<M: Model> Session<M> {
                     }
                     drafts.editor(item.field)?.adopt(&mut next, item.value)?;
                 }
-                self.commit(next, &drafts, None)
+                self.commit_local(next, &drafts, None)
             }
             Request::Edit {
                 revision,

@@ -38,14 +38,25 @@ export function openDrafts(storage,scope,key='fieldday:edits:v1') {
       }
     }
   } catch { entries.clear(); durable=false }
-  function persist() {
-    try {
-      const raw=JSON.stringify({scope,rows:[...entries.values()],sent})
-      if (raw.length>131072) throw Error('Draft budget reached')
-      if (entries.size || sent) storage.setItem(key,raw)
-      else storage.removeItem(key)
-      durable=true
-    } catch { durable=false }
+  // Typing updates memory immediately. Destructive edits and receipt changes
+  // take effect only once the device accepts the entire replacement.
+  function persist({remove=null,next=sent}={}) {
+    if (storage) {
+      try {
+        const rows=[...entries.values()].filter(row=>row.id!==remove)
+        const raw=JSON.stringify({scope,rows,sent:next})
+        if (raw.length>131072) throw Error('Draft budget reached')
+        if (rows.length || next) storage.setItem(key,raw)
+        else storage.removeItem(key)
+        durable=true
+      } catch {
+        durable=false
+        return false
+      }
+    }
+    if (remove!==null) entries.delete(remove)
+    sent=next
+    return true
   }
   function capture(value) {
     const row=revision(value)
@@ -55,18 +66,12 @@ export function openDrafts(storage,scope,key='fieldday:edits:v1') {
     persist()
   }
   function discard(id) {
-    entries.delete(id)
-    if (sent?.revision.id===id) sent=null
-    persist()
+    return persist({remove:id,next:sent?.revision.id===id ? null : sent})
   }
   // The v1 storage adapter only persists the original revision and ID.
   // Rust projects and validates every service command, including on reload.
   function stage({request,draft}) {
-    const previous=sent
-    sent={request,revision:draft}
-    persist()
-    if (storage && !durable) {
-      sent=previous
+    if (!persist({next:{request,revision:draft}})) {
       throw Error('Could not save the request on this device')
     }
     received=null
@@ -76,23 +81,15 @@ export function openDrafts(storage,scope,key='fieldday:edits:v1') {
   function accept(row,visible=row.id) {
     const current=entries.get(row.id)
     if (current && equal(current.local,row.local) && equal(current.base,row.base)) {
-      entries.delete(row.id)
+      if (!persist({remove:row.id})) return false
       if (visible===row.id) received=row
     }
-    persist()
+    return true
   }
   function finish(request,clearDraft) {
     if (sent?.request!==request) return false
-    const previous=sent
-    const row=previous.revision
-    sent=null
-    if (clearDraft) entries.delete(row.id)
-    persist()
-    if (storage && !durable) {
-      sent=previous
-      if (clearDraft) entries.set(row.id,row)
-      return false
-    }
+    const row=sent.revision
+    if (!persist({remove:clearDraft ? row.id : null,next:null})) return false
     if (clearDraft) received=row
     return true
   }
