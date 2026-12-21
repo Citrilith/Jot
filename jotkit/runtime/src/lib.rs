@@ -4,6 +4,8 @@ mod forms;
 mod frame;
 mod host;
 mod interactions;
+#[cfg(feature = "observe-preview")]
+pub mod outbox;
 pub mod resource;
 mod session;
 mod validation;

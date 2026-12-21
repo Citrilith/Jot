@@ -12,6 +12,7 @@ const dist = join(compiler, 'dist/jotkit')
 const include = [
   'Cargo.toml', 'Cargo.lock', 'runtime/Cargo.toml', 'host/jotkit.h',
   'host/wasm.mjs', 'host/dom.mjs', 'host/theme.css', 'examples/jotkit.json',
+  'host/wire.mjs', 'host/wire-queue.mjs',
   'dev/index.html', 'dev/dev.mjs', 'dev/dev.css',
 ]
 function sources(dir, extension) {

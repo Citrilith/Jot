@@ -37,6 +37,7 @@ for (const name of [
   'tests/apple-group.mjs', 'tests/appleGroup.swift', 'tests/appleGroupWindow.swift',
   'tests/account-ios/Host.swift', 'tests/account-ios/GroupTests.swift', 'tests/account-ios/project.yml',
   'runtime/tests/loads.rs', 'runtime/tests/mutations.rs', 'runtime/RESOURCES.md', 'runtime/tests/resource.rs', 'runtime/tests/optimistic.rs', 'runtime/tests/session.rs',
+  'runtime/tests/outbox.rs', 'runtime/OBSERVATIONS.md',
   'runtime/tests/fixtures/profile-trace.json', 'tests/resources.mjs', 'runtime/tests/group.rs',
   'tests/group.mjs', 'tests/resources/build-group.mjs', 'tests/resources/group-check.mjs',
   'tests/resources/observed-group.rs', 'tests/resources/group.rs', 'tests/resources/home.jot', 'tests/resources/settings.jot',
