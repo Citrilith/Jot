@@ -73,16 +73,9 @@ fn normalized(local: &Value) -> Value {
 fn merge(original: &Value, latest: &Value) -> Option<Value> {
     let base = &original["base"];
     let mine = normalized(&original["local"]);
-    let mut merged = latest.clone();
-    for key in FIELDS {
-        if mine[key] != base[key] {
-            if latest[key] != base[key] && latest[key] != mine[key] {
-                return None;
-            }
-            merged[key] = mine[key].clone();
-        }
-    }
-    Some(merged)
+    // No choices are authorized during automatic delivery. Use the same
+    // comparison as wire.resolve in the editor and pause on any overlap.
+    jotkit::wire_resolve(base, &mine, latest, &[], &[])
 }
 
 fn valid_board(events: &[Value]) -> bool {

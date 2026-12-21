@@ -183,11 +183,15 @@ export function createWireSaves({model,scope,store,items=()=>[],draft}) {
  * the authenticated call and exclusive storage lease. Forward accepted group
  * responses to sync(message,frame) and dispose before releasing that lease.
  * manual is optional. Its id(command) selects only explicitly tracked writes.
+ * Use publishStatus(props?, {error?}) after sync and on local status changes
+ * to update a JotScript screen. Only supply an error safe to show the user.
+ * Set idType to 'Int' for an integer draft key. String keys stay opaque.
  */
 export function connectWire(group, {
   model,scope,storage,key=scope+':sync',call,draft,manual,onChange,
-  screen,resource,layout,...options
+  screen,resource,layout,idType='String',...options
 }) {
+  if (idType!=='Int' && idType!=='String') throw TypeError('Expected an Int or String JotWire ID.')
   let observed=null, barrier, submitted, uncertain, checking, retrySettlement=false
   function observe(cursor,signal) {
     signal.throwIfAborted()
@@ -206,7 +210,18 @@ export function connectWire(group, {
       barrier=()=>{ if (observed>=cursor) finish() }
     })
   }
-  const outbox=storage ? createWireQueue({model,scope,storage,key,call,draft,observe,onChange,
+  let deliveryError
+  function changed(event) {
+    if (event.type==='error' || event.type==='retry') {
+      deliveryError={request:event.item.request,message:event.type==='retry'
+        ? 'Sync interrupted · Retrying automatically'
+        : 'Sync paused · Check device storage and reload'}
+    } else if (deliveryError && !outbox.items.some(item=>!item.reason && item.request===deliveryError.request)) {
+      deliveryError=undefined
+    }
+    onChange?.(event)
+  }
+  const outbox=storage ? createWireQueue({model,scope,storage,key,call,draft,observe,onChange:changed,
     pending:()=>manual?.store.pending}) : undefined
   const saves=manual && createWireSaves({model,scope,store:manual.store,
     items:()=>outbox?.items??[],draft:row=>draft(manual.rowId(row))})
@@ -307,10 +322,53 @@ export function connectWire(group, {
   const wire=observeGroup(group,{...options,screen,resource,layout,scope:watchScope,
     read,write,outbox,retryDelay:(failures,baseMs)=>
       queueStep(model,scope,[],'retry',{failures,baseMs}).delayMs})
+  // Project only the queue's public summary. Keep commands, receipts, request
+  // IDs and owner credentials outside the model. A status update may itself
+  // synchronously invoke onResponse, so deduplicate before sending.
+  let published
+  function publishStatus(props,{error=''}={}) {
+    const current=wire.connection()
+    if (!current) return false
+    if (props!==undefined && (!props || typeof props!=='object' || Array.isArray(props))) return false
+    if (typeof error!=='string' || error.length>1024 || (error && !error.trim())) return false
+    const {status,generation}=current
+    const revision=group.value.screens?.[screen]?.revision
+    if (!Number.isSafeInteger(revision)) return false
+    const changes=[], ids=new Set()
+    function add(key,state,reason='') {
+      if (typeof key!=='string' && !(idType==='Int' && typeof key==='number')) return false
+      const id=idType==='Int' ? Number(key) : key
+      if (idType==='Int' && (String(id)!==String(key) || !Number.isInteger(id) || id < -2147483648 || id > 2147483647)) return false
+      if (ids.has(id)) return false
+      ids.add(id)
+      changes.push({id,state,reason})
+      return true
+    }
+    for (const item of outbox?.items??[]) {
+      if (!add(item.id,item.reason ? 'blocked' : 'queued',item.reason)) return false
+    }
+    const pending=manual?.store.pending
+    if (pending && !add(manual.rowId(pending.draft),'confirming')) return false
+    const values={status,changes,error:error || deliveryError?.message || current.error}
+    const message={op:'wireStatus',generation,revision,resource,values}
+    if (props!==undefined) message.props=props
+    const key=JSON.stringify([values,props])
+    if (key===published) return true
+    const previous=published
+    published=key
+    let accepted=false
+    try {
+      const result=group.request({op:'screen',screen,message})
+      accepted=result.ok && result.screens?.[screen]?.ok!==false
+      return accepted
+    } finally {
+      if (!accepted && published===key) published=previous
+    }
+  }
   return {
-    ...wire,outbox,
+    ...wire,outbox,publishStatus,
     sync(message,frame) {
-      if (message && frame?.ok) accepted(message)
+      if (message && frame?.ok && wire.connection()) accepted(message)
       wire.sync(message,frame)
     },
     dispose() { outbox?.dispose(); wire.dispose() },

@@ -3,7 +3,8 @@ use crate::{
     frame::{Frame, Invocation},
     json,
     resource::{Continuation, Mutation, WriteReply},
-    Fault, Model, Mount, Value,
+    wire::{valid_id, valid_resource},
+    Fault, Model, Mount, Value, WireStatus,
 };
 use serde::Deserialize;
 use std::sync::{Arc, Weak};
@@ -15,25 +16,10 @@ pub use group::SessionGroup;
 // Check the protocol envelope here. Only a trusted host knows the allowed
 // resource, draft schema and queue policy for this particular application.
 fn valid_wire(intent: &Value) -> bool {
-    fn ident(s: &str) -> bool {
-        let mut bytes = s.bytes();
-        bytes
-            .next()
-            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
-            && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    }
-    fn valid_id(id: &Value) -> bool {
-        id.as_i64().is_some_and(|n| i32::try_from(n).is_ok())
-            || id.as_str().is_some_and(|s| !s.is_empty())
-    }
     let Some(fields) = intent.as_object() else {
         return false;
     };
-    let Some((store, resource)) = intent["resource"].as_str().and_then(|s| s.split_once('.'))
-    else {
-        return false;
-    };
-    if !ident(store) || !ident(resource) {
+    if !intent["resource"].as_str().is_some_and(valid_resource) {
         return false;
     }
     match intent["action"].as_str() {
@@ -68,6 +54,16 @@ struct BrowserDraft {
     value: Value,
 }
 
+// Only an omitted props field means "leave inputs untouched". A supplied
+// null, scalar or positional array must not commit a partial status update.
+fn wire_props<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+    let props = Value::deserialize(d)?;
+    if !props.is_object() {
+        return Err(serde::de::Error::custom("Expected a props object."));
+    }
+    Ok(Some(props))
+}
+
 #[derive(Deserialize)]
 // Empty struct variants enforce deny_unknown_fields even on payload-free operations.
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
@@ -80,6 +76,15 @@ enum Request {
     Props {
         revision: u64,
         values: Value,
+    },
+    #[serde(rename = "wireStatus")]
+    WireStatus {
+        revision: u64,
+        generation: u64,
+        resource: String,
+        values: Value,
+        #[serde(default, deserialize_with = "wire_props")]
+        props: Option<Value>,
     },
     Press {
         revision: u64,
@@ -260,7 +265,7 @@ impl<M: Model> Session<M> {
     pub fn request(&mut self, message: Value) -> Value {
         let result = serde_json::from_value(message)
             .map_err(|e| Fault::new("bad-request", e.to_string()))
-            .and_then(|req| self.handle(req));
+            .and_then(|req| self.handle(req, self.owner.as_ref().map(|owner| owner.generation)));
         result.unwrap_or_else(|error| json!({"ok":false, "error":error, "revision":self.revision}))
     }
 
@@ -510,7 +515,9 @@ impl<M: Model> Session<M> {
         self.commit_action(next, &drafts, effect)
     }
 
-    fn handle(&mut self, request: Request) -> Result<Value, Fault> {
+    // A late-mounted screen can have a different generation from its group.
+    // Match the generation of the session endpoint that received the input.
+    fn handle(&mut self, request: Request, generation: Option<u64>) -> Result<Value, Fault> {
         if !matches!(
             &request,
             Request::Session { .. } | Request::View {} | Request::Reset {}
@@ -541,6 +548,30 @@ impl<M: Model> Session<M> {
                 ))
             }
             Request::Props { revision, values } => self.replace_props(revision, values),
+            Request::WireStatus {
+                revision,
+                generation: expected,
+                resource,
+                values,
+                props,
+            } => {
+                if generation != Some(expected) {
+                    return Err(Fault::new("stale-wire-status", "This session has ended."));
+                }
+                if !valid_resource(&resource) {
+                    return Err(Fault::new(
+                        "invalid-wire-status",
+                        "Expected store.resource.",
+                    ));
+                }
+                self.update(revision, |model| {
+                    model.replace_wire_status(&resource, WireStatus::parse(values)?)?;
+                    if let Some(values) = props {
+                        model.replace_props(values)?;
+                    }
+                    Ok(())
+                })
+            }
             Request::Resolve { request, value } => {
                 let mut reads = self.frame.reads.clone();
                 reads.complete(&request, Ok(value))?;

@@ -58,6 +58,8 @@ final class FielddayClient {
     private var store: FielddayStore?
     @ObservationIgnored private var worker: Task<Void, Never>?
     @ObservationIgnored private var lastProps: [String: JotValue] = [:]
+    @ObservationIgnored private var lastStatus: JotWireStatus?
+    @ObservationIgnored private var syncIssue = ""
     @ObservationIgnored private var uncertain: (request:String, write:JotWrite)?
     private(set) var account = ""
     private(set) var event = ""
@@ -65,7 +67,8 @@ final class FielddayClient {
     private(set) var status = "Connecting"
     private(set) var notice = ""
     private(set) var joining = false
-    private(set) var connected = false
+    private var connection = JotWireStatus.State.connecting
+    var connected: Bool { connection == .live || connection == .saving }
     private(set) var paused = false
     private(set) var sending = false
     private(set) var hasWork = false
@@ -107,8 +110,7 @@ final class FielddayClient {
                 }
             }
             paused = offline
-            status = offline ? "Offline" : "Connecting"
-            applyProps()
+            setConnection(offline ? .offline : .connecting, offline ? "Offline" : "Connecting")
             if !paused { resume() }
         } catch {
             close()
@@ -147,12 +149,14 @@ final class FielddayClient {
         group?.changeSession(active:false)
         group = nil
         lastProps = [:]
+        lastStatus = nil
+        syncIssue = ""
         uncertain = nil
         store = nil
         event = ""
         token = nil
         paused = false
-        connected = false
+        connection = .offline
         sending = false
         hasWork = false
         notice = ""
@@ -161,41 +165,47 @@ final class FielddayClient {
     private func record(_ intent: JotWireIntent, store: FielddayStore) {
         do {
             try store.apply(intent, connected: connected)
-            if intent != .leave { notice = "" }
+            if intent != .leave { syncIssue = "" }
         } catch {
             switch intent {
-            case .discard: notice = "Couldn’t discard the draft. Check device storage and try again."
-            case .draft: notice = "Couldn’t save this draft. Keep the editor open and copy your changes."
-            case .enqueue: notice = error.localizedDescription
+            case .discard: syncIssue = "Couldn’t discard the draft. Check device storage and try again."
+            case .draft: syncIssue = "Couldn’t save this draft. Keep the editor open and copy your changes."
+            case .enqueue: syncIssue = "Couldn’t schedule this save. Check your previous save and device storage."
             case .leave: break
             }
         }
-        applyProps()
+        publishStatus()
     }
 
-    private func applyProps() {
-        guard let screen else { return }
-        var props = store?.props ?? ["saved":.array([]), "deliveries":.array([]), "cached":.array([]),
+    private func publishStatus() {
+        guard let group, let target = group.wireTarget(screen: "fieldday", resource: resource) else { return }
+        var props = store?.props ?? ["saved":.array([]), "cached":.array([]),
                                      "received":.null, "durable":.bool(false)]
         if connected { props["cached"] = .array([]) }
-        props["connected"] = .bool(connected)
         hasWork = !(props["saved"]?.values.isEmpty ?? true)
-        guard props != lastProps else { return }
-        if screen.replaceProps(props) { lastProps = props }
-        else { notice = "Couldn’t update the editor." }
+        // Never pass arbitrary network or filesystem diagnostics to a screen.
+        var issue = syncIssue
+        if issue.isEmpty && store?.durable == false { issue = "Check device storage. Keep your unsaved edits open." }
+        if issue.isEmpty && connection == .error { issue = "Sync interrupted. Retrying automatically." }
+        let update = JotWireStatus(status: connection, error: issue, changes: store?.changes ?? [])
+        guard update != lastStatus || props != lastProps else { return }
+        if group.updateWire(target, status: update, props: props) {
+            lastStatus = update
+            lastProps = props
+        } else { notice = "Couldn’t update the editor." }
     }
 
     func pause() {
         guard !sending, group?.pendingWrites.isEmpty == true else { return }
         paused = true
         worker?.cancel()
-        setConnection(false, "Offline")
+        setConnection(.offline, "Offline")
     }
 
-    private func setConnection(_ live: Bool, _ label: String) {
-        connected = live
+    private func setConnection(_ state: JotWireStatus.State, _ label: String) {
+        connection = state
         status = label
-        applyProps()
+        publishStatus()
     }
 
     func resume() {
@@ -203,7 +213,8 @@ final class FielddayClient {
         worker?.cancel()
         paused = false
         notice = ""
-        setConnection(false, "Connecting")
+        syncIssue = ""
+        setConnection(.connecting, "Connecting")
         worker = Task { [weak self] in
             var failures = 0
             while !Task.isCancelled, let self, self.group === group {
@@ -224,7 +235,7 @@ final class FielddayClient {
                     return
                 } catch {
                     guard !Task.isCancelled, self.group === group else { return }
-                    self.setConnection(false, "Offline")
+                    self.setConnection(.error, "Offline")
                     failures = min(6, failures + 1)
                 }
                 // A successful poll has its own cadence. Failed deliveries use
@@ -315,15 +326,17 @@ final class FielddayClient {
                     if plan == .done { _ = group.acknowledgeWrite(uncertain.write) }
                     self.uncertain = nil
                 }
+                if plan == .refused { syncIssue = "A previous save was refused. Review your draft before retrying." }
+                else { syncIssue = "" }
             }
         }
-        setConnection(true, "Live")
+        setConnection(.live, "Live")
         guard let queued, let store, let ticket = group.watch(resource:resource) else { return }
         sending = true
-        status = "Syncing"
+        setConnection(.saving, "Syncing")
         defer { sending = false }
         try await deliver(queued, snapshot:snapshot, store:store, group:group, watch:ticket)
-        setConnection(true, "Live")
+        setConnection(.live, "Live")
     }
 
     private func deliver(_ item:JotValue, snapshot:JotValue, store:FielddayStore,
@@ -356,15 +369,18 @@ final class FielddayClient {
     private func foreground(_ write:JotWrite, _ group:JotSessionGroup) async throws {
         guard let command = write.arguments.first, write.resource == resource else { throw Loopback.Failure.invalid }
         sending = true
-        status = "Saving"
+        syncIssue = ""
         defer { sending = false }
         let body: JotValue
         do {
             body = try store?.stage(command) ?? .object(["request": .string(UUID().uuidString), "command": command])
         } catch {
-            group.complete(write,with:.error(.object(["code":.string("storage"),"message":.string(error.localizedDescription)])))
+            syncIssue = "Couldn’t prepare this save. Check your previous save and device storage."
+            group.complete(write,with:.error(.object(["code":.string("storage"),"message":.string(syncIssue)])))
+            setConnection(.connecting, "Checking")
             return
         }
+        setConnection(.saving, "Saving")
         let request = body["request"].text
         do {
             let result = try await call("commit",body)
@@ -380,11 +396,11 @@ final class FielddayClient {
                 if let store, ["edit", "create"].contains(command["kind"].text) {
                     store.leaveEditor()
                     if !store.finish(request, applied: true, visible: nil) {
-                        notice = "The server saved your change. Couldn’t clear the local draft yet."
+                        syncIssue = "The server saved your change. Couldn’t clear the local draft yet."
                     }
                 }
             }
-            setConnection(false, "Checking")
+            setConnection(.connecting, "Checking")
         } catch {
             if !Task.isCancelled, group.complete(write,with:.uncertain), store?.pending?["request"].text == request {
                 uncertain = (request, write)

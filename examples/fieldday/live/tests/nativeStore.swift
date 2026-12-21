@@ -66,6 +66,7 @@ enum NativeStoreRegression {
         store = try open()
         precondition(store.props["cached"] == .array([base, second]))
         precondition(store.props["saved"] == .array([draft]) && store.next == nil)
+        precondition(store.changes.isEmpty && Set(store.props.keys) == ["cached", "durable", "saved", "received"])
         let other = try open("studio")
         let differentEvent = try open("desk", String(repeating: "b", count: 48))
         precondition(other.props["saved"] == .array([]) && differentEvent.props["cached"] == .array([]))
@@ -91,6 +92,7 @@ enum NativeStoreRegression {
         rejects { try store.enqueue(draft) }
         store = try open()
         precondition(store.next == first && store.next?["command"]["kind"] == .string("edit"))
+        precondition(store.changes == [.queued(.int(1))])
         precondition(first["command"]["category"] == base["kind"] && first["command"]["name"] == .string(""))
         let send = try receipt(first, base)
         precondition(send.send && send.cursor == 1)
@@ -114,6 +116,7 @@ enum NativeStoreRegression {
         let same = changing(revision2, ["version": .int(3), "place": .string("Gallery")])
         try check(same)
         precondition(store.next == nil && store.props["received"] == draft)
+        precondition(store.changes.isEmpty)
         store.leaveEditor()
         print("PASS  A confirmed stale edit rebases atomically, ignores late replies and converges without a duplicate")
 
@@ -127,7 +130,12 @@ enum NativeStoreRegression {
         let moved = changing(same, ["version": .int(4), "place": .string("Terrace")])
         try check(moved)
         store = try open()
-        precondition(store.props["deliveries"]!.values[0]["reason"].text.contains("overlap"))
+        guard case .blocked(.int(1), let reason) = store.changes.first else {
+            preconditionFailure("Missing blocked status")
+        }
+        precondition(reason.contains("overlap"))
+        let blockedStatus = JotWireStatus.Change.blocked(.int(1), reason: reason)
+        precondition(store.changes == [blockedStatus, .queued(.int(2))])
         precondition(store.next?["id"] == .int(2))
         let blocked = try Data(contentsOf: file)
         try Data("temporarily unavailable".utf8).write(to: file)
@@ -135,15 +143,15 @@ enum NativeStoreRegression {
         try blocked.write(to: file)
         try store.apply(.draft(both), connected: false)
         precondition(store.durable && store.next?["id"] == .int(2))
-        precondition(store.props["deliveries"]!.values[0]["reason"].text.contains("overlap"))
+        precondition(store.changes == [blockedStatus, .queued(.int(2))])
         print("PASS  Storage recovery retains a blocked draft and keeps the next delivery eligible")
         try check(second, applied: true)
         precondition(store.props["received"] == .null && store.props["saved"] == .array([both]))
         try store.apply(.draft(both), connected: false)
-        precondition(!store.props["deliveries"]!.values.isEmpty)
+        precondition(store.changes == [blockedStatus])
         let resolved = row(moved, ["place": .string("Gallery"), "detail": .string("Meet at noon")])
         try store.apply(.draft(resolved), connected: false)
-        precondition(store.props["deliveries"] == .array([]))
+        precondition(store.changes.isEmpty)
         print("PASS  A second race compares original intent and pauses only the conflicting session")
 
         let manual = changing(first["command"], ["title": moved["title"], "detail": .string("Meet at noon"), "version": .int(4)])
@@ -152,6 +160,7 @@ enum NativeStoreRegression {
         let request = sent["request"].text
         store = try open()
         precondition(store.pending == sent && sent["command"] == manual)
+        precondition(store.changes == [.confirming(.int(1))])
         rejects { try store.verify(request, reply: snapshot(moved, 5)) }
         let committed = changing(resolved["local"], ["version": .int(5)])
         try store.verify(request, reply: snapshot(committed, 5))
@@ -162,6 +171,7 @@ enum NativeStoreRegression {
         let repeated = try store.stage(manual)
         precondition(sent == repeated)
         rejects { try store.enqueue(resolved) }
+        precondition(store.changes == [.confirming(.int(1))])
         let pause = try store.stage(.object(["kind": .string("pause")]))
         precondition(!store.finish(pause["request"].text, applied: true, visible: 1))
         rejects { _ = try store.recover(pause["request"].text, receipt: negative, observed: 4) }
@@ -179,6 +189,7 @@ enum NativeStoreRegression {
         precondition(store.finish(request, applied: true, visible: 1))
         store = try open()
         precondition(store.pending == nil && store.props["saved"] == .array([newer]))
+        precondition(store.changes.isEmpty)
         precondition(store.props["received"] == .null)
         try store.apply(.draft(newer), connected: true)
         try store.apply(.discard(.int(1)), connected: true)
@@ -190,6 +201,7 @@ enum NativeStoreRegression {
         let refusal: JotValue = .object(["error": .object(["code": .string("refused"), "message": .string("Changed")])])
         let rejectedPlan = try store.recover(rejected, receipt: refusal, observed: 4)
         precondition(rejectedPlan == .refused && store.finish(rejected, applied: false, visible: 1))
+        precondition(store.changes.isEmpty)
         store = try open()
         precondition(store.props["saved"] == .array([resolved]) && store.pending == nil)
         let fresh = try store.stage(manual)["request"].text

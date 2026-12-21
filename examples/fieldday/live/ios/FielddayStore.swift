@@ -234,10 +234,19 @@ import Foundation
             "durable": .bool(durable),
             "saved": .array(state.drafts.map(\.value)),
             "received": received?.value ?? .null,
-            "deliveries": .array(state.queue.map {
-                .object(["id": .int($0.original.id), "reason": .string($0.reason)])
-            }),
         ]
+    }
+
+    /// Read the committed image, including a manual receipt while offline.
+    /// A draft alone is never pending delivery. Image validation prevents a
+    /// manual receipt and a queue entry from sharing the same editor ID.
+    var changes: [JotWireStatus.Change] {
+        var result = state.queue.map { item -> JotWireStatus.Change in
+            let id = JotWireStatus.ID.int(item.original.id)
+            return item.reason.isEmpty ? .queued(id) : .blocked(id, reason: item.reason)
+        }
+        if let manual = state.manual { result.append(.confirming(.int(manual.original.id))) }
+        return result
     }
 
     var hasQueued: Bool { active != nil }

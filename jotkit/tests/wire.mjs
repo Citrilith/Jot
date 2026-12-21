@@ -1,11 +1,133 @@
 import {strict as assert} from 'node:assert'
 import {test} from 'node:test'
 import {observeGroup} from '../host/wire.mjs'
+import {connectWire} from '../host/wire-queue.mjs'
 
 const turn = () => new Promise(resolve => setImmediate(resolve))
 const resource = 'live.board'
 const snapshot = cursor => ({cursor,value:{id:'festival',seats:15-cursor}})
 const operation = (request, args=[]) => ({request,resource,args})
+
+// Keep queue policy in Rust. The adapter only sees the already checked rows
+// and an opaque model handle, just as it would after an offline restart.
+function statusBinding(t,{items=[],pending=null,idType,call,start=true}={}) {
+  const store={pending},requests=[]
+  const group={
+    value:{session:{active:true,generation:8},screens:{desk:{revision:3,ok:true}},
+      reads:call?[operation('initial')]:[],observations:[],writes:[]},
+    request(message) {
+      const {screens}=this.value
+      if (message.op==='observe') {
+        const {cursor,scope,layout,generation}=message
+        this.value.reads=[]
+        this.value.observations=[{resource,cursor,watch:{id:'watch',scope,layout,generation}}]
+      } else {
+        requests.push(message)
+        if (this.reject) return {ok:false}
+        screens.desk.revision++
+      }
+      const response={...this.value,ok:true}
+      wire.sync(message,response)
+      if (message.op==='screen') this.again?.()
+      return response
+    },
+  }
+  const wire=connectWire(group,{
+    screen:'desk',resource,scope:'private-scope',layout:'board',idType,call,
+    model:({action})=>{
+      if (action==='retry') return {ok:true,delayMs:30000}
+      assert.equal(action,'read')
+      return {ok:true,items}
+    },
+    storage:{getItem:()=>null},
+    manual:{store,rowId:row=>String(row.id)},
+  })
+  t.after(()=>wire.dispose())
+  if (start) wire.sync()
+  return {wire,group,store,requests}
+}
+
+test('status projects typed queue and receipt IDs together with props and survives reentry',t=>{
+  const {wire,group,store,requests}=statusBinding(t,{
+    idType:'Int',items:[{id:'0',request:'private',command:{secret:1}},{id:'2',reason:'Review this edit.'}],
+    pending:{request:'secret',draft:{id:5,title:'private'}},
+  })
+  wire.setOnline(false)
+  const publish=()=>wire.publishStatus({durable:true},{error:'Storage is full.'})
+  group.again=publish
+  assert.equal(publish(),true)
+  assert.equal(publish(),true)
+  assert.deepEqual(requests,[{op:'screen',screen:'desk',message:{
+    op:'wireStatus',generation:8,revision:3,resource,props:{durable:true},
+    values:{status:'offline',error:'Storage is full.',changes:[
+      {id:0,state:'queued',reason:''},
+      {id:2,state:'blocked',reason:'Review this edit.'},
+      {id:5,state:'confirming',reason:''},
+    ]},
+  }}])
+  store.pending=null
+  group.again=undefined
+  group.reject=true
+  assert.equal(wire.publishStatus(),false)
+  group.reject=false
+  assert.equal(wire.publishStatus(),true)
+  assert.equal(requests.length,3)
+  assert.equal(wire.publishStatus(null),false)
+  assert.equal(wire.publishStatus(undefined,{error:{token:'private'}}),false)
+  assert.equal(requests.length,3)
+  const {message}=requests[2]
+  assert.equal(message.revision,4)
+  assert.equal(message.props,undefined)
+  assert.equal(message.values.error,'')
+  assert.equal(message.values.changes.length,2)
+})
+
+test('status keeps string IDs distinct and rejects collisions, obsolete owners and disposal',t=>{
+  const items=[{id:'01'},{id:'1'}]
+  const {wire,group,store,requests}=statusBinding(t,{items})
+  assert.equal(wire.publishStatus(),true)
+  assert.deepEqual(requests[0].message.values.changes.map(row=>row.id),['01','1'])
+  store.pending={draft:{id:'1'}}
+  assert.equal(wire.publishStatus(),false)
+  store.pending=null
+  group.value.session.generation++
+  assert.equal(wire.publishStatus({private:true}),false)
+  assert.equal(requests.length,1)
+  const numeric=statusBinding(t,{items,idType:'Int'})
+  assert.equal(numeric.wire.publishStatus(),false)
+  const retired=statusBinding(t)
+  retired.wire.dispose()
+  assert.equal(retired.wire.publishStatus(),false)
+  assert.equal(retired.requests.length,0)
+  const replaced=statusBinding(t,{start:false})
+  replaced.group.value.session.generation++
+  replaced.wire.sync()
+  assert.equal(replaced.wire.publishStatus(),false)
+  assert.equal(replaced.requests.length,0)
+})
+
+test('failed polls surface a safe error and reconnect clears it without exposing transport data',async t=>{
+  let broken=true
+  const {wire,requests}=statusBinding(t,{call:async()=>{
+    if (broken) throw Error('private credential')
+    return snapshot(1)
+  }})
+  const status=()=>{
+    assert.equal(wire.publishStatus(),true)
+    return requests.at(-1).message.values
+  }
+  assert.equal(status().status,'connecting')
+  await turn()
+  assert.equal(status().status,'offline')
+  assert.match(status().error,/Sync interrupted/)
+  assert.doesNotMatch(JSON.stringify(requests),/private/)
+  broken=false
+  wire.retry()
+  await turn()
+  assert.deepEqual(status(),{status:'live',changes:[],error:''})
+  wire.setOnline(false)
+  assert.deepEqual(status(),{status:'offline',changes:[],error:''})
+})
 
 // Model only the SessionGroup boundary. In particular, a receipt retires the
 // watch. All group operations echo through onResponse synchronously.
@@ -89,6 +211,7 @@ test('only a fresh local response reaches its bound JotWire handler, once and ev
   const response=group.value=frame(intent)
   wire.sync({op:'update'},response)
   wire.sync({...message,screen:'other'},response)
+  wire.sync({...message,message:{op:'wireStatus'}},response)
   wire.sync(message,frame(intent))
   wire.sync()
   assert.deepEqual(calls,[])

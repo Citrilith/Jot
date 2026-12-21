@@ -77,8 +77,9 @@ test('two compiled Fieldday sessions contest one seat and the loser can reuse th
     t.after(()=>{wire.dispose();group.dispose();window.close()})
     group.changeSession(true)
     const ready = group.request({op:'screen',screen:'fieldday',message:{
-      op:'props',revision:group.value.screens.fieldday.revision,
-      values:{connected:true,durable:true,cached:[],deliveries:[],saved:[],received:null},
+      op:'wireStatus',revision:group.value.screens.fieldday.revision,generation:group.value.session.generation,
+      resource:'live.board',values:{status:'live',error:'',changes:[]},
+      props:{durable:true,cached:[],saved:[],received:null},
     }})
     assert.equal(ready.ok,true)
     wire.sync()
@@ -151,7 +152,10 @@ async function organizer(t) {
   }
   const message=payload=>({op:'screen',screen:'fieldday',message:{...payload,revision:frame.screens.fieldday.revision}})
   const local=payload=>send(message(payload))
-  const props=(connected,saved,cached=[],deliveries=[])=>local({op:'props',values:{connected,durable:true,cached,deliveries,saved,received:null}})
+  const props=(connected,saved,cached=[],changes=[],error='')=>local({
+    op:'wireStatus',resource:'live.board',generation:frame.session.generation,
+    values:{status:connected?'live':'offline',changes,error},props:{durable:true,cached,saved,received:null}
+  })
   function lookup(match,n=frame.screens.fieldday.view) {
     if (match(n)) return n
     for (const node of n.children??[]) {
@@ -219,10 +223,50 @@ test('JotScript can draft and explicitly enqueue a cached session before the boa
   assert.equal(replay.screens.fieldday.wire,undefined)
   send({op:'view'})
   assert.equal(app.screen.wire,undefined,'the enqueue intent is consumed once')
-  props(false,[draft],[base],[{id:1,reason:''}])
+  props(false,[draft],[base],[{id:1,state:'queued',reason:''}])
   assert.equal(app.screen.wire,undefined)
   assert.ok(part('queued'))
   assert.equal(part('saveOffline'),undefined)
+})
+
+test('JotScript reads status before a board, keeps typed IDs and cannot publish through status',async t=>{
+  const app=await organizer(t)
+  const {base,props,part,press,change,model,send}=app
+  const row={id:1,base,local:{...base,place:'River path'}}
+  const changes=[{id:1,state:'blocked',reason:'Review the location.'},
+    {id:0,state:'queued',reason:''}]
+  props(false,[row],[base],changes,'Connection interrupted.')
+  assert.match(JSON.stringify(part('pendingSummary').content),/2 pending changes/)
+  assert.match(JSON.stringify(part('syncError').content),/Connection interrupted/)
+  assert.match(JSON.stringify(part('resumeRow')),/Review changes/)
+  press('resume')
+  assert.match(JSON.stringify(part('stopped').content),/Review the location/)
+  assert.equal(part('saveOffline'),undefined)
+  const update=(status,entries=[])=>({op:'screen',screen:'fieldday',message:{
+    op:'wireStatus',resource:'live.board',generation:app.frame.session.generation,
+    revision:app.screen.revision,values:{status,changes:entries,error:''}
+  }})
+  const reconnect=update('connecting',[{id:1,state:'confirming',reason:''}])
+  const bad=model(update('live',[{id:'1',state:'queued',reason:''}]))
+  assert.equal(bad.ok,false)
+  assert.equal(bad.error.code,'invalid-wire-status')
+  send(reconnect)
+  assert.equal(part('syncError'),undefined)
+  assert.ok(part('confirming'))
+  assert.equal(part('queued'),undefined)
+  assert.equal(app.screen.wire,undefined)
+  assert.equal(model(reconnect).error.code,'stale-event')
+  send(update('connecting'))
+  assert.ok(part('connecting'))
+  send(update('offline'))
+  assert.equal(part('confirming'),undefined)
+  change('venue','Keep this')
+  send(update('live'))
+  assert.equal(app.field('venue').attrs.value,'Keep this')
+  assert.equal(app.frame.writes.length,0)
+  assert.equal(app.screen.wire,undefined)
+  press('draftBack')
+  assert.equal(part('pendingSummary'),undefined)
 })
 
 test('an offline organizer draft merges against the exact reviewed version',async t=>{
@@ -252,11 +296,16 @@ test('an offline organizer draft merges against the exact reviewed version',asyn
   Object.assign(shared,{version:2,place:'Studio',title:'Updated program'})
   refresh()
   props(true,[row])
+  assert.match(JSON.stringify(part('reviewSummary').content),/One field changed/)
   assert.equal(part('merge').attrs.disabled,true)
   press('mine')
   assert.equal(part('merge').attrs.disabled,false)
+  const oldReview=app.click('merge')
   Object.assign(shared,{version:3,place:'Annex'})
   refresh()
+  const stale=app.model(oldReview)
+  assert.equal(stale.error.code,'stale-event')
+  assert.equal(stale.screens.fieldday.wire,undefined)
   assert.equal(part('merge').attrs.disabled,true,'a new version requires a fresh choice')
   press('theirs')
   press('merge')
@@ -271,4 +320,34 @@ test('an offline organizer draft merges against the exact reviewed version',asyn
   assert.equal(app.screen.wire,undefined)
   assert.equal(app.frame.writes.length,1)
   assert.equal(app.frame.writes[0].args[0].version,3)
+})
+
+test('review ignores surrounding whitespace and requires a fresh choice after editing',async t=>{
+  const app=await organizer(t)
+  const {board,base,shared,part,field,press,props,send,change,refresh}=app
+  props(true,[])
+  send({op:'observe',generation:app.frame.session.generation,scope:'local',layout:'festival-v1',
+    request:app.frame.reads[0].request,cursor:1,value:board})
+  press('organize')
+  press('editSession')
+  change('venue','  '+base.place+'  ')
+  change('title','My program')
+  Object.assign(shared,{version:2,title:'Shared program',place:'Remote room'})
+  refresh()
+  assert.match(JSON.stringify(part('reviewSummary').content),/One field/)
+  press('mine')
+  assert.equal(part('merge').attrs.disabled,false)
+  change('venue','Another room')
+  assert.match(JSON.stringify(part('reviewSummary').content),/2 fields/)
+  assert.equal(part('merge').attrs.disabled,true)
+  press('mine')
+  assert.equal(part('merge').attrs.disabled,true,'one remaining choice is still required')
+  change('venue','  '+base.place+'  ')
+  assert.equal(part('merge').attrs.disabled,true,'changing a field resets the previous review')
+  press('mine')
+  press('merge')
+  assert.equal(field('venue').attrs.value,'Remote room')
+  assert.equal(field('title').attrs.value,'My program')
+  assert.equal(app.screen.wire.action,'draft')
+  assert.deepEqual(app.frame.writes,[])
 })

@@ -65,7 +65,47 @@ Here `checkpoint` is a derived record containing `id`, `base` and `local`. The c
 
 Use these as statements in synchronous screen actions. A local input can produce at most one JotWire request. Rust rejects conflicting requests or a simultaneous host effect and rolls back the action. A successful action attaches `wire` once to the initiating screen's response. Snapshots, redraws, props and network responses cannot replay it. Keep ordinary online writes in typed async actions.
 
-The call returns no delivery result. It requests work from the bound host. Reflect actual persistence, errors and connectivity back through screen inputs. Only show a queued confirmation after the host has durably recorded the request. A host without a matching handler performs no work. Server-rendered templates and unattended background delivery are outside this preview.
+The call returns no delivery result. It requests work from the bound host. Only show a queued confirmation after the host has durably recorded the request. A host without a matching handler performs no work. Server-rendered templates and unattended background delivery are outside this preview.
+
+### Read delivery status
+
+Read the resource in a screen `derive` or action. These queries work before the first successful snapshot, including an offline launch. Use derived values in markup. In a pure function, pass the values as arguments.
+
+~~~ts
+derive connected = wire.connected(live.board)
+derive pendingCount = wire.pendingCount(live.board)
+derive syncError = wire.error(live.board) ?? ""
+derive queued = wire.queued(live.board, editing)
+derive waitingForReceipt = wire.confirming(live.board, editing)
+derive stopReason = wire.error(live.board, editing) ?? ""
+~~~
+
+| Query | Result |
+| --- | --- |
+| `wire.status(resource)` | A string, one of `offline`, `connecting`, `live`, `saving` or `error`. Starts offline. |
+| `wire.connected(resource)` | True for `live` and `saving`. The host verifies the service before going live. |
+| `wire.pendingCount(resource)` | Number of distinct IDs awaiting delivery, review or confirmation. Unscheduled drafts contribute zero. |
+| `wire.pending(resource, id)` | True for any of those three states. Filter your own draft list to find the records. |
+| `wire.queued(resource, id)` | Scheduled for automatic delivery. |
+| `wire.blocked(resource, id)` | Delivery paused for review. A reason can describe a validation failure or a conflict. |
+| `wire.confirming(resource, id)` | A foreground request still has an outstanding receipt. A missing reply alone does not authorize another write. |
+| `wire.error(resource)` | A user-facing transport or storage issue as `String?`. Choosing offline mode is normal. |
+| `wire.error(resource, id)` | The reason this change is blocked as `String?`. Returns null for other states. |
+
+The host supplies one current snapshot per screen and resource. The runtime rejects an obsolete session generation, stale screen revision, duplicate ID, mixed ID types or malformed change. A snapshot holds up to 64 queued or blocked changes plus one foreground receipt. Its error and reason strings each fit 1024 UTF-16 units. String IDs fit 128 UTF-8 bytes. Host inputs may be updated in the same transaction. A rejected transaction preserves the last valid editor. Status is excluded from serialized screen state and cleared on account replacement. Keep credentials, commands and request tokens in the host.
+
+### Review concurrent edits
+
+These pure functions use three values of the same record type. Supply the original record, your draft and the latest shared record in that order. Fieldday trims the same text fields in the editor and the offline policy.
+
+~~~ts
+derive overlaps = wire.conflicts(base, review, newest)
+derive resolved = wire.resolve(base, review, newest, keep, take)
+~~~
+
+`wire.conflicts` returns the names of fields changed to different values on both sides, in name order. `wire.resolve` takes two additional `String[]` lists. The first names fields to keep locally and the second names fields to take from the shared record. Each overlapping field needs exactly one choice. Pass two empty lists to attempt an automatic merge.
+
+Independent edits and identical values merge automatically. Lists and nested records are compared as whole fields. An `id` field must match across all three records. Resolution returns null on incompatible identities or missing, duplicate or unrelated choices. Use that nullable result to disable **Apply**. Applying the result changes only the draft. Clear choices when the reviewed version or local edit changes, and use the reviewed version on the next save. The [Fieldday example](../../examples/fieldday/live/main.jot) shows how to handle a second remote edit during review.
 
 ## Connect a screen
 
@@ -93,7 +133,8 @@ const group = mountGroup({fieldday: root}, model, {
 })
 wire = connectWire(group, {
   model, scope, storage, call,
-  screen: 'fieldday', resource: 'live.board', layout: 'festival-v1',
+  screen: 'fieldday', resource: 'live.board', layout: 'festival-v1', idType: 'Int',
+  onStatus: updateEditor,
   onIntent: handleEditorRequest,
   draft: id => drafts.saved.find(row => String(row.id) === id),
   manual: {
@@ -112,6 +153,19 @@ wire = connectWire(group, {
 })
 group.changeSession(true)
 wire.sync()
+updateEditor()
+~~~
+
+On the web, schedule `wire.publishStatus(props, {error})` from `updateEditor` after callbacks finish. Pass the current screen props when needed and a display-safe error or an empty string. The adapter reads connectivity, queued changes, blocked reasons and the manual receipt from its current owner. It skips identical updates. The result is false when the update cannot be applied. Keys are strings by default. Use `idType: 'Int'` for integer records. See [the browser example](../../examples/fieldday/live/client.mjs) for the coalesced update.
+
+On Apple platforms, capture the current target after a local change or a checked network response. An older target becomes invalid after a revision or owner change.
+
+~~~swift
+guard let target = group.wireTarget(screen: "fieldday", resource: "live.board") else { return }
+let status = JotWireStatus(status: .live, changes: [
+    .queued(.int(1)), .blocked(.int(2), reason: "Review the location.")
+])
+guard group.updateWire(target, status: status, props: store.props) else { return }
 ~~~
 
 Supply a synchronous `handleEditorRequest` like [Fieldday's onIntent](../../examples/fieldday/live/client.mjs). It receives a validated envelope with `action`, `resource` and either `draft`, `id` or no payload. Check the app-specific fields, active editor, owner and delivery state before performing work. Report storage failures to the user. Forward the original message and frame to `sync` directly from the group's response callback. A later `sync()` only advances observation.

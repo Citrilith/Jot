@@ -6,16 +6,20 @@ mod host;
 mod interactions;
 #[cfg(feature = "observe-preview")]
 pub mod outbox;
+mod resolution;
 pub mod resource;
 mod session;
 mod validation;
+mod wire;
 
 pub use host::{run_endpoint, run_stdio, Endpoint, HostRegistry, Registry};
+pub use resolution::{wire_conflicts, wire_resolve};
 pub use serde;
 use serde::{de::DeserializeOwned, Serialize};
 pub use serde_json::{self, json, Value};
 pub use session::{PreparedUpdate, Session, SessionGroup, SessionScope};
 use unicode_segmentation::UnicodeSegmentation;
+pub use wire::WireStatus;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Fault {
@@ -61,6 +65,11 @@ pub trait Model: Default + Clone + Serialize + DeserializeOwned {
     }
     fn waiting_for_props(&self) -> bool {
         false
+    }
+    /// A trusted host can replace the delivery state of a declared session
+    /// resource. Generated fields are transient and scoped to this owner.
+    fn replace_wire_status(&mut self, resource: &str, _status: WireStatus) -> Result<(), Fault> {
+        Err(Fault::new("unknown-wire-resource", resource))
     }
     fn render(&self) -> Result<Value, Fault>;
     /// Discover asynchronous dependencies while building a candidate frame.

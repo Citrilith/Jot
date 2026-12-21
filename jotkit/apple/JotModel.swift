@@ -685,6 +685,51 @@ struct JotWatch: Equatable, Sendable {
     let resource: String
 }
 
+/// Capture before delayed work. A different screen revision, session or
+/// window cannot accept this target's status, even under the same account.
+struct JotWireTarget: Equatable, Sendable {
+    fileprivate let owner: UUID
+    fileprivate let generation: Int
+    fileprivate let revision: Int
+    let screen: String
+    let resource: String
+}
+
+/// Publish only user-facing errors and the state of each outstanding edit.
+/// Credentials, request IDs and command payloads stay in the host.
+struct JotWireStatus: Equatable, Sendable {
+    enum State: String, Sendable { case connecting, offline, live, saving, error }
+    enum ID: Equatable, Sendable {
+        case int(Int), string(String)
+        fileprivate var value: JotValue {
+            switch self {
+            case .int(let id): .int(id)
+            case .string(let id): .string(id)
+            }
+        }
+    }
+    enum Change: Equatable, Sendable {
+        case queued(ID), blocked(ID, reason: String), confirming(ID)
+        fileprivate var value: JotValue {
+            let (id, state, reason) = switch self {
+            case .queued(let id): (id, "queued", "")
+            case .blocked(let id, let reason): (id, "blocked", reason)
+            case .confirming(let id): (id, "confirming", "")
+            }
+            return .object(["id": id.value, "state": .string(state), "reason": .string(reason)])
+        }
+    }
+
+    var status: State
+    var error: String = ""
+    var changes: [Change] = []
+
+    fileprivate var value: JotValue {
+        .object(["status": .string(status.rawValue), "error": .string(error),
+                 "changes": .array(changes.map(\.value))])
+    }
+}
+
 /// One committed local JotScript action. The bound store validates the
 /// application-specific draft schema and decides what may reach disk.
 enum JotWireIntent: Equatable, Sendable {
@@ -772,6 +817,25 @@ final class JotSessionGroup {
         guard sessionActive, generation != nil, screens[screen] != nil, JotWireIntent.validResource(resource),
               wireHandlers[screen]?[resource] == nil else { throw JotFailure.unavailable }
         wireHandlers[screen, default: [:]][resource] = receive
+    }
+
+    func wireTarget(screen: String, resource: String) -> JotWireTarget? {
+        guard sessionActive, let generation, let revision = screens[screen]?.root.revision,
+              JotWireIntent.validResource(resource) else { return nil }
+        return JotWireTarget(owner: owner, generation: generation, revision: revision,
+                             screen: screen, resource: resource)
+    }
+
+    /// Rust checks both the status and any accompanying typed inputs before
+    /// committing a single screen update. A status refresh emits no intent.
+    @discardableResult
+    func updateWire(_ target: JotWireTarget, status: JotWireStatus, props: [String: JotValue]? = nil) -> Bool {
+        guard wireTarget(screen: target.screen, resource: target.resource) == target else { return false }
+        var args: [String: JotValue] = [
+            "generation": .int(target.generation), "resource": .string(target.resource), "values": status.value,
+        ]
+        if let props { args["props"] = .object(props) }
+        return send(key: target.screen, op: "wireStatus", args: args)
     }
 
     /// Opt into an authorized read continuation on a request_observed endpoint.
@@ -863,7 +927,9 @@ final class JotSessionGroup {
             let (revision, active, pages) = try Self.decode(frame)
             let ok = frame["ok"] == .bool(true)
             guard ok || (!active && frame["error"]["code"] == .string("session-start-failed")) else {
-                if let target { screens[target]?.fail(frame["error"].issue) }
+                // A rejected status is a host error. Replacing the editor's
+                // warning here would retire an unrelated outstanding receipt.
+                if let target, action != "wireStatus" { screens[target]?.fail(frame["error"].issue) }
                 if op == "session" { message = frame["error"].issue }
                 return false
             }
@@ -913,7 +979,7 @@ final class JotSessionGroup {
             return accepted
         } catch {
             message = error.localizedDescription
-            if let target { screens[target]?.fail(message) }
+            if let target, action != "wireStatus" { screens[target]?.fail(message) }
             return false
         }
     }

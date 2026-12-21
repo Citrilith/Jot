@@ -147,9 +147,20 @@ async function join(account,saved,expectedEvent) {
     const drafts=owner.drafts=organizer ? openDrafts(storage,scope,scope+':edits') : null
     const program=owner.program=storage ? openProgram(storage,scope) : null
     const delivery=byId('delivery')
+    let issue
     function report(text='') {
       delivery.textContent=text
       delivery.hidden=!text
+    }
+    function reportError(source,message) {
+      if (message) {
+        issue={source,message}
+        report(message)
+      } else if (issue?.source===source) {
+        issue=undefined
+        reportQueue()
+      } else return
+      scheduleProps()
     }
     function reportQueue() {
       const items=owner.outbox?.items || []
@@ -157,20 +168,14 @@ async function join(account,saved,expectedEvent) {
       const review=items.length-waiting
       report([waiting && waiting+' waiting to sync',review && review+' to review'].filter(Boolean).join(' · '))
     }
-    let lastProps, visible=null, queued=false
+    let visible=null, queued=false
     function updateProps() {
       queued=false
-      if (owner!==current || !session.value.session.active) return
-      const values={connected:owner.online,durable:Boolean(owner.outbox && drafts.durable),
-        deliveries:owner.outbox?.items.map(item=>({id:Number(item.id),reason:item.reason||''}))??[],
+      if (owner!==current || !owner.wire || !session.value.session.active) return
+      const props={durable:Boolean(owner.outbox && drafts.durable),
         cached:owner.online ? [] : program?.events??[],
         saved:drafts?.saved??[],received:drafts?.received??null}
-      const key=JSON.stringify(values)
-      if (key===lastProps) return
-      lastProps=key
-      const revision=session.value.screens.fieldday.revision
-      const result=session.request({op:'screen',screen:'fieldday',message:{op:'props',revision,values}})
-      if (!result.ok) throw Error('Invalid editor inputs')
+      if (!owner.wire.publishStatus(props,{error:issue?.message})) throw Error('Invalid editor inputs')
     }
     function scheduleProps() {
       if (!queued) {
@@ -192,6 +197,7 @@ async function join(account,saved,expectedEvent) {
           try {
             if (box?.items.some(item=>item.id===String(id))) box.remove(String(id))
             if (!drafts.discard(id)) throw Error('Storage unavailable')
+            reportError('editor')
           } finally { leaveEditor() }
           return
         }
@@ -204,18 +210,23 @@ async function join(account,saved,expectedEvent) {
           visible=row.id
           if (pending && !pending.reason) return
           if (pending && !unchanged) box.remove(key)
-          if (!unchanged || !drafts.durable) drafts.capture(row)
+          // Simply reopening a draft does not retry a failed queue write.
+          if (!unchanged || !drafts.durable) {
+            drafts.capture(row)
+            reportError('editor',box && !drafts.durable ? 'Could not save your draft. Check device storage.' : '')
+          }
           if (delivery.textContent==='Changes synced') reportQueue()
         } else if (action==='enqueue') {
           if (visible!==row.id || !unchanged || owner.online || !box || !drafts.durable || pending) {
             throw Error('Unavailable editor')
           }
           box.enqueue(row)
+          reportError('editor')
         }
       } catch (error) {
-        if (action==='discard') report('Could not remove the saved draft. Check device storage.')
-        else if (action==='draft') report('Could not save your draft. Check device storage.')
-        else report(error.message==='Save already scheduled'
+        if (action==='discard') reportError('editor','Could not remove the saved draft. Check device storage.')
+        else if (action==='draft') reportError('editor','Could not save your draft. Check device storage.')
+        else reportError('editor',error.message==='Save already scheduled'
           ? 'Reconnect to check the previous save before scheduling another.'
           : 'Could not schedule sync. Check device storage and reconnect to save manually.')
       } finally { scheduleProps() }
@@ -223,8 +234,8 @@ async function join(account,saved,expectedEvent) {
     function onResponse(message,frame) {
       if (owner!==current) return
       if (frame.ok && drafts) {
-        if ((message.op==='observe' || message.op==='update') && program && !program.update(message.value.events)) {
-          report('Program could not be saved for offline use.')
+        if ((message.op==='observe' || message.op==='update') && program) {
+          reportError('cache',program.update(message.value.events) ? '' : 'Program could not be saved for offline use.')
         }
       }
       owner.wire?.sync(message,frame)
@@ -240,7 +251,7 @@ async function join(account,saved,expectedEvent) {
       return reply
     }
     owner.wire = connectWire(session,{
-      model,scope,storage,onIntent,screen:'fieldday',resource:'live.board',layout:'festival-v1',
+      model,scope,storage,onIntent,screen:'fieldday',resource:'live.board',layout:'festival-v1',idType:'Int',
       call:(path,body,signal)=>path==='/receipt'
         ? http(path,{token,body,signal}) : receive(path,body,signal),
       draft:id=>drafts.saved.find(row=>String(row.id)===id)??null,
@@ -249,8 +260,9 @@ async function join(account,saved,expectedEvent) {
         id:command=>['create','edit'].includes(command.kind) ? String(command.id) : null,
         rowId:row=>String(row.id),
         onChange(status) {
-          if (status==='refused') report('A previous save could not be verified. Check your draft.')
-          if (status==='storage') report('Check device storage. Save confirmation is still pending.')
+          if (status==='refused') reportError('manual','A previous save could not be verified. Check your draft.')
+          else if (status==='storage') reportError('manual','Check device storage. Save confirmation is still pending.')
+          else reportError('manual')
           scheduleProps()
         },
       },
@@ -259,7 +271,7 @@ async function join(account,saved,expectedEvent) {
         reportQueue()
         if (e.type==='done') {
           if (!drafts.accept(e.item.command.original,visible)) {
-            report('Changes synced, but the draft could not be removed. Check device storage.')
+            reportError('editor','Changes synced, but the draft could not be removed. Check device storage.')
           } else if (!owner.outbox.items.length) report('Changes synced')
         } else if (e.type==='retry') report('Sync interrupted · Retrying automatically')
         else if (e.type==='error') report('Sync paused · Check device storage and reload')
@@ -287,8 +299,8 @@ async function join(account,saved,expectedEvent) {
     if (!session.changeSession(true).ok) throw Error('Cannot start session')
     if (local || identity.paused || !navigator.onLine) owner.wire.setOnline(false)
     remember(identity)
-    updateProps()
     owner.wire.sync()
+    updateProps()
   } catch (e) {
     if (issued) http('/logout',{token:issued,body:{}}).catch(()=>{})
     leave(e.message==='writer-busy' ? 'This organizer is already editing in another tab. Use that tab or close it first.'

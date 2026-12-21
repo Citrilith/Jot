@@ -32,7 +32,9 @@ export function observeGroup(group, {
       typeof read !== 'function' || !Number.isSafeInteger(interval) || interval <= 0) {
     throw new TypeError('Invalid observation settings.')
   }
-  let generation, state, timer, pending, lastWrite
+  // An already-active group may change owners before the first sync.
+  let generation = group.value?.session?.active ? group.value.session.generation : undefined
+  let state, timer, pending, lastWrite, issue=''
   let stopped = false, publishing = false, failures = 0, cursor = -1
   let suspended = false, verified = false
 
@@ -49,9 +51,21 @@ export function observeGroup(group, {
 
   function status(next) {
     drain(!stopped && !suspended && verified && next==='live')
-    if (!stopped && state !== next) {
+    // Never export a transport exception or a server payload to JotScript.
+    const error = next==='error' ? 'Could not verify the latest changes. Reconnect to retry.'
+      : next==='offline' && !suspended ? 'Sync interrupted. Reconnect to retry.' : ''
+    if (!stopped && (state !== next || issue !== error)) {
       state = next
+      issue = error
       onStatus?.(state)
+    }
+  }
+
+  function connection() {
+    if (stopped || generation === undefined) return
+    const {session} = group.value
+    if (session.active && session.generation === generation) {
+      return {generation,status:state ?? 'connecting',error:issue}
     }
   }
 
@@ -93,7 +107,8 @@ export function observeGroup(group, {
     if (generation === undefined) return
     if (!session.active || session.generation !== generation) return dispose()
     if (onIntent && frame?.ok && frame === group.value && message?.op === 'screen' &&
-        message.screen === screen && !delivered.has(frame)) {
+        message.screen === screen && !delivered.has(frame) &&
+        ['press','page','drop','edit','blur','focus','submit'].includes(message.message?.op)) {
       const page = frame.screens?.[screen]
       const intent = page?.wire
       if (page?.ok === true && !page.error && !page.actionError &&
@@ -292,7 +307,7 @@ export function observeGroup(group, {
     }
   }
 
-  return {sync,retry,setOnline,dispose}
+  return {sync,retry,setOnline,dispose,connection}
 }
 
 const record = v => v !== null && typeof v === 'object' && !Array.isArray(v)

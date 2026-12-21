@@ -17,7 +17,7 @@ trait Mounted: Send + Sync {
     fn view(&self) -> Value;
     fn revision(&self) -> u64;
     fn owner(&self, active: bool, reset: bool) -> Result<Root, Fault>;
-    fn dispatch(&self, input: Request) -> Result<(Root, Value), Fault>;
+    fn dispatch(&self, input: Request, generation: Option<u64>) -> Result<(Root, Value), Fault>;
     fn project(&self, pool: &mut SessionResources) -> Result<Option<Root>, Fault>;
 }
 
@@ -58,9 +58,9 @@ impl<M: Model + Send + Sync + 'static> Mounted for Session<M> {
         Ok(Arc::new(next))
     }
 
-    fn dispatch(&self, input: Request) -> Result<(Root, Value), Fault> {
+    fn dispatch(&self, input: Request, generation: Option<u64>) -> Result<(Root, Value), Fault> {
         let mut next = self.candidate();
-        let out = next.handle(input)?;
+        let out = next.handle(input, generation)?;
         Ok((Arc::new(next), out))
     }
 
@@ -249,7 +249,7 @@ impl SessionGroup {
         // an unrelated in-flight login. Focus changes may still update
         // private draft state without changing the event revision.
         let inspection = matches!(message, Request::View {} | Request::Refresh { .. });
-        let (screen, response) = current.dispatch(message)?;
+        let (screen, response) = current.dispatch(message, self.generation)?;
         if inspection && screen.revision() == current.revision() {
             return Ok(self.view());
         }

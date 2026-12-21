@@ -105,3 +105,21 @@ test('a verified receipt clears exactly its own uncertain warning, never a later
   app.changeSession(true)
   assert.equal(app.acknowledgeWrite('booking','c'),false)
 })
+
+test('a status update preserves the matching receipt warning and form feedback',t=>{
+  const {app,alert,input,window}=booking(t)
+  const publish=()=>app.request({op:'screen',screen:'booking',message:{
+    op:'wireStatus',revision:app.value.screens.booking.revision,generation:1,resource:'live.board',
+    values:{status:'offline',error:'Checking the connection',changes:[]},
+  }})
+  app.request({op:'uncertain',request:'local'})
+  publish()
+  assert.equal(alert.textContent,'Check your tickets before retrying.')
+  assert.equal(app.acknowledgeWrite('booking','local'),true)
+  input.form.requestSubmit()
+  input.setSelectionRange(0,1)
+  publish()
+  assert.equal(alert.textContent,'Email — Check your address.')
+  assert.equal(window.document.activeElement,input)
+  assert.deepEqual([input.value,input.selectionStart,input.selectionEnd],['Jo',0,1])
+})

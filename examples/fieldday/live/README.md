@@ -73,7 +73,11 @@ Open [main.jot](main.jot) and look for `import { wire } from "jot/wire"`. This b
 2. Select **Save offline**. Only this action calls `wire.enqueue(live.board, checkpoint)`. The host checks and persists that draft, then updates the screen's delivery list. Ordinary **Save changes** uses the online service action.
 3. Leave the editor to keep the work, or discard the active draft. These actions call `wire.leave` and `wire.discard`. Renaming a button or changing its visual part has no effect on delivery.
 
-Both clients apply the same [Rust policy](policy.rs). The [browser](client.mjs) and [iOS client](ios/FielddayClient.swift) bind the screen and resource, store the permitted fields and return updated status via props. The headless checks below cover failed storage, stale events, repeated edits, interrupted delivery and account replacement.
+The editor reads [delivery status](../../../jotkit/runtime/OBSERVATIONS.md#read-delivery-status) directly. `wire.pendingCount(live.board)` includes queued changes, blocked items and saves awaiting confirmation. `wire.error(live.board)` describes a sync issue. Pass the session ID as a second argument for a blocked change's reason. A local draft alone does not increase the pending count.
+
+During review, `wire.conflicts` identifies overlapping fields. `wire.resolve` returns the combined record once each overlap has a choice. A newer published version invalidates earlier choices. Applying a merge updates the local draft. Publishing remains a separate action.
+
+Both clients apply the same [Rust policy](policy.rs). The [browser](client.mjs) and [iOS client](ios/FielddayClient.swift) publish delivery status atomically with the app-specific props for saved drafts, cached sessions, storage availability and confirmed edits. The headless checks below cover failed storage, stale events, repeated edits, interrupted delivery and account replacement.
 
 ## What runs where
 

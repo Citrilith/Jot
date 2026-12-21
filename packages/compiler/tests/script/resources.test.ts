@@ -109,6 +109,64 @@ type Draft = { id: String, name: String }
 state row: Draft = {id:"local",name:"Ada"}
 ${code}`)
 
+it('reads host status independently of the board and handles multiple typed destinations', () => {
+  const source = wireScreen(`derive online = wire.connected(account.user)
+derive stateName = wire.status(account.user)
+derive total = wire.pendingCount(account.user)
+derive pending = wire.pending(account.user, row.id)
+derive waiting = wire.queued(account.user, row.id)
+derive blocked = wire.blocked(account.user, row.id)
+derive confirming = wire.confirming(account.user, row.id)
+derive transport = wire.error(account.user) ?? ""
+derive reason = wire.error(account.user, row.id) ?? ""
+derive extra = wire.pending(account.friends, 0)
+action save() { if !wire.connected(account.user) { wire.enqueue(account.user, row) } }`)
+  const result = compileLocal(source,options())
+  expect(result.diagnostics).toEqual([])
+  expect(result.rust).toContain('fn replace_wire_status(')
+  expect(result.rust).toContain('status.check_ids("String")')
+  expect(result.rust).toContain('status.check_ids("Int")')
+  expect(result.rust?.match(/#\[serde\(skip\)\] wire_\d+: jotkit::WireStatus/g)).toHaveLength(2)
+  expect(result.rust).toContain('if mount != jotkit::Mount::Identity { self.wire_0 = old.wire_0.clone(); }')
+  expect(result.rust).toContain('fn get_pending(&self) -> bool')
+  expect(compileLocal(screen(arms),options()).rust).not.toContain('WireStatus')
+})
+
+it('type checks reusable pure review functions and requires handling the unresolved case', () => {
+  const source = wireScreen(`fn resolve(a: Draft, b: Draft, c: Draft) -> Draft? {
+  wire.resolve(a,b,c,[],wire.conflicts(a,b,c))
+}
+derive combined = resolve(row,row,row) ?? row
+action save() { wire.draft(account.user,combined) }`)
+  const result = compileLocal(source,options())
+  expect(result.diagnostics).toEqual([])
+  expect(result.rust).toContain('jotkit::wire_conflicts(')
+  expect(result.rust).toContain('jotkit::wire_resolve(')
+  expect(result.rust).not.toContain('WireStatus')
+})
+
+it.each([
+  'state online = wire.connected(account.user)',
+  'fn check() -> Bool { wire.connected(account.user) }',
+  'let initial = [1].some(i => wire.pending(account.user, i))',
+  'derive mixed = wire.pending(account.user, 1) && wire.queued(account.user, "1")',
+  'derive invalid = wire.blocked(account.name, "1")',
+  'derive invalid = wire.status("account.user")',
+  'derive invalid = wire.confirming(account.user, false)',
+  'derive invalid = wire.pendingCount(account.user, "id")',
+  'derive invalid = wire.resolve(row,row,row,[true],[])',
+  'derive invalid = wire.resolve(row,row,row,[],[]).name',
+  'derive invalid = wire.conflicts(row,row,1)',
+  'derive invalid = wire.conflicts("base","mine","theirs")',
+  'type Other = {id: String, name: String}\nfn mismatch(other: Other) -> String[] { wire.conflicts(row,row,other) }',
+  'derive invalid = wire.enqueue(account.user, row)',
+  'derive invalid = [1].some(wire => wire.pending(account.user, "1"))',
+])('rejects unsafe status or review calls in %s', code => {
+  const result = compileLocal(wireScreen(code+'\naction save() {}'),options())
+  expect(result.rust,code).toBeNull()
+  expect(result.diagnostics[0]?.severity).toBe('error')
+})
+
 it('checks JotWire destinations without requiring a successful read or a package lookup', () => {
   const source = wireScreen(`action record() { wire.draft(account.user, row) }
 action save() { wire.enqueue(account.user, row) }

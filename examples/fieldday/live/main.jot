@@ -6,12 +6,19 @@
   import { wire } from "jot/wire"
   import { live } from "./live.jots"
   import { Session, Ticket, Command, ApiError } from "app/api"
-  import { Draft, Edit, slot, pass, filled, sizes, blank, formFor, compare, combine, asEdit, mark } from "./helpers.jots"
+  import { Draft, Edit, slot, pass, filled, sizes, blank, formFor, compare, asEdit, mark } from "./helpers.jots"
 
   state busy = false
   state version = 0
   state problem = ""
   state reason = ""
+  derive connected = wire.connected(live.board)
+  derive connection = wire.status(live.board)
+  derive syncError = wire.error(live.board) ?? ""
+  derive pendingCount = wire.pendingCount(live.board)
+  derive waiting = saved.filter(d => wire.pending(live.board, d.id)).map(d => d.id)
+  derive blocked = saved.filter(d => wire.blocked(live.board, d.id)).map(d => d.id)
+  derive verifying = saved.filter(d => wire.confirming(live.board, d.id)).map(d => d.id)
   derive events = live.board.events
   derive tickets = live.board.tickets
   derive organizer = live.board.organizer
@@ -48,15 +55,20 @@
   derive checkpoint = mark(base, editor)
   derive alreadySaved = received != null && (received?.local ?? blank) == editor
   derive availableOffline = cached.filter(s => !saved.some(row => row.id == s.id))
-  derive queued = deliveries.some(q => q.id == editing && q.reason == "")
-  derive stopReason = deliveries.filter(q => q.id == editing).get(0)?.reason ?? ""
+  derive queued = wire.queued(live.board, editing)
+  derive confirming = wire.confirming(live.board, editing)
+  derive stopReason = wire.error(live.board, editing) ?? ""
   derive locked = busy || alreadySaved || queued
   derive incomplete = title.trim() == "" || venue.trim() == "" || description.trim() == ""
   derive conflicts = events.filter(s => !queued && !alreadySaved && s.id == editing && s.version != version)
   derive newest = conflicts.map(s => formFor(s)).get(0) ?? blank
-  derive differences = compare(base, editor, newest)
-  derive chosen = if comparing == newest.version { useShared } else { none }
-  derive unresolved = differences.some(f => f.local != f.original && (comparing != newest.version || (!useShared.some(k => k == f.id) && !useLocal.some(k => k == f.id))))
+  %% Compare the same trimmed fields as the outbox. A new version expires every choice.
+  derive review = asEdit(editing, version, title.trim(), venue.trim(), hour, category, seats, description.trim())
+  derive differences = compare(base, review, newest)
+  derive overlaps = wire.conflicts(base, review, newest)
+  derive keep = if comparing == newest.version { useLocal } else { none }
+  derive take = if comparing == newest.version { useShared } else { none }
+  derive resolved = wire.resolve(base, review, newest, keep, take)
   derive selected = slots.filter(s => s.id == active)
   derive showIssue = problem != "" && (reason != "sold-out" || selected.some(s => s.left == 0)) && (reason != "paused" || selected.some(s => !s.sessionInfo.open))
   derive booked = tickets.some(t => t.mine && t.session == active && t.email == address.trim().toLowerCase())
@@ -136,7 +148,9 @@
     page = "Create"
     wire.draft(live.board, checkpoint)
   }
-  action merge(latest: Edit, combined: Edit) {
+  action merge(latest: Edit, resolution: Edit?) {
+    if resolution == null { return }
+    let combined = resolution ?? latest
     base = latest
     version = latest.version
     title = combined.title
@@ -234,14 +248,21 @@
       > form [part="createForm" on.submit=@change({if &editing == 0 { "create" } else { "edit" }}, &editing, &version) class="panel"]:
         > heading.1: {if &editing == 0 { "New session" } else { "Edit session" }} <
         > text [class="secondary"]: Common Ground · Saturday, July 17 <
+        ~> if (&syncError != ""):
+          > text [part="syncError" aria.live=assertive]: &syncError <
+        <~
         ~> if (&alreadySaved):
           > text [part="applied" aria.live=polite]: The server confirmed your change. Reopen the session to see its latest details. <
         ~> else if (&queued):
           > text [part="queued" aria.live=polite]: {if &connected { "Syncing your saved changes…" } else { "Saved offline · Sync starts automatically when you reconnect." }} <
+        ~> else if (&confirming && !&busy):
+          > text [part="confirming" aria.live=polite]: Waiting for save confirmation. Your draft is still here. <
         ~> else if (&stopReason != ""):
           > text [part="stopped" aria.live=assertive]: &stopReason <
         ~> else if (!&durable):
           > text [part="volatile" aria.live=assertive]: Draft storage is unavailable. Keep this tab open and copy your edits before reloading. <
+        ~> else if (&connection == "connecting"):
+          > text [part="connecting" aria.live=polite]: Checking the latest program… <
         ~> else if (!&connected && !&busy):
           > text [part="offline" aria.live=polite]: Offline · Save offline to sync automatically, or reconnect to review your draft first. <
         ~> else if (&editor != &base && !&busy):
@@ -262,7 +283,7 @@
           ~> for (&conflicts as $new):
             > flex [key=$new.id part="conflict" gap=sm]:
               > heading.2: Review changes <
-              > text [aria.live=polite]: This session changed on another device. Changes to different fields can be combined. Choose a value wherever both edits overlap. <
+              > text [part="reviewSummary" aria.live=polite]: {if &overlaps.length == 0 { "These edits can be combined. Review the changes before applying them." } else if &overlaps.length == 1 { "One field changed on both devices. Choose which value to keep." } else { toString(&overlaps.length) + " fields changed on both devices. Choose a value for each." }} <
               ~> for (&differences as $diff):
                 > flex [part="difference" key=$diff.id gap=xs]:
                   > text [class="strong"]: $diff.label <
@@ -277,7 +298,7 @@
                   <~
                 < flex
               <~
-              > button [part="merge" disabled={!&connected || &unresolved} on.press=@merge({formFor($new)}, {combine(&base, &editor, formFor($new), &chosen)})]: Apply to draft <
+              > button [part="merge" disabled={!&connected || &resolved == null} on.press=@merge({formFor($new)}, &resolved)]: Apply to draft <
               > button.ghost [part="latest" disabled={!&connected} on.press=@editSession({formFor($new)}, false)]: Discard draft and load latest <
             < flex
           <~
@@ -299,10 +320,16 @@
       < form
     < main
   ~> else:
+    ~> if (&syncError != ""):
+      > text [part="syncError" aria.live=assertive]: &syncError <
+    <~
     ~> if (&page == "Program" || &page == "Desk"):
+      ~> if (&pendingCount > 0):
+        > text [part="pendingSummary" aria.live=polite]: {toString(&pendingCount) + if &pendingCount == 1 { " pending change" } else { " pending changes" }} <
+      <~
       ~> for (&saved as $d):
         > flex [key=$d.id part="resumeRow" align=center dir=row wrap gap=sm]:
-          > text: {if &deliveries.some(q => q.id == $d.id && q.reason != "") { "Review changes" } else if &deliveries.some(q => q.id == $d.id) { "Waiting to sync" } else if &durable { "Draft on this device" } else { "Draft in this tab" }} · {if $d.local.title == "" { "New session" } else { $d.local.title }} <
+          > text: {if &blocked.some(key => key == $d.id) { "Review changes" } else if &verifying.some(key => key == $d.id) { "Awaiting confirmation" } else if &waiting.some(key => key == $d.id) { "Waiting to sync" } else if &durable { "Draft on this device" } else { "Draft in this tab" }} · {if $d.local.title == "" { "New session" } else { $d.local.title }} <
           > button [part="resume" on.press=@editSession($d.base, true)]: Resume draft <
         < flex
       <~

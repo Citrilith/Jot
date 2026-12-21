@@ -363,7 +363,7 @@ function mountView(root, send, options, group, matched) {
     // A background observation can repaint a form just like an ordinary
     // read. Neither acknowledges validation feedback or an uncertain save.
     const service = ['resolve','reject','confirm','decline','uncertain',
-      'observe','update','patch','check','release'].includes(message.op)
+      'observe','update','patch','check','release','wireStatus'].includes(message.op)
     const invalid = out.error?.code === 'validation'
     const locked = out.error?.code === 'session-start-failed' && out.session?.active === false
     if ((out.ok || invalid || locked) && out.view) {
@@ -384,7 +384,7 @@ function mountView(root, send, options, group, matched) {
         const hidden = out.error.detail.filter(issue => issue.field === null)
         error.textContent = hidden.map(issue => issue.name + ' — ' + describe(issue.error)).join(' ')
       }
-      if (remember && changed && out.ok && !['view','props','resolve','reject','refresh'].includes(message.op)) persist()
+      if (remember && changed && out.ok && !['view','props','wireStatus','resolve','reject','refresh'].includes(message.op)) persist()
       if (!disposed && current === out) loads?.sync(out.reads)
       if (!disposed && current === out) writes?.sync(out.writes)
     } else if (out.error && !service) {

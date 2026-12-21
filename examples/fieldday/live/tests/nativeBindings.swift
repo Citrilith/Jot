@@ -1,7 +1,7 @@
 import Foundation
 
 // Use the compiled Fieldday form, including the model's conditional notice
-// and the real nested props callback that follows an accepted edit.
+// and the nested status and props callback that follows an accepted edit.
 @main @MainActor
 enum NativeBindings {
     static func main() throws {
@@ -23,6 +23,7 @@ enum NativeBindings {
         try exercise("kind", "kind", .string("Music"), .string("Workshop"))
         try exercise("capacity", "seats", .int(6), .int(24))
         print("PASS  Named SwiftUI bindings and scoped JotWire drafts, navigation, discard and offline delivery")
+        print("PASS  Atomic JotWire status, blocked and queued counts, interrupted saves, stale owners and recovery")
     }
 
     static func exercise(_ name: String, _ key: String, _ first: JotValue, _ second: JotValue,
@@ -42,10 +43,12 @@ enum NativeBindings {
         let store = try FielddayStore(directory: directory, account: "desk", event: String(repeating: "a", count: 48))
         var connected = true
         var intents: [JotWireIntent] = []
+        func target() -> JotWireTarget {
+            group.wireTarget(screen: "fieldday", resource: "live.board")!
+        }
         func feedback() {
-            var props = store.props
-            props["connected"] = .bool(connected)
-            precondition(screen.replaceProps(props))
+            let status = JotWireStatus(status: connected ? .live : .offline, changes: store.changes)
+            precondition(group.updateWire(target(), status: status, props: store.props))
         }
         func part(_ label: String) -> JotNode? { screen.root.first { $0.attrs["part"].text == label } }
         func field() -> JotNode { screen.root.first { $0.attrs["name"].text == name }! }
@@ -55,6 +58,7 @@ enum NativeBindings {
             preconditionFailure("Unexpected binding")
         }
         rejectsBinding("fieldday")
+        precondition(group.wireTarget(screen: "fieldday", resource: "live.board") == nil)
         precondition(group.changeSession(active: true))
         group.onResponse = { [weak group] _, frame in
             precondition(group?.revision == frame["revision"].integer, "Obsolete frame after wire feedback")
@@ -68,9 +72,27 @@ enum NativeBindings {
             feedback()
         }
         rejectsBinding("fieldday")
+        let initial = target()
         feedback()
+        precondition(!group.updateWire(initial, status: .init(status: .offline)))
         precondition(group.observe(group.pendingReads[0], scope: "test", layout: "festival-v1", cursor: 1, value: board))
         precondition(screen.press(part("organize")!))
+        if name == "title" {
+            let another = try JotSessionGroup()
+            precondition(another.changeSession(active: true))
+            let invalid = JotWireStatus(status: .offline, changes: [.queued(.int(1)), .confirming(.int(1))])
+            let current = target()
+            precondition(!another.updateWire(current, status: .init(status: .live), props: store.props))
+            precondition(!group.updateWire(current, status: invalid))
+            precondition(!group.updateWire(current, status: .init(status: .offline), props: ["unknown": .bool(true)]))
+            precondition(current == target() && part("pendingSummary") == nil)
+            let changes: [JotWireStatus.Change] = [.queued(.int(1)), .blocked(.int(2), reason: "Review")]
+            precondition(group.updateWire(current, status: .init(status: .error, error: "Interrupted", changes: changes)))
+            precondition(part("syncError")?.text.contains("Interrupted") == true)
+            precondition(part("pendingSummary")?.text.contains("2 pending changes") == true)
+            feedback()
+            precondition(part("syncError") == nil && part("pendingSummary") == nil)
+        }
         precondition(intents.isEmpty)
         precondition(screen.press(part("editSession")!))
         precondition(intents.count == 1 && store.visible == 1 && store.props["saved"] == .array([]))
@@ -94,13 +116,41 @@ enum NativeBindings {
             let save = part("saveOffline")!
             precondition(screen.press(save) && !screen.press(save))
             precondition(intents.last == .enqueue(row) && store.next?["original"] == row)
+            precondition(part("queued") != nil && field().disabled)
+            connected = true
+            feedback()
+            precondition(part("queued") != nil && field().disabled)
+        } else if name == "description" {
+            screen.submit(from: binding)
+            let write = group.pendingWrites[0]
+            let sent = try store.stage(write.arguments[0])
+            precondition(group.updateWire(target(), status: .init(status: .saving, changes: store.changes)))
+            precondition(group.complete(write, with: .uncertain))
+            let warning = screen.message
+            precondition(warning != nil)
+            let bad = JotWireStatus(status: .live, changes: [.queued(.string("1"))])
+            precondition(!group.updateWire(target(), status: bad))
+            precondition(screen.message == warning, "A malformed host update replaced the uncertain write")
+            let outage = JotWireStatus(status: .error, error: "Connection lost", changes: store.changes)
+            precondition(group.updateWire(target(), status: outage, props: store.props))
+            precondition(part("confirming") != nil && part("syncError") != nil)
+            precondition(screen.message == warning, "A status refresh acknowledged a lost write")
+            precondition(store.finish(sent["request"].text, applied: true, visible: store.visible))
+            feedback()
+            precondition(group.acknowledgeWrite(write) && screen.message == nil)
+            precondition(part("applied") != nil && part("confirming") == nil && part("syncError") == nil)
+            precondition(screen.press(part("done")!))
+            precondition(intents.last == .leave)
         } else {
             precondition(screen.press(part("discard")!))
             precondition(intents.last == .discard(.int(1)) && store.visible == nil)
             precondition(store.props["saved"] == .array([]))
         }
         precondition(intents.count == 6)
+        let previousOwner = target()
         precondition(group.changeSession(active: true))
+        precondition(!group.updateWire(previousOwner, status: .init(status: .live), props: store.props))
+        precondition(group.wireTarget(screen: "fieldday", resource: "bad") == nil)
         try group.bindWire(screen: "fieldday", resource: "live.board") { _ in }
         precondition(intents.count == 6)
     }

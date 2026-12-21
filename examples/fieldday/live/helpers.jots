@@ -27,8 +27,7 @@ export fn filled(value: String) -> Validation {
 }
 
 export type Revision = { id: Int, base: Edit, local: Edit }
-export type Delivery = { id: Int, reason: String }
-export type Connection = { connected: Bool, durable: Bool, cached: Edit[], saved: Revision[], received: Revision?, deliveries: Delivery[] }
+export type Connection = { durable: Bool, cached: Edit[], saved: Revision[], received: Revision? }
 export type Difference = { id: String, label: String, original: String, local: String, shared: String }
 
 export fn compare(base: Edit, draft: Edit, shared: Edit) -> Difference[] {
@@ -41,20 +40,6 @@ export fn compare(base: Edit, draft: Edit, shared: Edit) -> Difference[] {
     {id:"detail", label:"Description", original:base.detail, local:draft.detail, shared:shared.detail}
   ]
   fields.filter(f => f.shared != f.original && f.local != f.shared)
-}
-
-%% Keep local changes unless only the server changed that field or the
-%% organizer explicitly selected the other version.
-export fn combine(base: Edit, draft: Edit, shared: Edit, useShared: String[]) -> Edit {
-  {
-    id:shared.id, version:shared.version,
-    title:if base.title == draft.title || useShared.some(k => k == "title") { shared.title } else { draft.title },
-    place:if base.place == draft.place || useShared.some(k => k == "place") { shared.place } else { draft.place },
-    time:if base.time == draft.time || useShared.some(k => k == "time") { shared.time } else { draft.time },
-    kind:if base.kind == draft.kind || useShared.some(k => k == "kind") { shared.kind } else { draft.kind },
-    seats:if base.seats == draft.seats || useShared.some(k => k == "seats") { shared.seats } else { draft.seats },
-    detail:if base.detail == draft.detail || useShared.some(k => k == "detail") { shared.detail } else { draft.detail }
-  }
 }
 
 export fn asEdit(id: Int, version: Int, title: String, place: String, time: String, kind: String, seats: Int, detail: String) -> Edit {

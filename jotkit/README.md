@@ -298,7 +298,7 @@ The frame's optional `writes` array uses the same shape as `reads`. Execute each
 
 For apps with an idempotent service, the [JotWire preview](runtime/OBSERVATIONS.md#connect-a-screen) shares queue and receipt decisions between native Rust and WebAssembly. Use `export_wire_group!` to bind a screen to its policy. The browser's `connectWire` adapter and Swift's `JotWireOutbox` use the same compiled endpoint. [Fieldday](../examples/fieldday/live) demonstrates an explicit offline save, conflict review, and recovery when the server committed a change but its reply was lost.
 
-To [call JotWire from JotScript](runtime/OBSERVATIONS.md#call-jotwire-from-jotscript), import `{ wire }` from `"jot/wire"`. Synchronous screen actions can draft, enqueue, discard or leave an editor. The browser's `onIntent` and Swift's `bindWire` route each accepted request to a handler for its screen and session resource.
+To [call JotWire from JotScript](runtime/OBSERVATIONS.md#call-jotwire-from-jotscript), import `{ wire }` from `"jot/wire"`. Synchronous screen actions can draft, enqueue, discard or leave an editor. The browser's `onIntent` and Swift's `bindWire` route each accepted request to a handler for its screen and session resource. Screen actions and derived values can [read connectivity, pending changes and sync errors](runtime/OBSERVATIONS.md#read-delivery-status). Use `wire.conflicts` and `wire.resolve` for [three-way review](runtime/OBSERVATIONS.md#review-concurrent-edits).
 
 ## Account lifetime
 
