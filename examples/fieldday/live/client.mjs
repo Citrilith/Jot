@@ -1,5 +1,4 @@
-import {createOutbox} from './host/outbox.mjs'
-import {allowed,deliverEdit,intent} from './sync.mjs'
+import {createWireQueue} from './host/wire-queue.mjs'
 import {openDrafts,openProgram} from './draft.mjs'
 import {openModel} from './host/wasm.mjs'
 import {mountGroup} from './host/dom.mjs'
@@ -171,11 +170,9 @@ async function join(account,saved,expectedEvent) {
     // Keep the queued editor frozen until Jot has observed the authority's
     // revision. A receipt alone could unlock a stale view for another edit.
     let observed=-1, barrier
-    async function deliver(item,signal) {
-      const result=await deliverEdit(item,signal,{drafts,call:(path,body,signal)=>
-        path==='/receipt' ? http(path,{token,body,signal}) : receive(path,body,signal)})
+    async function observe(cursor,signal) {
       signal.throwIfAborted()
-      if (result.cursor>observed) await new Promise((resolve,reject)=>{
+      if (cursor>observed) await new Promise((resolve,reject)=>{
         const cancel=()=>finish(signal.reason)
         const timeout=setTimeout(()=>finish(Error('Observation timed out')),10000)
         function finish(error) {
@@ -186,15 +183,15 @@ async function join(account,saved,expectedEvent) {
           else resolve()
         }
         signal.addEventListener('abort',cancel,{once:true})
-        barrier=()=>{if (observed>=result.cursor) finish()}
+        barrier=()=>{if (observed>=cursor) finish()}
       })
-      return result
     }
     if (storage) {
-      owner.outbox=createOutbox({
-        storage,key:scope+':sync',
-        validate:item=>allowed(scope,item),
-        deliver,
+      owner.outbox=createWireQueue({
+        model,scope,storage,key:scope+':sync',observe,
+        draft:id=>drafts.saved.find(row=>String(row.id)===id)??null,
+        call:(path,body,signal)=>path==='/receipt'
+          ? http(path,{token,body,signal}) : receive(path,body,signal),
         onChange(e) {
           if (current!==owner) return
           reportQueue()
@@ -259,7 +256,7 @@ async function join(account,saved,expectedEvent) {
                 if (prior && prior.command.id===edit.id) {
                   report('Reconnect to check the previous save before scheduling another.')
                 } else {
-                  box.enqueue(intent(scope,edit))
+                  box.enqueue(edit)
                 }
               }
             } catch { report('Could not schedule sync. Check device storage and reconnect to save manually.') }

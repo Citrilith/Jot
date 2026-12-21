@@ -2,7 +2,7 @@ import Foundation
 
 /// One organizer, one event, one device. Only allowlisted editor projections
 /// reach disk. A successful queue mutation and its draft share one atomic file.
-final class FielddayStore {
+@MainActor final class FielddayStore {
     private enum Failure: LocalizedError {
         case invalid, busy, changed, full
 
@@ -91,58 +91,43 @@ final class FielddayStore {
             base.valid && local.valid && id == local.id && base.version == local.version
         }
 
-        init(base: Edit, local: Edit) {
-            self.base = base
-            self.local = local
-        }
-
         init(_ row: JotValue) throws {
-            try self.init(base: Edit(row["base"]), local: Edit(row["local"]))
+            base = try Edit(row["base"])
+            local = try Edit(row["local"])
             guard id == row["id"].integer, valid else { throw Failure.invalid }
-        }
-
-        /// Always compare against the original offline edit. An earlier
-        /// rebase might have temporarily agreed with another device.
-        func merged(onto latest: Edit) -> Revision? {
-            guard latest.id == id, latest.version >= base.version else { return nil }
-            if latest.version == base.version { return latest == base ? self : nil }
-            let mine = local.normalized
-            var combined = latest
-            func copy<T: Equatable>(_ field: WritableKeyPath<Edit, T>) -> Bool {
-                let before = base[keyPath: field], proposed = mine[keyPath: field]
-                if proposed == before { return true }
-                let current = latest[keyPath: field]
-                if current != before && current != proposed { return false }
-                combined[keyPath: field] = proposed
-                return true
-            }
-            guard copy(\.title), copy(\.place), copy(\.time), copy(\.kind), copy(\.seats), copy(\.detail)
-            else { return nil }
-            return Revision(base: latest, local: combined)
         }
     }
 
+    /// The original file format has UUIDs and omits the derived row ID.
+    /// Preserve it across upgrades, including a previously rebased request.
     private struct Delivery: Codable, Equatable {
-        var request = UUID()
+        let request: UUID
         let original: Revision
-        var change: Revision
-        var reason = ""
+        let change: Revision
+        let reason: String
 
-        var body: JotValue {
-            .object(["request": .string(request.uuidString), "command": change.local.command])
+        init(manual: Revision) {
+            request = UUID()
+            original = manual
+            change = manual
+            reason = ""
         }
 
-        var value: JotValue {
-            var item = body.object
-            item["id"] = .int(original.id)
-            item["original"] = original.value
-            item["change"] = change.value
-            return .object(item)
+        init(item: JotValue) throws {
+            guard let id = UUID(uuidString: item["request"].text) else { throw Failure.invalid }
+            request = id
+            original = try Revision(item["command"]["original"])
+            change = try Revision(item["command"]["change"])
+            reason = item["reason"].text
         }
 
-        var valid: Bool {
-            original.valid && change.valid && original.local.complete && change.local.complete
-                && original.merged(onto: change.base) == change && reason.utf16.count <= 1024
+        func item(scope: String) -> JotValue {
+            var fields: [String: JotValue] = [
+                "id": .string(String(original.id)), "request": .string(request.uuidString),
+                "command": .object(["scope": .string(scope), "original": original.value, "change": change.value]),
+            ]
+            if !reason.isEmpty { fields["reason"] = .string(reason) }
+            return .object(fields)
         }
     }
 
@@ -156,17 +141,16 @@ final class FielddayStore {
         var manual: Delivery?
 
         func validate() throws {
-            guard schema == 1, queue.count <= 64,
+            guard schema == 1,
                   program.allSatisfy({ $0.id > 0 && $0.complete }),
                   Set(program.map(\.id)).count == program.count,
                   drafts.allSatisfy({ $0.valid && $0.base != $0.local }),
                   Set(drafts.map(\.id)).count == drafts.count,
-                  Set(queue.map(\.request)).count == queue.count,
-                  Set(queue.map { $0.original.id }).count == queue.count,
-                  queue.allSatisfy({ $0.valid && drafts.contains($0.original) })
+                  queue.allSatisfy({ drafts.contains($0.original) })
             else { throw Failure.invalid }
             if let manual {
-                guard manual.valid, manual.reason.isEmpty, manual.change == manual.original,
+                guard manual.original.valid, manual.original.local.complete,
+                      manual.reason.isEmpty, manual.change == manual.original,
                       !queue.contains(where: { $0.request == manual.request || $0.original.id == manual.original.id })
                 else { throw Failure.invalid }
             }
@@ -178,6 +162,11 @@ final class FielddayStore {
     private let file: URL
     private var previous: Data?
     private var state: Image
+    // This handle runs the same pure outbox endpoint as the browser.
+    // A decision becomes visible only after its file transaction commits.
+    private let engine: JotModel
+    private let scope: String
+    private var active: JotValue?
     private var received: Revision?
     private(set) var durable = true
 
@@ -185,6 +174,8 @@ final class FielddayStore {
         guard ["desk", "studio"].contains(account), event.utf8.count == 48,
               event.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
         else { throw Failure.invalid }
+        scope = "fieldday:device:v2:\(account):\(event)"
+        engine = try JotModel()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         file = directory.appendingPathComponent("fieldday-\(account)-\(event).json")
         previous = try Self.load(file)
@@ -195,6 +186,36 @@ final class FielddayStore {
         } else {
             state = Image(schema: 1, account: account, event: event)
         }
+        active = try read(state.queue)
+    }
+
+    private func outbox(_ action: String, _ arguments: [String:JotValue] = [:],
+                        queue: [Delivery]? = nil) throws -> JotValue {
+        var message = arguments
+        message["action"] = .string(action)
+        message["scope"] = .string(scope)
+        message["items"] = .array((queue ?? state.queue).map { $0.item(scope: scope) })
+        let result = try engine.send("outbox", message)
+        guard result["ok"] == .bool(true), case .array = result["items"] else { throw Failure.invalid }
+        return result
+    }
+
+    private func read(_ queue: [Delivery]) throws -> JotValue? {
+        let result = try outbox("read", queue: queue)
+        let next = result["next"]
+        guard next != .null else { return nil }
+        var item = result["body"].object
+        guard item["request"] == next["request"], item["command"] != nil else { throw Failure.invalid }
+        item["original"] = next["command"]["original"]
+        item["id"] = next["command"]["original"]["id"]
+        return .object(item)
+    }
+
+    func retryDelay(failures: Int) throws -> Int {
+        guard let ms = try outbox("retry", ["failures": .int(failures)])["delayMs"].integer else {
+            throw Failure.invalid
+        }
+        return ms
     }
 
     private static func load(_ file: URL) throws -> Data? {
@@ -210,6 +231,7 @@ final class FielddayStore {
     private func save(_ candidate: Image) throws {
         do {
             try candidate.validate()
+            let next = candidate.queue == state.queue ? active : try read(candidate.queue)
             let encoded = try JSONEncoder().encode(candidate)
             guard encoded.count <= Self.limit else { throw Failure.full }
             Self.lock.lock()
@@ -220,6 +242,7 @@ final class FielddayStore {
             #else
             try encoded.write(to: file, options: .atomic)
             #endif
+            active = next
             state = candidate
             previous = encoded
             durable = true
@@ -241,7 +264,7 @@ final class FielddayStore {
         ]
     }
 
-    var hasQueued: Bool { state.queue.contains { $0.reason.isEmpty } }
+    var hasQueued: Bool { active != nil }
     // Another scene can sign out after this store was suspended. Recheck
     // ownership when reading work and again after each network round trip.
     private func stillCurrent() -> Bool {
@@ -258,13 +281,13 @@ final class FielddayStore {
     }
 
     var next: JotValue? {
-        guard let item = state.queue.first(where: { $0.reason.isEmpty }), stillCurrent() else { return nil }
-        return item.value
+        guard let active, stillCurrent() else { return nil }
+        return active
     }
 
     var pending: JotValue? {
         guard let manual = state.manual, stillCurrent() else { return nil }
-        return manual.body
+        return .object(["request": .string(manual.request.uuidString), "command": manual.original.local.command])
     }
 
     func updateProgram(_ events: JotValue) {
@@ -276,28 +299,42 @@ final class FielddayStore {
         try? save(state)
     }
 
+    private func removing(_ id: Int) throws -> Image {
+        var candidate = state
+        if let item = state.queue.first(where: { $0.original.id == id }) {
+            guard !item.reason.isEmpty else { throw Failure.busy }
+            let result = try outbox("remove", ["id": .string(String(id))])
+            candidate.queue = try result["items"].values.map(Delivery.init)
+        }
+        return candidate
+    }
+
     func capture(_ row: JotValue) {
         guard let draft = try? Revision(row), draft != received else { return }
-        if let item = state.queue.first(where: { $0.original.id == draft.id }) {
-            guard !item.reason.isEmpty, item.original != draft else { return }
-            state.queue.removeAll { $0.original.id == draft.id }
+        if state.drafts.contains(draft) {
+            // Retrying a failed file write is not an edit to a blocked row.
+            if !durable { try? save(state) }
+            return
         }
-        if state.drafts.contains(draft) && durable { return }
+        guard var changed = try? removing(draft.id) else { return }
         if draft.local == draft.base {
-            state.drafts.removeAll { $0.id == draft.id }
-        } else if let index = state.drafts.firstIndex(where: { $0.id == draft.id }) {
-            state.drafts[index] = draft
+            changed.drafts.removeAll { $0.id == draft.id }
+        } else if let index = changed.drafts.firstIndex(where: { $0.id == draft.id }) {
+            changed.drafts[index] = draft
         } else {
-            state.drafts.append(draft)
+            changed.drafts.append(draft)
         }
-        try? save(state)
+        do { try save(changed) }
+        catch {
+            // Keep ordinary typing in memory, but never publish a queue
+            // mutation that couldn't be written to disk.
+            if changed.queue == state.queue { state.drafts = changed.drafts }
+        }
     }
 
     func discard(_ id: Int) {
-        guard !state.queue.contains(where: { $0.original.id == id && $0.reason.isEmpty }) else { return }
-        var changed = state
+        guard var changed = try? removing(id) else { return }
         changed.drafts.removeAll { $0.id == id }
-        changed.queue.removeAll { $0.original.id == id }
         if changed.manual?.original.id == id { changed.manual = nil }
         try? save(changed)
     }
@@ -306,69 +343,61 @@ final class FielddayStore {
 
     func enqueue(_ row: JotValue) throws {
         let draft = try Revision(row)
-        guard draft.local.complete, draft.base != draft.local, state.drafts.contains(draft) else {
-            throw Failure.invalid
-        }
-        guard state.manual?.original.id != draft.id,
-              !state.queue.contains(where: { $0.original.id == draft.id }) else { throw Failure.busy }
+        guard state.drafts.contains(draft) else { throw Failure.invalid }
+        guard state.manual?.original.id != draft.id else { throw Failure.busy }
+        let result = try outbox("enqueue", ["draft": draft.value, "request": .string(UUID().uuidString)])
         var changed = state
-        changed.queue.append(Delivery(original: draft, change: draft))
+        changed.queue = try result["items"].values.map(Delivery.init)
         try save(changed)
     }
 
-    /// Only the exact pending request can affect its draft. Acknowledging a
-    /// different row cannot overwrite the visible editor's receipt.
-    func accept(_ item: JotValue, visible: Int?) {
-        guard let pending = state.queue.first(where: { $0.value == item && $0.reason.isEmpty }) else { return }
-        var changed = state
-        changed.queue.removeAll { $0.request == pending.request }
-        changed.drafts.removeAll { $0 == pending.original }
-        do {
-            try save(changed)
-            if pending.original.id == visible { received = pending.original }
-        } catch { /* The original request remains on disk for receipt recovery. */ }
+    struct Decision {
+        fileprivate let item: JotValue
+        fileprivate let source: JotValue
+        fileprivate let result: JotValue
+        var send: Bool { result["status"] == .string("send") }
+        var cursor: Int? { result["cursor"].integer }
+        var done: Bool { result["status"] == .string("done") }
     }
 
-    func block(_ item: JotValue, reason: String) {
-        guard let index = state.queue.firstIndex(where: { $0.value == item && $0.reason.isEmpty }) else { return }
-        var changed = state
-        changed.queue[index].reason = reason.isEmpty || reason.utf16.count > 1024
-            ? "Review this draft before saving." : reason
-        try? save(changed)
+    private var items: JotValue { .array(state.queue.map { $0.item(scope: scope) }) }
+
+    func receipt(_ item: JotValue, snapshot: JotValue, answer: JotValue) throws -> Decision {
+        guard next == item else { throw Failure.changed }
+        let draft = state.drafts.first { $0.id == item["id"].integer }
+        let result = try outbox("receipt", [
+            "request": item["request"], "snapshot": snapshot, "receipt": answer,
+            "draft": draft?.value ?? .null, "fresh": .string(UUID().uuidString),
+        ])
+        return Decision(item: item, source: items, result: result)
     }
 
-    /// Returns true only when the original payload may be sent unchanged.
-    /// A replacement must be re-read and checked under its own request UUID.
-    @discardableResult
-    func rebase(_ item: JotValue, events: JotValue, visible: Int?) throws -> Bool {
-        guard let active = state.queue.firstIndex(where: { $0.value == item && $0.reason.isEmpty }),
-              stillCurrent() else { return false }
-        let delivery = state.queue[active]
-        let current = delivery.change.base
-        if current.id == 0 { return true }
-        guard case .array(let values) = events else { throw Failure.invalid }
-        let matches = values.filter { $0["id"].integer == current.id }
-        if matches.isEmpty {
-            block(item, reason: "This session is no longer available. Your draft is still here.")
-            return false
+    func commit(_ plan: Decision, reply: JotValue) throws -> Decision {
+        guard next == plan.item, plan.send, let after = plan.cursor else { throw Failure.changed }
+        let result = try outbox("commit", [
+            "request": plan.item["request"], "after": .int(after), "reply": reply,
+        ])
+        return Decision(item: plan.item, source: items, result: result)
+    }
+
+    /// A late result must still own the exact queue. A confirmation cannot
+    /// unlock its editor before the Rust screen observes that revision.
+    func persist(_ plan: Decision, observed: Int, visible: Int?) throws {
+        guard next == plan.item, items == plan.source else { throw Failure.changed }
+        if plan.result["status"] == .string("retry") { return }
+        var changed = state
+        var accepted: Revision?
+        if plan.done {
+            guard let cursor = plan.cursor, observed >= cursor else { throw Failure.invalid }
+            let original = try Revision(plan.item["original"])
+            changed.drafts.removeAll { $0 == original }
+            if original.id == visible { accepted = original }
+        } else if !["replace", "blocked"].contains(plan.result["status"].text) {
+            throw Failure.invalid
         }
-        let latest = try Edit(matches[0])
-        guard matches.count == 1, latest.complete, latest.version >= current.version else { throw Failure.invalid }
-        if latest.version == current.version {
-            if current == latest { return true }
-            block(item, reason: "The saved version could not be verified. Review your draft.")
-        } else if let merged = delivery.original.merged(onto: latest) {
-            if merged.local == latest {
-                accept(item, visible: visible)
-            } else {
-                var changed = state
-                changed.queue[active] = Delivery(original: delivery.original, change: merged)
-                try save(changed)
-            }
-        } else {
-            block(item, reason: "Two edits overlap. Review the published version and your draft before saving.")
-        }
-        return false
+        changed.queue = try plan.result["items"].values.map(Delivery.init)
+        try save(changed)
+        if let accepted { received = accepted }
     }
 
     /// Manual online writes have a separate receipt slot. Guest commands,
@@ -382,12 +411,8 @@ final class FielddayStore {
             guard stillCurrent() else { throw Failure.changed }
             return pending.request.uuidString
         }
-        guard !state.queue.contains(where: { $0.original.id == id && $0.reason.isEmpty }) else {
-            throw Failure.busy
-        }
-        var changed = state
-        changed.queue.removeAll { $0.original.id == id }
-        let manual = Delivery(original: draft, change: draft)
+        var changed = try removing(id)
+        let manual = Delivery(manual: draft)
         changed.manual = manual
         try save(changed)
         received = nil
@@ -412,6 +437,7 @@ final class FielddayStore {
         guard try Self.load(file) == previous else { throw Failure.changed }
         if previous != nil { try FileManager.default.removeItem(at: file) }
         previous = nil
+        active = nil
         state = Image(schema: 1, account: state.account, event: state.event)
         durable = true
         received = nil

@@ -113,6 +113,7 @@ final class FielddayClient {
 
     private func login() async throws {
         let reply = try await api.call("login", body:.object(["account":.string(account)]))
+        try Task.checkCancellation()
         let identity = reply["event"].text
         guard identity.utf8.count == 48, !reply["token"].text.isEmpty,
               reply["organizer"] == .bool(organizer) else { throw Loopback.Failure.invalid }
@@ -226,20 +227,26 @@ final class FielddayClient {
                     failures = 0
                 } catch is CancellationError { return }
                 catch Loopback.Failure.expired {
-                    guard self.group === group else { return }
+                    guard !Task.isCancelled, self.group === group else { return }
                     self.close()
                     self.notice = "Session ended. Sign back in to resume saved changes."
                     return
                 } catch Loopback.Failure.differentEvent {
+                    guard !Task.isCancelled, self.group === group else { return }
                     self.pause()
                     self.notice = "This server has a different event. Your drafts remain here."
                     return
                 } catch {
                     guard !Task.isCancelled, self.group === group else { return }
                     self.setConnection(false, "Offline")
-                    failures = min(5, failures + 1)
+                    failures = min(6, failures + 1)
                 }
-                let delay = failures == 0 ? 450 : min(15000,500 * (1 << failures))
+                // A successful poll has its own cadence. Failed deliveries use
+                // the same bounded backoff as the web host.
+                let delay: Int
+                if failures == 0 { delay = 450 }
+                else if let store = self.store { delay = (try? store.retryDelay(failures: failures - 1)) ?? 30000 }
+                else { delay = min(15000, 500 * (1 << failures)) } // Guests only poll.
                 try? await Task.sleep(for:.milliseconds(delay))
             }
         }
@@ -247,7 +254,12 @@ final class FielddayClient {
 
     private func call(_ path: String, _ body: JotValue? = nil) async throws -> JotValue {
         guard let token else { throw Loopback.Failure.expired }
-        return try await api.call(path,token:token,body:body)
+        let reply = try await api.call(path,token:token,body:body)
+        // A paused worker may already have received its HTTP response while
+        // waiting to resume on the main actor. Retire it before UI or disk I/O.
+        try Task.checkCancellation()
+        guard self.token == token else { throw CancellationError() }
+        return reply
     }
 
     private func version(_ reply: JotValue) throws -> Int {
@@ -318,34 +330,29 @@ final class FielddayClient {
 
     private func deliver(_ item:JotValue, snapshot:JotValue, store:FielddayStore,
                          group:JotSessionGroup, watch:JotWatch) async throws {
+        func current() -> Bool {
+            !Task.isCancelled && self.group === group && group.watch(resource:resource) == watch
+                && group.pendingWrites.isEmpty && store.next == item
+        }
+        guard current() else { return }
         let body = JotValue.object(["request":item["request"],"command":item["command"]])
         let answer = try await call("receipt",body)
-        guard group.watch(resource:resource) == watch, store.next == item else { return }
-        if answer["error"] != .null { store.block(item,reason:answer["error"]["message"].text); return }
-        guard case .bool(let applied) = answer["applied"], let head = answer["cursor"].integer,
-              head >= (snapshot["cursor"].integer ?? 0) else { throw Loopback.Failure.invalid }
-        if applied {
-            if head > (snapshot["cursor"].integer ?? 0) {
-                let fresh = try await call("snapshot")
-                guard try version(fresh) >= head else { throw Loopback.Failure.invalid }
-                try install(fresh,group:group,watch:watch)
-            }
-            store.accept(item,visible:visible)
-            return
+        guard current() else { return }
+        var plan = try store.receipt(item, snapshot:snapshot, answer:answer)
+        if plan.send {
+            let reply = try await call("commit",body)
+            guard current() else { return }
+            plan = try store.commit(plan, reply:reply)
+            if plan.done { try install(reply,group:group,watch:watch) }
         }
-        guard try store.rebase(item,events:snapshot["value"]["events"],visible:visible),
-              store.next == item else { return }
-        let reply = try await call("commit",body)
-        guard group.watch(resource:resource) == watch, store.next == item else { return }
-        if reply["error"] != .null {
-            if reply["error"]["code"].text != "stale-version" {
-                store.block(item,reason:reply["error"]["message"].text)
-            }
-            return
+        if plan.done, let head = plan.cursor, let seen = group.cursor(resource:resource), head > seen {
+            let fresh = try await call("snapshot")
+            guard current() else { return }
+            guard try version(fresh) >= head else { throw Loopback.Failure.invalid }
+            try install(fresh,group:group,watch:watch)
         }
-        guard try version(reply) > head else { throw Loopback.Failure.invalid }
-        try install(reply,group:group,watch:watch)
-        store.accept(item,visible:visible)
+        guard current(), let cursor = group.cursor(resource:resource) else { return }
+        try store.persist(plan, observed:cursor, visible:visible)
     }
 
     private func foreground(_ write:JotWrite, _ group:JotSessionGroup) async throws {

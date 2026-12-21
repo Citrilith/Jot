@@ -10,7 +10,9 @@ const os=require('node:os')
 const assert=require('node:assert/strict')
 const id=process.env.IPHONE, bundle='com.citrilith.fieldday'
 const build=process.env.FIELDDAY_BUILD || path.resolve(__dirname,'../build')
-const run=(cmd,args,env={})=>execFileSync(cmd,args,{encoding:'utf8',timeout:20000,env:{...process.env,...env}})
+// A slow simulator bridge may finish a tap before its process exits.
+// Give the helper time to exit without repeating a non-idempotent gesture.
+const run=(cmd,args,env={})=>execFileSync(cmd,args,{encoding:'utf8',timeout:60000,env:{...process.env,...env}})
 const sim=(op,...args)=>run('xcrun',['simctl',op,id,...args])
 const axe=(...args)=>run(process.env.AXE || 'axe',[...args,'--udid',id])
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -300,6 +302,62 @@ const action=(p,name)=>part(p,name).click()
     await part(web,'session').filter({hasText:'Cedar Basin'}).waitFor()
     assert.deepEqual(errors,[])
     console.log('A late manual save receipt cleared its own warning. The browser saw all eight effects exactly once.')
+
+    // Both devices choose the same new value independently. A negative
+    // receipt on iOS must still converge without posting a second change.
+    const place='Juniper Landing'
+    const version=row().version
+    const nativePosts=writes.length
+    const webPosts=[]
+    web.on('request',r=>{
+      if (r.url()===url+'commit') webPosts.push(r.postDataJSON().request)
+    })
+    await press('Return to organizer')
+    await press('Edit session')
+    await wait(n=>field('Location')(n)&&n.AXValue==='Cedar Basin','same starting location')
+    await press('Work offline')
+    await fill('Location',place)
+    await press('Save offline')
+    await wait(text(/Saved offline/),'matching native edit queued')
+    assert.equal(disk().queue.length,1)
+    const nativeRequest=disk().queue[0].request
+    await action(web,'organize')
+    await action(web,'editSession')
+    const location=web.getByLabel('Location',{exact:true})
+    assert.equal(await location.inputValue(),'Cedar Basin')
+    await context.setOffline(true)
+    await web.waitForSelector('#status[data-state=offline]')
+    await location.fill(place)
+    await action(web,'saveOffline')
+    await part(web,'queued').waitFor()
+    assert.equal(state().cursor,9)
+    assert.equal(webPosts.length,0)
+    await context.setOffline(false)
+    await part(web,'applied').waitFor()
+    assert.equal(webPosts.length,1)
+    assert.notEqual(webPosts[0],nativeRequest)
+    assert.equal(row().place,place)
+    assert.equal(row().version,version+1)
+    const published=state()
+    assert.equal(published.cursor,10)
+    assert.equal(Object.keys(published.receipts).length,9)
+    assert.ok(Object.hasOwn(published.receipts,'Desk/'+webPosts[0]))
+    await press('Reconnect')
+    await wait(text(/server confirmed/),'matching edit already published')
+    assert.ok(!describe().some(text('Review changes')))
+    assert.equal(disk().queue.length,0)
+    assert.equal(disk().drafts.length,0)
+    await press('Return to organizer')
+    await press('Program')
+    await wait(text(place),'matching location in native program')
+    await action(web,'done')
+    await action(web,'program')
+    await part(web,'session').filter({hasText:'Morning Trail'}).filter({hasText:place}).waitFor()
+    assert.equal(writes.length,nativePosts,'matching iOS edit must not POST /commit')
+    assert.equal(webPosts.length,1)
+    assert.deepEqual(state(),published,'second sync must leave the event and receipts untouched')
+    assert.deepEqual(errors,[])
+    console.log('Identical offline edits converged with one web commit, no iOS commit and nine receipts overall.')
   } catch(error) {
     if (launched) {
       shot('native-error')
@@ -309,11 +367,17 @@ const action=(p,name)=>part(p,name).click()
     console.error('browser',web ? (await web.locator('body').innerText()).slice(0,300) : 'not launched')
     throw error
   } finally {
-    await browser?.close()
-    if (launched) sim('terminate',bundle)
-    relay?.close()
-    relay?.closeAllConnections()
-    if (server.pid && server.exitCode===null && server.kill()) await once(server,'exit')
-    fs.rmSync(dir,{recursive:true,force:true})
+    try {
+      await browser?.close()
+    } finally {
+      try {
+        if (launched) sim('terminate',bundle)
+      } finally {
+        relay?.close()
+        relay?.closeAllConnections()
+        if (server.pid && server.exitCode===null && server.kill()) await once(server,'exit')
+        fs.rmSync(dir,{recursive:true,force:true})
+      }
+    }
   }
 })().catch(e=>{console.error(e);process.exitCode=1})

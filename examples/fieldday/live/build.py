@@ -41,8 +41,13 @@ def build(offline=False):
     subprocess.run([jot,'check','main.jot','--ux','--deny-warnings'],cwd=root,check=True)
     subprocess.run([jot,'build','main.jot','--target','rust','-o','build/screen',*flags],cwd=root,check=True)
     shutil.copyfile(root/'group.rs',out/'group.rs')
-    shutil.copyfile(root/'group.toml',out/'Cargo.toml')
-    shutil.copyfile(out/'screen/Cargo.lock',out/'Cargo.lock')
+    shutil.copyfile(root/'policy.rs',out/'policy.rs')
+    # Compile against the same checkout as the Swift and browser adapters.
+    # A previously installed CLI can carry an older runtime in screen/.
+    runtime = os.path.relpath(kit/'runtime', out)
+    manifest = (root/'group.toml').read_text().replace('"@runtime@"',json.dumps(runtime,ensure_ascii=False))
+    (out/'Cargo.toml').write_text(manifest)
+    shutil.copyfile(kit/'Cargo.lock',out/'Cargo.lock')
 
     def cargo(cwd, name, *args):
         result = subprocess.run(['cargo','build',*flags,*args,'--message-format=json-render-diagnostics'],
@@ -70,7 +75,7 @@ def build(offline=False):
         (host/name).write_text(code)
         for group in re.findall(r"""(?:from\s*|import\s*\(?\s*)['"]\./([\w-]+\.mjs)['"]""",code):
             module(group)
-    for name in ('dom.mjs','wire.mjs','wasm.mjs','outbox.mjs'):
+    for name in ('dom.mjs','wire.mjs','wasm.mjs','wire-queue.mjs'):
         module(name)
     font = base64.b64encode((kit/'citrilith/inter.woff2').read_bytes()).decode()
     license_text = (kit/'citrilith/inter-license.txt').read_text()
@@ -82,7 +87,7 @@ def build(offline=False):
         style += sheet.read_text() + '\n'
     (public/'index.css').write_text(style)
     (public/'index.html').write_text((root/'shell.html').read_text().replace('FIELD_ICON',assets['mark']))
-    scripts = ['client.mjs','sync.mjs']
+    scripts = ['client.mjs']
     if (root/'draft.mjs').is_file():
         scripts.append('draft.mjs')
     for name in scripts:

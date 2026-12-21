@@ -70,7 +70,8 @@ Closing a tab or expiring a credential leaves device edits available for the sam
 - [The server](server/src/main.rs) serves only the local site and five endpoints. A guest cannot supply their role, owner ID or authoritative totals. Capacity, paused sessions, duplicate emails, ticket ownership, organizer actions and edit versions are checked on every relevant write. State and request receipts are saved together to a replacement file before an update becomes visible. One server can own a data file at a time.
 - The server assigns a durable event ID when opening a new or legacy data file. Each login returns that ID. Changing event files on the same port cannot transfer the previous event's queue to a new festival.
 - [draft.mjs](draft.mjs) stores an allowlist of editable session fields, the original version, drafts and a pending manual receipt. The tab retains its login separately. The [service worker](offline-worker.js) installs an integrity-checked application shell. It never caches API responses, credentials, tickets or the roster.
-- [sync.mjs](sync.mjs) connects the [JotWire outbox](../../../jotkit/host/outbox.mjs) to the Rust service. A queued save checks its exact receipt before delivery. Failed attempts retain their request ID. A confirmed stale version can be merged against the original draft and sent under a fresh ID. A conflict pauses just that row. The editor waits for the observed board to catch up before showing success.
+- The [JotWire outbox](../../../jotkit/runtime/src/outbox.rs) and [Fieldday policy](policy.rs) compile to both native Rust and WebAssembly. They validate saved commands, select the next item, construct the write body, decide whether to merge, retry or pause, and check confirmations. The [web adapter](../../../jotkit/host/wire-queue.mjs) and [iOS store](ios/FielddayStore.swift) retain existing v1 queue files and browser entries, including request IDs. Each host owns its local storage and connection. The build links the Rust runtime from the same JotKit checkout as those adapters.
+- Every queued save checks its exact receipt before delivery. Failed attempts retain their request ID. A confirmed stale version can be merged against the original draft and sent under a fresh ID. A conflict pauses just that row. If both clients picked the same value, the second client can finish without a duplicate write. The editor waits for the observed board to catch up before showing success.
 - An ordinary online save whose reply went missing checks the receipt. When the server has no receipt, a manual retry of the unchanged edit uses the same request ID. Only **Save offline** opts into automatic delivery.
 
 ## Regression checks
@@ -79,6 +80,8 @@ Run from this directory after installing the repository's locked JavaScript depe
 
 ~~~sh
 python3 build.py
+cargo test --locked --manifest-path ../../../jotkit/Cargo.toml --features observe-preview --test outbox
+cargo test --locked --manifest-path build/Cargo.toml
 cargo test --locked --manifest-path server/Cargo.toml
 node --test ../../../jotkit/tests/wire.mjs ../../../jotkit/tests/wire-dom.mjs ../../../jotkit/tests/outbox.mjs
 node --test tests/compiled.mjs tests/drafts.mjs tests/worker.mjs tests/sync.mjs

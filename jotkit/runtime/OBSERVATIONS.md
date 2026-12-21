@@ -30,7 +30,7 @@ Before an asynchronous continuation, retain `watch(resource:)` and the current `
 
 `onResponse` runs after the accepted frame, screen bindings and pending work are installed. Capture the host weakly and guard against a callback updating props redundantly. When a late receipt confirms a previously uncertain write, use `acknowledgeWrite(_:)` with the original write to clear only its warning. Receipt verification belongs to the trusted transport.
 
-The [Fieldday example](../../examples/fieldday/live/ios) implements loopback transport and an atomic per-organizer draft and delivery file in Swift. The browser and Apple examples share the Rust model and authority. The offline queues and merge policies still have separate implementations. Run `node jotkit/tests/apple-group.mjs --headless` on macOS for the group checks and follow the [paired simulator test](../../examples/fieldday/live#native-regression-checks) for end-to-end delivery.
+The [Fieldday example](../../examples/fieldday/live/ios) implements loopback transport and an atomic per-organizer draft and delivery file in Swift. Both clients use the same Rust queue, merge policy, screen model and authority. Run `node jotkit/tests/apple-group.mjs --headless` on macOS for the group checks and follow the [paired simulator test](../../examples/fieldday/live#native-regression-checks) for end-to-end delivery.
 
 ## Interrupted connections
 
@@ -40,9 +40,28 @@ Call `wire.setOnline(true)` or `wire.retry()` to check the last accepted cursor 
 
 A matching server receipt can resolve an interrupted request after the authoritative state is installed. Keep the server request UUID associated with the original local write token. Call `group.acknowledgeWrite(screen, localRequest)` with that original runtime token to clear the matching uncertain warning. This does not change the model, release a watch or confirm a pending write. An unrelated receipt, a new owner or a later validation error leaves this operation with nothing to clear.
 
-## Persistent browser outbox
+## Shared Rust outbox
 
-Use [createOutbox](../host/outbox.mjs) for explicit save intent against an idempotent service. The [Fieldday host](../../examples/fieldday/live/client.mjs) illustrates the lifecycle. Its [delivery policy](../../examples/fieldday/live/sync.mjs) distinguishes same-field conflicts from independent edits. The protocol and generated service calls stay unchanged.
+The [outbox module](src/outbox.rs) ships with `observe-preview`. Implement `jotkit::outbox::Policy` once to define the allowed command projection, request payload, snapshot checks, merge and confirmation rules. See the [Fieldday policy](../../examples/fieldday/live/policy.rs) and its [endpoint](../../examples/fieldday/live/group.rs). A second, minimal policy in the [runtime tests](tests/outbox.rs) works without any festival data.
+
+The host sends `{op:"outbox", action, scope, items, ...}` locally. The input is the last durable set of rows for this account, event and schema. The result includes proposed `items`, the first unblocked `next`, its exact write `body`, and a `status`. The Rust function retains no state between calls. An error leaves the old queue intact. Never forward an operation from the network.
+
+| Action | Host responsibility |
+| --- | --- |
+| `read` | Restore validated rows under an exclusive writer lock. Require a current authenticated watch before sending anything. |
+| `enqueue` | Supply the explicitly saved draft and a unique request ID. Store the result atomically before reporting success or attempting delivery. |
+| `receipt` | Read the current snapshot if required, then check the exact body with the idempotent service. Supply the snapshot, reply, current draft, active request ID and a fresh ID for a possible replacement. |
+| `commit` | Only on `send`, submit the exact body. Pass the reply and the preceding receipt cursor as `after`. Reject replies for a retired request or owner. |
+| `retry` | Pass the consecutive failure count, starting at zero. The timer uses the returned `delayMs`, one to thirty seconds by default. Cancel it on suspension. |
+| `remove`, `clear` | Remove a reviewed row by string ID or clear the full queue. Retire obsolete in-flight work. |
+
+For `done`, wait for the authenticated board to reach the returned cursor before persisting removal and clearing only the matching draft. Persist `replace` before checking the new body's receipt. A `blocked` row stays for review while others progress. A `retry`, uncertain response or interrupted request preserves the original ID and payload. A negative receipt from a newer board invalidates even a tentative no-op. Read again before choosing a merge.
+
+The [web adapter](../host/wire-queue.mjs) and [Apple adapter](../../examples/fieldday/live/ios/FielddayStore.swift) translate their existing storage formats. The host still owns authentication, file or browser storage, HTTP, timers, cancellation and screen updates. The service must persist each effect with its receipt and reject reuse for a different payload. The host must recheck ownership after each await and preserve newly queued rows while an acknowledgement is pending. This preview runs only while the app is open.
+
+## Existing browser-only outbox
+
+[createOutbox](../host/outbox.mjs) remains available for existing JavaScript integrations with custom validation and delivery callbacks. Fieldday uses the shared Rust implementation above.
 
 1. Acquire exclusive ownership of a device storage key scoped to the event, account and schema. Fieldday uses a Web Lock. The storage comparison in the queue detects a changed value but cannot serialize two writers. Keep credentials and private server snapshots out of the queue.
 2. Create the outbox with `{storage,key,validate,deliver,onChange}`. Storage implements synchronous `getItem`, `setItem` and `removeItem`. The validator accepts only allowed JSON record shapes on enqueue and recovery. Invalid stored data throws before any delivery. The outbox starts paused.

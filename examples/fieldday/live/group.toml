@@ -12,7 +12,7 @@ path = "group.rs"
 crate-type = ["cdylib"]
 
 [dependencies]
-jotkit = { path = "screen/runtime", features = ["observe-preview"] }
+jotkit = { path = "@runtime@", features = ["observe-preview"] }
 
 [profile.release]
 strip = true

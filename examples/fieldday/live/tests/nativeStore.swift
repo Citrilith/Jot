@@ -1,7 +1,7 @@
 // Headless tests. Link with the same JotValue and FielddayStore as the app.
 import Foundation
 
-@main
+@main @MainActor
 enum NativeStoreRegression {
     static let event = String(repeating: "a", count: 48)
     static let base: JotValue = .object([
@@ -34,6 +34,26 @@ enum NativeStoreRegression {
         rejects { _ = try open("desk", "../other-device") }
 
         var store = try open()
+        func snapshot(_ event: JotValue, _ cursor: Int) -> JotValue {
+            .object(["cursor": .int(cursor), "value": .object([
+                "events": .array([event]), "tickets": .array([]), "id": .string("desk"), "organizer": .bool(true),
+            ])])
+        }
+        func receipt(_ item: JotValue, _ latest: JotValue, applied: Bool = false) throws -> FielddayStore.Decision {
+            let cursor = latest["version"].integer!
+            return try store.receipt(item, snapshot: snapshot(latest, cursor),
+                                     answer: .object(["applied": .bool(applied), "cursor": .int(cursor)]))
+        }
+        // Feed the real server shape into the linked Rust model. A returned
+        // send plan never modifies the saved queue by itself.
+        func check(_ latest: JotValue, applied: Bool = false, visible: Int = 1) throws {
+            let plan = try receipt(store.next!, latest, applied: applied)
+            precondition(!plan.send)
+            try store.persist(plan, observed: latest["version"].integer!, visible: visible)
+        }
+        let firstDelay = try store.retryDelay(failures: 0)
+        let cappedDelay = try store.retryDelay(failures: 6)
+        precondition(firstDelay == 1000 && cappedDelay == 30000)
         let extra: [String: JotValue] = [
             "tickets": .array([.string("PRIVATE")]), "token": .string("PRIVATE"),
             "email": .string("PRIVATE"), "taken": .int(3), "arrived": .int(2),
@@ -63,22 +83,27 @@ enum NativeStoreRegression {
         store = try open()
         precondition(store.next == first && store.next?["command"]["kind"] == .string("edit"))
         precondition(first["command"]["category"] == base["kind"] && first["command"]["name"] == .string(""))
-        let send = try store.rebase(first, events: .array([base]), visible: 1)
-        precondition(send)
+        let send = try receipt(first, base)
+        precondition(send.send && send.cursor == 1)
+        rejects { _ = try store.commit(send, reply: snapshot(base, 2)) }
+        let staleReply = try store.commit(send, reply: .object([
+            "error": .object(["code": .string("stale-version"), "message": .string("Changed")]),
+        ]))
+        try store.persist(staleReply, observed: 1, visible: 1)
+        precondition(store.next == first)
         let revision2 = changing(base, ["title": .string("Walk"), "version": .int(2)])
-        let retry = try store.rebase(first, events: .array([revision2]), visible: 1)
-        precondition(!retry)
+        try check(revision2)
         let rebased = store.next!
         precondition(first["request"] != rebased["request"] && rebased["original"] == draft)
         precondition(rebased["command"]["place"] == .string("Gallery"))
         precondition(rebased["command"]["title"] == .string("Walk"))
         precondition(rebased["command"]["version"] == .int(2))
-        store.accept(first, visible: 1)
-        rejects { try store.rebase(rebased, events: .array([base]), visible: 1) }
+        rejects { _ = try receipt(first, revision2, applied: true) }
+        rejects { _ = try receipt(rebased, base) }
         store = try open()
         precondition(store.next == rebased)
         let same = changing(revision2, ["version": .int(3), "place": .string("Gallery")])
-        try store.rebase(rebased, events: .array([same]), visible: 1)
+        try check(same)
         precondition(store.next == nil && store.props["received"] == draft)
         store.leaveEditor()
         print("PASS  A confirmed stale edit rebases atomically, ignores late replies and converges without a duplicate")
@@ -89,13 +114,21 @@ enum NativeStoreRegression {
             store.capture(entry)
             try store.enqueue(entry)
         }
-        try store.rebase(store.next!, events: .array([same]), visible: 1)
+        try check(same)
         let moved = changing(same, ["version": .int(4), "place": .string("Terrace")])
-        try store.rebase(store.next!, events: .array([moved]), visible: 1)
+        try check(moved)
         store = try open()
         precondition(store.props["deliveries"]!.values[0]["reason"].text.contains("overlap"))
         precondition(store.next?["id"] == .int(2))
-        store.accept(store.next!, visible: 1)
+        let blocked = try Data(contentsOf: file)
+        try Data("temporarily unavailable".utf8).write(to: file)
+        precondition(store.next == nil && !store.durable)
+        try blocked.write(to: file)
+        store.capture(both)
+        precondition(store.durable && store.next?["id"] == .int(2))
+        precondition(store.props["deliveries"]!.values[0]["reason"].text.contains("overlap"))
+        print("PASS  Storage recovery retains a blocked draft and keeps the next delivery eligible")
+        try check(second, applied: true)
         precondition(store.props["received"] == .null && store.props["saved"] == .array([both]))
         store.capture(both)
         precondition(!store.props["deliveries"]!.values.isEmpty)
@@ -133,11 +166,46 @@ enum NativeStoreRegression {
         let creation = store.next!
         precondition(creation["command"]["kind"] == .string("create"))
         precondition(creation["command"]["title"] == .string("Festival"))
-        store.accept(creation, visible: 0)
-        store.accept(store.next!, visible: 0)
+        let createPlan = try receipt(creation, base)
+        precondition(createPlan.send)
+        let created = changing(base, ["id": .int(3), "title": .string("Festival")])
+        let afterCreate = try store.commit(createPlan, reply: snapshot(created, 2))
+        rejects { try store.persist(afterCreate, observed: 1, visible: 0) }
+        precondition(store.next == creation && store.props["received"] == .null)
+        try store.persist(afterCreate, observed: 2, visible: 0)
+        rejects { try store.persist(afterCreate, observed: 2, visible: 0) }
+        try check(second, applied: true, visible: 0)
         precondition(store.props["received"] == create && !store.hasQueued)
         store.leaveEditor()
         print("PASS  New sessions require complete input and visible confirmations stay pinned")
+
+        // Handwritten v1 disk rows omitted the ID at the revision level.
+        // A restored rebase must retain its original request and only send
+        // the merged content, even when the original version is now stale.
+        let legacyID = "17C51231-A07A-47A0-8A85-44F666921E19"
+        let legacyOriginal: JotValue = .object(["base": base, "local": draft["local"]])
+        let legacyChange: JotValue = .object([
+            "base": revision2, "local": changing(revision2, ["place": .string("Gallery")]),
+        ])
+        let legacy: JotValue = .object([
+            "schema": .int(1), "event": .string(event), "account": .string("desk"),
+            "program": .array([revision2]), "drafts": .array([legacyOriginal]),
+            "queue": .array([.object(["request": .string(legacyID), "original": legacyOriginal,
+                                      "change": legacyChange, "reason": .string("")])]),
+        ])
+        let bytes = try JSONEncoder().encode(legacy)
+        try bytes.write(to: file)
+        store = try open()
+        let untouched = try Data(contentsOf: file)
+        precondition(untouched == bytes && store.next?["request"] == .string(legacyID))
+        precondition(store.next?["command"] == rebased["command"])
+        let delayed = try store.receipt(store.next!, snapshot: snapshot(revision2, 2),
+                                        answer: .object(["applied": .bool(true), "cursor": .int(3)]))
+        rejects { try store.persist(delayed, observed: 2, visible: 1) }
+        try store.persist(delayed, observed: 3, visible: 1)
+        precondition(store.next == nil && store.props["received"] == draft)
+        store.leaveEditor()
+        print("PASS  Legacy iOS v1 rebase and delayed receipt survive upgrade without changing the request")
 
         let stale = try open()
         store.capture(draft)
@@ -150,9 +218,9 @@ enum NativeStoreRegression {
         store = try open()
         precondition(store.next?["original"] == draft)
         let intact = try Data(contentsOf: file)
-        let inFlight = store.next!
+        let inFlight = try receipt(store.next!, base, applied: true)
         try Data("not an image".utf8).write(to: file)
-        store.accept(inFlight, visible: 1)
+        rejects { try store.persist(inFlight, observed: 1, visible: 1) }
         precondition(!store.durable && store.next == nil && store.props["received"] == .null)
         rejects { _ = try open() }
         try intact.write(to: file)
@@ -170,8 +238,10 @@ enum NativeStoreRegression {
         other.capture(another)
         try store.clear()
         precondition(suspended.next == nil, "A stale window could send an edit cleared on sign-out")
-        let released = try suspended.rebase(scheduled, events: .array([base]), visible: 1)
-        precondition(!released)
+        rejects {
+            _ = try suspended.receipt(scheduled, snapshot: snapshot(base, 1),
+                                      answer: .object(["applied": .bool(false), "cursor": .int(1)]))
+        }
         let unchanged = try open("studio")
         precondition(unchanged.props["saved"] == .array([another]))
         precondition(!FileManager.default.fileExists(atPath: file.path))
