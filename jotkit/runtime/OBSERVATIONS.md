@@ -22,6 +22,14 @@ Mount without other load or write handlers, forward the group's `onResponse` to 
 - `write({request, command, signal})` receives a fresh request UUID. Bind it to the owner and command on the server. A confirmed full snapshot with its cursor supplies the next watch, avoiding a redundant fetch. Return `{error:{code,message}}` for a confirmed refusal. Throw for an unknown outcome. The adapter rechecks the server after a refusal or uncertain result, without an automatic write replay.
 - `onStatus` receives `connecting`, `live`, `saving`, `offline` or `error`. Revoke an expired session in the host even if the HTTP response has no body. Keep the current authenticated snapshot visible during a transient interruption only while the same owner is still authorized.
 
+## Interrupted connections
+
+Call `wire.setOnline(false)` to suspend polling in one adapter. It aborts pending reads and ignores their late results. Provide the optional `offlineError` in the error shape declared by the service. This lets the adapter decline a new write locally before it reaches the transport, including during revalidation. A write already dispatched has an uncertain outcome and must be reconciled. Disposing a host must not hand its outstanding command to the next session.
+
+Call `wire.setOnline(true)` or `wire.retry()` to check the last accepted cursor or obtain a new snapshot. Wait for `live` before offering publication. A browser's online event alone cannot establish that the server is current. JotWire does not queue writes for later delivery. The host owns its draft policy and any durable receipt lookup.
+
+A matching server receipt can resolve an interrupted request after the authoritative state is installed. Keep the server request UUID associated with the original local write token. Call `group.acknowledgeWrite(screen, localRequest)` with that original runtime token to clear the matching uncertain warning. This does not change the model, release a watch or confirm a pending write. An unrelated receipt, a new owner or a later validation error leaves this operation with nothing to clear.
+
 ## Boundaries
 
 The preview permits 16 observations per group, 64 KiB per reconstructed JSON value, 64 fields per patch and nonnegative JavaScript-safe integer cursors. Scope and layout names use 1–96 ASCII letters, digits or `.-_:/`. A trusted adapter must also limit inbound frames, parsing and queued work. A new observation needs a pending read, including after a write. Independent observed resources commit separately.

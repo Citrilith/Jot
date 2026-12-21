@@ -844,7 +844,24 @@ function mountView(root, send, options, group, matched) {
   }) : null
   observer?.observe(container)
   // The host's generic persistence key has no account partition.
-  if (group) group.publish = (message, frame) => apply(message, false, frame)
+  if (group) {
+    let uncertain
+    group.publish = (message, frame) => {
+      const result = apply(message, false, frame)
+      if (message.op === 'uncertain' && frame.actionError?.code === 'write-uncertain' && error.firstChild) {
+        uncertain = {request:message.request, node:error.firstChild}
+      } else if (uncertain?.node !== error.firstChild) uncertain = undefined
+      return result
+    }
+    // A late receipt may only clear its own message, even if a newer
+    // failure has the same text. This never mutates the model or its watch.
+    group.acknowledgeWrite = request => {
+      if (disposed || !uncertain || uncertain.request !== request || uncertain.node !== error.firstChild) return false
+      uncertain = undefined
+      error.textContent = ''
+      return true
+    }
+  }
   const initial = matched?.initial ?? group?.initial ?? (storage && key ? send({ op: 'view' }) : undefined)
   if (storage && key && !initial?.session) {
     let code = 'unavailable'

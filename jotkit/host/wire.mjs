@@ -9,18 +9,26 @@
  * The request UUID is a server deduplication key, separate from the local
  * model token. Scope is a fresh opaque label, never a session credential.
  *
+ * setOnline(false) stops polling immediately. setOnline(true) or retry()
+ * checks the last accepted cursor before reporting live. Supply offlineError
+ * matching the service's error type to decline new commands locally until
+ * the check succeeds. A dispatched command always has an uncertain outcome
+ * if the connection drops. No command is queued for later delivery.
+ *
  * Mount without load/write handlers. Forward the group's onResponse to sync,
  * and dispose before replacing the signed-in owner or unmounting the group.
  */
 export function observeGroup(group, {
-  screen, resource, scope, layout, read, write, onStatus, interval = 500,
+  screen, resource, scope, layout, read, write, onStatus, interval = 500, offlineError,
 }) {
   if (!screen || !resource || ![scope,layout].every(validLabel) ||
+      (offlineError !== undefined && !rejection({error:offlineError})) ||
       typeof read !== 'function' || !Number.isSafeInteger(interval) || interval <= 0) {
     throw new TypeError('Invalid observation settings.')
   }
   let generation, state, timer, pending, lastWrite
   let stopped = false, publishing = false, failures = 0, cursor = -1
+  let suspended = false, verified = false
 
   function status(next) {
     if (!stopped && state !== next) {
@@ -70,6 +78,8 @@ export function observeGroup(group, {
     pending = undefined
     old?.controller.abort()
     if (!next || stopped || pending || task()?.key !== next.key) return
+    if (suspended && !next.command) return
+    if (next.initial) verified = false
     if (next.initial && next.initial.args?.length !== 0) return status('error')
     // An adapter can attach to an already established watch. A command may
     // interrupt the first poll, so retain that committed revision now.
@@ -77,7 +87,10 @@ export function observeGroup(group, {
     // A model rejecting even the uncertain transition must not cause a
     // second delivery of the same command with a new server-side identity.
     if (next.command && lastWrite === next.command.request) return status('error')
-    pending = {...next, controller:new AbortController()}
+    // Capture eligibility now. An online signal between launch and the
+    // dispatch microtask must never turn an offline edit into a queued write.
+    const blocked = next.command && (suspended || (offlineError && !verified))
+    pending = {...next, blocked, controller:new AbortController()}
     void run(pending)
   }
 
@@ -115,8 +128,9 @@ export function observeGroup(group, {
     await Promise.resolve()
     if (!active(job)) return
     const {command, row, controller:{signal}} = job
+    if (job.blocked) return interruptWrite(job)
     if (command) status('saving')
-    else if (!row && !failures) status('connecting')
+    else if (!verified && !failures) status('connecting')
     if (!active(job)) return
     let failure, reply
     try {
@@ -131,6 +145,20 @@ export function observeGroup(group, {
       failure = 'offline'
     }
     if (!active(job)) return
+    finish(job,reply,failure)
+  }
+
+  function interruptWrite(job) {
+    // Only an operation which never reached the transport is known to
+    // have failed. Otherwise roll back transient state and re-read.
+    const unsent = lastWrite !== job.command.request
+    lastWrite = job.command.request
+    if (unsent && offlineError) finish(job,{error:offlineError})
+    else finish(job,undefined,'offline')
+  }
+
+  function finish(job,reply,failure) {
+    const {command} = job
     // Publishing synchronously calls onResponse. Only reschedule from the
     // final committed frame, after the watch has been retired or replaced.
     publishing = true
@@ -162,7 +190,9 @@ export function observeGroup(group, {
       pending = undefined
     }
     if (stopped) return
+    if (suspended) return sync()
     const next = task()
+    verified = !failure && Boolean(next?.row)
     if (failure && !command && next?.key === job.key) {
       const delay = Math.max(1000,interval) * 2 ** Math.min(failures++,5)
       schedule(next.key,Math.min(delay,30000))
@@ -176,7 +206,29 @@ export function observeGroup(group, {
   }
 
   function retry() {
+    if (stopped) return
+    suspended = false
+    // A sleeping tab can miss the offline event. An explicit check is a
+    // revalidation boundary for hosts which opt in to the typed refusal.
+    if (offlineError) verified = false
     cancelTimer()
+    sync()
+  }
+
+  function setOnline(value) {
+    if (stopped) return
+    if (typeof value !== 'boolean') throw new TypeError('Expected a connectivity flag.')
+    if (value) return retry()
+    suspended = true
+    verified = false
+    cancelTimer()
+    if (pending && !publishing) {
+      const job = pending
+      job.controller.abort()
+      if (job.command && active(job)) interruptWrite(job)
+      else if (pending === job) pending = undefined
+    }
+    status('offline')
     sync()
   }
 
@@ -188,12 +240,21 @@ export function observeGroup(group, {
     pending = undefined
     flight?.controller.abort()
     // A later adapter may reuse the group. Never replay an interrupted POST.
-    if (flight?.command && lastWrite === flight.command.request && task()?.key === flight.key) {
-      group.request({op:'uncertain',request:lastWrite})
+    if (flight?.command && task()?.key === flight.key) {
+      const {request} = flight.command
+      if (lastWrite === request || (flight.blocked && !offlineError)) {
+        group.request({op:'uncertain',request})
+      } else if (offlineError) {
+        // A tab can lose its transport before run() gets its turn.
+        // Retire the token before a new mount can observe and send it.
+        const result = group.request({op:'decline',request,error:offlineError})
+        if (!result.ok && task()?.key === flight.key) group.request({op:'uncertain',request})
+        else if (!task() && group.value.session.generation === generation) group.refresh(screen,resource)
+      }
     }
   }
 
-  return {sync,retry,dispose}
+  return {sync,retry,setOnline,dispose}
 }
 
 const record = v => v !== null && typeof v === 'object' && !Array.isArray(v)

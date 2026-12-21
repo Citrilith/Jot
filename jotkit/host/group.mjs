@@ -101,7 +101,7 @@ export function coordinate(mountView, roots, send, options) {
         offline:options.offline, parts:options.parts, describeError:options.describeError,
         width:options.width && (()=>options.width(id,element)),
       }, child)
-      live.set(id, {control,publish:child.publish})
+      live.set(id, {control,publish:child.publish,acknowledgeWrite:child.acknowledgeWrite})
     }
     sync(frame)
   } catch (error) {
@@ -115,6 +115,7 @@ export function coordinate(mountView, roots, send, options) {
     refresh(screen, resource, revision = frame.screens[screen]?.revision) {
       return request({op:'screen',screen,message:{op:'refresh',resource,revision}})
     },
+    acknowledgeWrite: (screen,request) => live.get(screen)?.acknowledgeWrite(request) ?? false,
     retryLoads: () => loads?.retryFailed(),
     resize: () => { for (const {control} of live.values()) control.resize() },
     dispose,
