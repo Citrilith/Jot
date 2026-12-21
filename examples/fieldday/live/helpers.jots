@@ -25,3 +25,40 @@ export let sizes: Choice[] = [{value:1,label:"1 seat"}, {value:6,label:"6 seats"
 export fn filled(value: String) -> Validation {
   if value.trim().length == 0 { return Err("Enter a value before continuing.") }
 }
+
+export type Revision = { id: Int, base: Edit, local: Edit }
+export type Connection = { connected: Bool, durable: Bool, saved: Revision[], received: Revision? }
+export type Difference = { id: String, label: String, original: String, local: String, shared: String }
+
+export fn compare(base: Edit, draft: Edit, shared: Edit) -> Difference[] {
+  let fields: Difference[] = [
+    {id:"title", label:"Session title", original:base.title, local:draft.title, shared:shared.title},
+    {id:"place", label:"Location", original:base.place, local:draft.place, shared:shared.place},
+    {id:"time", label:"Start time", original:base.time, local:draft.time, shared:shared.time},
+    {id:"kind", label:"Category", original:base.kind, local:draft.kind, shared:shared.kind},
+    {id:"seats", label:"Capacity", original:toString(base.seats), local:toString(draft.seats), shared:toString(shared.seats)},
+    {id:"detail", label:"Description", original:base.detail, local:draft.detail, shared:shared.detail}
+  ]
+  fields.filter(f => f.shared != f.original && f.local != f.shared)
+}
+
+%% Keep local changes unless only the server changed that field or the
+%% organizer explicitly selected the other version.
+export fn combine(base: Edit, draft: Edit, shared: Edit, useShared: String[]) -> Edit {
+  {
+    id:shared.id, version:shared.version,
+    title:if base.title == draft.title || useShared.some(k => k == "title") { shared.title } else { draft.title },
+    place:if base.place == draft.place || useShared.some(k => k == "place") { shared.place } else { draft.place },
+    time:if base.time == draft.time || useShared.some(k => k == "time") { shared.time } else { draft.time },
+    kind:if base.kind == draft.kind || useShared.some(k => k == "kind") { shared.kind } else { draft.kind },
+    seats:if base.seats == draft.seats || useShared.some(k => k == "seats") { shared.seats } else { draft.seats },
+    detail:if base.detail == draft.detail || useShared.some(k => k == "detail") { shared.detail } else { draft.detail }
+  }
+}
+
+export fn asEdit(id: Int, version: Int, title: String, place: String, time: String, kind: String, seats: Int, detail: String) -> Edit {
+    { id, version, title, place, time, kind, seats, detail }
+  }
+export fn mark(base: Edit, local: Edit) -> Revision {
+    { id:base.id, base, local }
+  }

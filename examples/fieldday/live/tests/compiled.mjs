@@ -76,6 +76,11 @@ test('two compiled Fieldday sessions contest one seat and the loser can reuse th
     })
     t.after(()=>{wire.dispose();group.dispose();window.close()})
     group.changeSession(true)
+    const ready = group.request({op:'screen',screen:'fieldday',message:{
+      op:'props',revision:group.value.screens.fieldday.revision,
+      values:{connected:true,durable:true,saved:[],received:null},
+    }})
+    assert.equal(ready.ok,true)
     wire.sync()
     await settled.promise
     const part = name=>root.querySelector('[data-part="'+name+'"]')
@@ -129,4 +134,67 @@ test('two compiled Fieldday sessions contest one seat and the loser can reuse th
   assert.equal(other.part('number').textContent,'FD-109')
   assert.equal(fullReads,3,'confirmations must not reread the whole board')
   assert.ok(other.part('pass').textContent.includes(other.account+'@example.test'))
+})
+
+test('an offline organizer draft merges against the exact reviewed version',async t=>{
+  const model=await openModel(readFileSync(new URL('../build/public/fieldday.wasm',import.meta.url)))
+  t.after(()=>model.close())
+  const seed=JSON.parse(readFileSync(new URL('../seed.json',import.meta.url)))
+  const shared={...seed.events[0],version:1,taken:2,arrived:1}
+  const board={id:'studio',name:'Studio',organizer:true,events:[shared],tickets:[]}
+  let frame=model({op:'view'})
+  function send(m) {
+    frame=model(m)
+    assert.equal(frame.ok,true,JSON.stringify(frame.error))
+  }
+  function local(payload) {
+    send({op:'screen',screen:'fieldday',message:{...payload,revision:frame.screens.fieldday.revision}})
+  }
+  const props=(connected,saved)=>local({op:'props',values:{connected,durable:true,saved,received:null}})
+  function lookup(match,n=frame.screens.fieldday.view) {
+    if (match(n)) return n
+    for (const node of n.children??[]) {
+      const result=lookup(match,node)
+      if (result) return result
+    }
+  }
+  const part=name=>lookup(n=>n.attrs?.part===name)
+  const field=name=>lookup(n=>n.attrs?.name===name)
+  const press=name=>local({op:'press',event:part(name).on.press.event})
+  const change=(name,value)=>local({op:'edit',field:field(name).field,value})
+  const publish=()=>local({op:'submit',form:part('createForm').form})
+  const refresh=()=>send({op:'update',watch:frame.observations[0].watch,cursor:shared.version,value:board})
+  send({op:'session',active:true,revision:frame.revision})
+  props(true,[])
+  send({op:'observe',generation:frame.session.generation,scope:'local',layout:'festival-v1',
+    request:frame.reads[0].request,cursor:1,value:board})
+  press('organize')
+  press('editSession')
+  props(false,[])
+  change('venue','Patio')
+  change('description','Local instructions')
+  const row=part('draftBack').on.press.args[0]
+  assert.equal(row.local.place,'Patio')
+  assert.equal(row.base.place,'Eastbank Landing')
+  assert.equal(part('publish').attrs.disabled,true)
+  publish()
+  assert.equal(frame.writes.length,0)
+  Object.assign(shared,{version:2,place:'Studio',title:'Updated program'})
+  refresh()
+  props(true,[row])
+  assert.equal(part('merge').attrs.disabled,true)
+  press('mine')
+  assert.equal(part('merge').attrs.disabled,false)
+  Object.assign(shared,{version:3,place:'Annex'})
+  refresh()
+  assert.equal(part('merge').attrs.disabled,true,'a new version requires a fresh choice')
+  press('theirs')
+  press('merge')
+  assert.equal(field('venue').attrs.value,'Annex')
+  assert.equal(field('title').attrs.value,'Updated program')
+  assert.equal(field('description').attrs.value,'Local instructions')
+  assert.equal(frame.writes.length,0)
+  publish()
+  assert.equal(frame.writes.length,1)
+  assert.equal(frame.writes[0].args[0].version,3)
 })

@@ -24,7 +24,8 @@
     <div class="people">
       <button data-account="rowan"><span class="avatar">R</span><span><strong>Rowan</strong>Guest</span></button>
       <button data-account="mira"><span class="avatar">M</span><span><strong>Mira</strong>Guest</span></button>
-      <button data-account="desk"><span class="avatar"></span><span><strong>Organizer</strong>Manage sessions and guests</span></button>
+      <button data-account="desk"><span class="avatar"></span><span><strong>Organizer</strong>Event desk</span></button>
+      <button data-account="studio"><span class="avatar">S</span><span><strong>Studio</strong>Second organizer</span></button>
     </div>
     <p id="error" role="alert"></p>
     <p class="hint">These profiles share one local event. Anyone with access can choose a profile. Use sample details only.</p>
@@ -35,7 +36,8 @@
       <div>
         <strong id="who"></strong>
         <span id="status" role="status"></span>
-        <button id="retry" hidden>Retry</button>
+        <button id="pause" hidden title="Pause JotWire in this tab only">Work offline</button>
+        <button id="retry" hidden>Reconnect</button>
         <a href="/" target="_blank" rel="noopener">New tab <span aria-hidden="true">↗</span></a>
         <button id="logout">Sign out</button>
       </div>

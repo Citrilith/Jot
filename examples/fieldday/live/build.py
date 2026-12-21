@@ -1,6 +1,7 @@
 """Build the JotWire preview and serve it only on the loopback interface."""
 import argparse
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,21 @@ import sys
 root = Path(__file__).resolve().parent
 sys.path.insert(0, str(root.parent))
 from artwork import variables, assets
+
+def write_worker(public, modules, scripts):
+    # Use the current build graph. A previous build can leave obsolete
+    # modules in public/, and session data never belongs in this list.
+    files = ['index.html', 'index.css', 'focus.js', 'fieldday.wasm', *scripts]
+    files.extend('host/' + name for name in sorted(modules))
+    assets = {}
+    for file in files:
+        digest = hashlib.sha256((public/file).read_bytes()).digest()
+        path = '/' if file == 'index.html' else '/' + file
+        assets[path] = 'sha256-' + base64.b64encode(digest).decode()
+    source = (root/'offline-worker.js').read_text().replace('__ASSETS__',json.dumps(assets))
+    version = hashlib.sha256(source.encode()).hexdigest()
+    (public/'offline-worker.js').write_text(source.replace('__VERSION__',version))
+
 
 def build(offline=False):
     out = root/'build'
@@ -66,8 +82,13 @@ def build(offline=False):
         style += sheet.read_text() + '\n'
     (public/'index.css').write_text(style)
     (public/'index.html').write_text((root/'shell.html').read_text().replace('FIELD_ICON',assets['mark']))
-    shutil.copyfile(root/'client.mjs',public/'client.mjs')
+    scripts = ['client.mjs']
+    if (root/'draft.mjs').is_file():
+        scripts.append('draft.mjs')
+    for name in scripts:
+        shutil.copyfile(root/name,public/name)
     shutil.copyfile(root.parent/'host/focus.js',public/'focus.js')
+    write_worker(public, seen, scripts)
     return copy, public
 
 if __name__ == '__main__':

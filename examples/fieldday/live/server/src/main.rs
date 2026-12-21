@@ -1,4 +1,4 @@
-//! Loopback-only playground for the three Fieldday sample accounts.
+//! Loopback-only playground for the Fieldday sample accounts.
 //! Selecting a demo identity is deliberately public. Never expose this as a
 //! production login service. Sessions and credentials stay out of the board.
 mod festival;
@@ -107,7 +107,7 @@ async fn login(State(app): State<App>, body: Body<Login>) -> Result<Response> {
         (account, now + Duration::from_secs(12 * 3600)),
     );
     Ok(
-        Json(json!({"name":account.name(),"organizer":account==Account::Desk,"token":token}))
+        Json(json!({"name":account.name(),"organizer":account.organizer(),"token":token}))
             .into_response(),
     )
 }
@@ -136,6 +136,20 @@ async fn snapshot(
         }
     }
     Ok(Json(state.snapshot(user)).into_response())
+}
+
+// Read-only lookup for a possibly lost reply. False means no commit at
+// this cursor. A request still in flight may commit later.
+async fn receipt(
+    State(app): State<App>,
+    headers: HeaderMap,
+    body: Body<Commit>,
+) -> Result<Response> {
+    let db = app.db.lock().map_err(|_| BUSY)?;
+    let user = db.account(&headers)?;
+    let state = &db.store.current;
+    let applied = state.applied(user, &body.map_err(|_| BAD)?.0)?;
+    Ok(Json(json!({"applied":applied,"cursor":state.cursor})).into_response())
 }
 
 async fn commit(
@@ -239,6 +253,7 @@ fn routes(host: String, site: PathBuf, store: Store) -> Router {
         .route("/logout", post(logout))
         .route("/snapshot", get(snapshot))
         .route("/commit", post(commit))
+        .route("/receipt", post(receipt))
         .fallback(get(file))
         .layer(DefaultBodyLimit::max(8 * 1024))
         .layer(middleware::from_fn_with_state(app.clone(), guard))

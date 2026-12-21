@@ -56,7 +56,7 @@ async fn call(app: &Router, path: &str, bearer: &str, body: Option<Value>) -> (u
 async fn enter(app: &Router, id: &str) -> String {
     let (status, body) = call(app, "/login", "", Some(json!({"account":id}))).await;
     assert_eq!(status, 200);
-    assert_eq!(body["organizer"], id == "desk");
+    assert_eq!(body["organizer"], matches!(id, "desk" | "studio"));
     body["token"].as_str().unwrap().to_owned()
 }
 
@@ -420,4 +420,201 @@ async fn a_link_to_the_demo_can_open_but_another_site_cannot_post() {
             .unwrap();
         assert_eq!(app.clone().oneshot(req).await.unwrap().status(), expect);
     }
+}
+
+#[tokio::test]
+async fn reconnect_order_selects_one_edit_and_receipts_are_private_to_each_organizer() {
+    for (first, second) in [("desk", "studio"), ("studio", "desk")] {
+        let folder = Fixture::new();
+        let app = folder.app();
+        let a = enter(&app, first).await;
+        let b = enter(&app, second).await;
+        let change = |user: &str, version| {
+            let mut input = schedule("session-edit", 1, version, 12);
+            input.command.place = user.to_owned();
+            json!(input)
+        };
+        for (who, token) in [(first, &a), (second, &b)] {
+            let (_, board) = call(&app, "/snapshot", token, None).await;
+            assert_eq!(board["value"]["id"], who);
+            assert_eq!(board["value"]["organizer"], true);
+            assert_eq!(board["value"]["events"][0]["version"], 1);
+            assert_eq!(board["value"]["tickets"].as_array().unwrap().len(), 7);
+        }
+        // Both editors started at version 1. Only the first save commits.
+        let (_, saved) = call(&app, "/commit", &a, Some(change(first, 1))).await;
+        assert_eq!(saved["value"]["events"][0]["version"], 2);
+        let (code, error) = call(&app, "/commit", &b, Some(change(second, 1))).await;
+        assert_eq!((code, &error["code"]), (409, &json!("stale-version")));
+        for (token, applied) in [(&a, true), (&b, false)] {
+            assert_eq!(
+                call(&app, "/receipt", token, Some(change(first, 1))).await,
+                (200, json!({"applied":applied,"cursor":2}))
+            );
+        }
+        // Same request key, different authorized owner after explicit review.
+        let (_, merged) = call(&app, "/commit", &b, Some(change(second, 2))).await;
+        assert_eq!(merged["value"]["events"][0]["place"], second);
+        assert_eq!(merged["cursor"], 3);
+        drop(app);
+        let app = folder.app();
+        let a = enter(&app, first).await;
+        let b = enter(&app, second).await;
+        let before = fs::read(folder.path()).unwrap();
+        // A lost receipt is still positive after another edit and restart.
+        for (token, original) in [(&a, change(first, 1)), (&b, change(second, 2))] {
+            assert_eq!(
+                call(&app, "/receipt", token, Some(original)).await,
+                (200, json!({"applied":true,"cursor":3}))
+            );
+        }
+        for route in ["/receipt", "/commit"] {
+            let (code, error) = call(&app, route, &a, Some(change(second, 2))).await;
+            assert_eq!((code, &error["code"]), (409, &json!("request-reused")));
+        }
+        let (_, replay) = call(&app, "/commit", &a, Some(change(first, 1))).await;
+        assert_eq!(replay["cursor"], 3);
+        assert_eq!(replay["value"]["events"][0]["place"], second);
+        assert_eq!(replay["value"]["events"][0]["version"], 3);
+        assert_eq!(fs::read(folder.path()).unwrap(), before);
+    }
+}
+
+#[tokio::test]
+async fn studio_has_organizer_access_and_cannot_claim_a_guest_ticket() {
+    let folder = Fixture::new();
+    let app = folder.app();
+    let studio = enter(&app, "studio").await;
+    let guest = enter(&app, "mira").await;
+    let booking = json!(book("ticket", 1, "mira@example.test"));
+    assert_eq!(
+        call(&app, "/commit", &studio, Some(booking.clone()))
+            .await
+            .0,
+        403
+    );
+    assert_eq!(
+        call(&app, "/commit", &guest, Some(booking.clone())).await.0,
+        200
+    );
+    let (_, board) = call(&app, "/snapshot", &studio, None).await;
+    assert_eq!(board["value"]["name"], "Studio");
+    assert_eq!(board["value"]["tickets"][7]["mine"], false);
+    assert_eq!(
+        call(&app, "/receipt", &studio, Some(booking)).await,
+        (200, json!({"cursor":2,"applied":false}))
+    );
+    for kind in ["checkin", "undo", "cancel"] {
+        let input = json!(command(kind, kind, 108));
+        let expected = if kind == "cancel" { 403 } else { 200 };
+        assert_eq!(
+            call(&app, "/commit", &studio, Some(input)).await.0,
+            expected
+        );
+    }
+    for (kind, version) in [("pause", 1), ("open", 2)] {
+        let mut cmd = command(kind, kind, 1);
+        cmd.command.version = version;
+        assert_eq!(
+            call(&app, "/commit", &studio, Some(json!(cmd))).await.0,
+            200
+        );
+    }
+    assert_eq!(
+        call(
+            &app,
+            "/commit",
+            &studio,
+            Some(json!(schedule("new", 0, 0, 12)))
+        )
+        .await
+        .0,
+        200
+    );
+}
+
+#[tokio::test]
+async fn receipt_lookup_never_mutates_or_reveals_another_accounts_changes() {
+    let folder = Fixture::new();
+    let app = folder.app();
+    let guest = enter(&app, "rowan").await;
+    let other = enter(&app, "mira").await;
+    let body = || Some(json!(book("lost", 1, "guest@example.test")));
+    assert_eq!(call(&app, "/receipt", "", body()).await.0, 401);
+    assert_eq!(
+        call(&app, "/receipt", &guest, body()).await,
+        (200, json!({"applied":false,"cursor":1}))
+    );
+    assert!(!folder.path().exists());
+    assert_eq!(
+        call(&app, "/receipt", &guest, Some(json!({"request":"lost"})))
+            .await
+            .0,
+        400
+    );
+    assert_eq!(
+        call(
+            &app,
+            "/receipt",
+            &guest,
+            Some(json!(command("", "book", 1)))
+        )
+        .await
+        .0,
+        422
+    );
+    assert_eq!(call(&app, "/commit", &guest, body()).await.0, 200);
+    for (token, applied) in [(&guest, true), (&other, false)] {
+        assert_eq!(
+            call(&app, "/receipt", token, body()).await,
+            (200, json!({"applied":applied,"cursor":2}))
+        );
+    }
+    assert_eq!(call(&app, "/logout", &guest, Some(json!({}))).await.0, 204);
+    assert_eq!(call(&app, "/receipt", &guest, body()).await.0, 401);
+}
+
+#[test]
+fn a_recovered_board_must_not_reset_versions_or_accept_malformed_receipts() {
+    let folder = Fixture::new();
+    let mut db = folder.open();
+    db.commit(Desk, schedule("saved", 1, 1, 12)).unwrap();
+    let board = json!(db.current);
+    drop(db);
+    let mut missing_version = board.clone();
+    missing_version["events"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("version");
+    let mut bad_receipt = board.clone();
+    bad_receipt["receipts"]["Desk/saved"] = json!("corrupt");
+    let mut wrong_owner = board.clone();
+    wrong_owner["receipts"] = json!({"unknown/saved":"0".repeat(64)});
+    let mut organizer_owner = board.clone();
+    organizer_owner["tickets"][0]["owner"] = json!("studio");
+    for (name, value) in [
+        ("missing version", missing_version),
+        ("bad receipt", bad_receipt),
+        ("unknown owner", wrong_owner),
+        ("organizer owner", organizer_owner),
+    ] {
+        let bytes = serde_json::to_vec(&value).unwrap();
+        fs::write(folder.path(), &bytes).unwrap();
+        assert!(Store::open(folder.path()).is_err(), "{name} was accepted");
+        assert_eq!(fs::read(folder.path()).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn stale_edits_surface_a_conflict_before_revalidating_against_a_changed_program() {
+    let folder = Fixture::new();
+    let mut db = folder.open();
+    db.commit(Desk, schedule("change", 1, 1, 12)).unwrap();
+    let mut stale = schedule("old", 1, 1, 12);
+    stale.command.title = "Botanical block printing".into();
+    assert_eq!(db.commit(Desk, stale).unwrap_err().1, "stale-version");
+    let mut invalid = schedule("bad", 0, 2, 12);
+    invalid.command.title = "Not an edit".into();
+    assert_eq!(db.commit(Desk, invalid).unwrap_err().1, "invalid");
+    assert_eq!(db.current.cursor, 2);
 }
