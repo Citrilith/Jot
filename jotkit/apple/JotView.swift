@@ -269,6 +269,93 @@ struct JotItems: View {
     }
 }
 
+// The IR uses the same inline item nodes for list entries and table cells.
+// Keep the original keyed paths when a row moves or the headers change.
+struct JotTableRows {
+    struct Cell: Identifiable {
+        let item: JotNode
+        let heading: String?
+        var id: String { item.id }
+    }
+    struct Row: Identifiable {
+        let id: String
+        let cells: [Cell]
+    }
+    let headers: [JotNode]
+    let entries: [Row]
+
+    init(_ table: JotNode) {
+        let columns = table.items.first { $0.tag == "headers" }?.items ?? []
+        headers = columns
+        entries = table.items.filter { $0.tag == "entry" }.map { row in
+            Row(id: row.id, cells: row.items.enumerated().map { index, item in
+                Cell(item: item, heading: columns.indices.contains(index) ? columns[index].text : nil)
+            })
+        }
+    }
+}
+
+private struct JotTable: View {
+    let node: JotNode
+    let session: JotSession
+    let focus: FocusState<String?>.Binding
+    let width: CGFloat
+    @Environment(\.jotPalette) private var luma
+
+    private func cell(_ item: JotNode) -> some View {
+        JotElement(node: item, session: session, focus: focus, width: width, tile: false)
+    }
+
+    var body: some View {
+        let rows = JotTableRows(node)
+        ViewThatFits(in: .horizontal) {
+            Grid(alignment: .topLeading, horizontalSpacing: 18, verticalSpacing: 10) {
+                if !rows.headers.isEmpty {
+                    GridRow {
+                        ForEach(rows.headers) { item in
+                            cell(item).font(.subheadline.bold()).foregroundStyle(luma.muted)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
+                }
+                ForEach(rows.entries) { row in
+                    GridRow {
+                        ForEach(row.cells) { entry in
+                            cell(entry.item)
+                                .accessibilityLabel(Text(verbatim: [entry.heading, entry.item.label]
+                                    .compactMap { $0 }.joined(separator: ", ")))
+                        }
+                    }
+                }
+            }
+            // On narrow displays, repeat column labels so every value keeps
+            // its meaning without requiring a second scrolling direction.
+            VStack(alignment: .leading, spacing: 12) {
+                if rows.entries.isEmpty {
+                    ForEach(rows.headers) { item in cell(item).accessibilityAddTraits(.isHeader) }
+                }
+                ForEach(rows.entries) { row in
+                    if row.id != rows.entries.first?.id { Divider() }
+                    JotFlow(gap: 14) {
+                        ForEach(row.cells) { entry in
+                            VStack(alignment: .leading, spacing: 3) {
+                                if let heading = entry.heading {
+                                    Text(verbatim: heading).font(.caption.weight(.medium)).foregroundStyle(luma.muted)
+                                }
+                                cell(entry.item)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+            }
+        }
+        .monospacedDigit()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: node.label))
+    }
+}
+
 struct JotElement: View {
     let node: JotNode
     let session: JotSession
@@ -579,11 +666,19 @@ struct JotElement: View {
                 } else if attrs["decorative"] != .bool(true) {
                     Label(attrs["alt"].text, systemImage: "photo")
                 }
-            case "item":
-                HStack(alignment: .firstTextBaseline) {
-                    Text("•").accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: spacing) { items }
+            case "table":
+                JotTable(node: node, session: session, focus: focus, width: width)
+            case "list":
+                VStack(alignment: .leading, spacing: spacing) {
+                    ForEach(Array(node.items.enumerated()), id: \.element.id) { index, item in
+                        HStack(alignment: .firstTextBaseline) {
+                            if node.variant == "number" { Text(verbatim: "\(index + 1).").monospacedDigit() }
+                            else if node.variant != "none" { Text("•").accessibilityHidden(true) }
+                            JotElement(node: item, session: session, focus: focus, width: width, tile: false)
+                        }
+                    }
                 }
+            case "item": prose
             default:
                 VStack(alignment: .leading, spacing: spacing) { items }
             }

@@ -156,16 +156,20 @@ struct JotNode: Identifiable {
         return n["content"].values.map(Self.inlineText).joined()
     }
 
+    private static func pathKey(_ text: String) -> String {
+        Data(text.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
+    }
+
     init(
         _ raw: JotValue, revision: Int, path: String = "", index: Int = 0,
-        owner: Int? = nil, blocked: Bool = false
+        owner: Int? = nil, blocked: Bool = false, namedField: Bool = false
     ) {
         let attrs = raw["attrs"]
         let part =
             switch attrs["key"] {
             case .int(let key): "n\(key)"
-            case .string(let key):
-                "s" + Data(key.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
+            case .string(let key): "s" + Self.pathKey(key)
+            case .null where namedField: "f" + Self.pathKey(attrs["name"].text)
             default: "i\(index)"
             }
         let kind = raw["tag"].text
@@ -178,9 +182,20 @@ struct JotNode: Identifiable {
         self.revision = revision
         self.form = form
         self.disabled = disabled
-        let items = raw["children"] == .null ? raw["content"] : raw["children"]
-        children = items.values.enumerated().map { i, child in
-            JotNode(child, revision: revision, path: id, index: i, owner: form, blocked: disabled)
+        let items = (raw["children"] == .null ? raw["content"] : raw["children"]).values
+        // An inline notice can move every later sibling after one keystroke.
+        // Keep a unique form field's binding, but never identify a collection
+        // row by its shared name. Explicit keys always take precedence.
+        var names: [String: Int] = [:]
+        if form != nil {
+            for child in items where child["tag"] == .string("field") {
+                let name = child["attrs"]["name"].text
+                if !name.isEmpty && !name.hasSuffix("[]") { names[name, default: 0] += 1 }
+            }
+        }
+        children = items.enumerated().map { i, child in
+            let named = !names.isEmpty && child["tag"] == .string("field") && names[child["attrs"]["name"].text] == 1
+            return JotNode(child, revision: revision, path: id, index: i, owner: form, blocked: disabled, namedField: named)
         }
     }
 
@@ -269,7 +284,7 @@ typealias JotWriter = @MainActor (JotWrite) async throws -> JotWriteReply
 /// Keep transport identity separate from screen-local drag and field bindings.
 @MainActor @Observable
 fileprivate final class JotOperations {
-    private let owner = UUID()
+    let owner = UUID()
     private let loader: JotLoader?
     private let writer: JotWriter?
     @ObservationIgnored private var writeTasks: [String: Task<Void, Never>] = [:]
@@ -370,12 +385,16 @@ fileprivate final class JotOperations {
 
     @discardableResult
     func complete(_ read: JotRead, with result: JotReply) -> Bool {
-        guard read.owner == owner, pendingReads.contains(where: { $0.id == read.id }) else { return false }
+        guard contains(read) else { return false }
         let request = JotValue.string(read.id)
         switch result {
         case .value(let value): return apply("resolve", ["request": request, "value": value])
         case .error(let error): return apply("reject", ["request": request, "error": error])
         }
+    }
+
+    func contains(_ read: JotRead) -> Bool {
+        read.owner == owner && pendingReads.contains { $0.id == read.id }
     }
 }
 
@@ -390,7 +409,10 @@ final class JotSession {
     @ObservationIgnored fileprivate weak var group: JotSessionGroup?
     private var services: JotOperations? { ownServices ?? group?.services }
     private(set) var root: JotNode
-    private(set) var message: String?
+    @ObservationIgnored private var uncertainRequest: String?
+    private(set) var message: String? {
+        didSet { uncertainRequest = nil }
+    }
     private(set) var storageNotice: String?
     private(set) var focusRequest: String?
     private(set) var sessionActive: Bool?
@@ -521,7 +543,7 @@ final class JotSession {
         message = reason
     }
 
-    fileprivate func receive(_ reply: JotValue, root: JotNode, op: String) {
+    fileprivate func receive(_ reply: JotValue, root: JotNode, op: String, uncertain: String? = nil) {
         self.root = root
         focusRequest = nil
         if case .bool(let active) = reply["session"]["active"] { sessionActive = active }
@@ -532,6 +554,7 @@ final class JotSession {
         let hidden = reply["error"]["detail"].values.filter { $0["field"] == .null }
         if let issue = reply["actionError"].issue {
             message = issue
+            if reply["actionError"]["code"] == .string("write-uncertain") { uncertainRequest = uncertain }
         } else if !hidden.isEmpty {
             message = hidden.map {
                 $0["name"].text + " — " + ($0["error"].issue ?? "Check this value.")
@@ -540,6 +563,12 @@ final class JotSession {
             message = nil
         }
         if let field = reply["focus"].integer { focusRequest = root.first { $0.field == field }?.id }
+    }
+
+    fileprivate func acknowledge(_ write: JotWrite) -> Bool {
+        guard uncertainRequest == write.id else { return false }
+        message = nil
+        return true
     }
 
     fileprivate func effect(_ reply: JotValue, using handle: ((JotValue) -> Void)?) {
@@ -633,6 +662,14 @@ final class JotSession {
     }
 }
 
+/// Capture before starting a poll. A fresh watch on the same resource must
+/// never receive an old reply, even if two windows use identical labels.
+struct JotWatch: Equatable, Sendable {
+    fileprivate let owner: UUID
+    fileprivate let ticket: JotValue
+    let resource: String
+}
+
 /// Hold one group for the lifetime of the authenticated workspace. A screen
 /// borrows its group weakly. Logging out invalidates every retained binding.
 @MainActor @Observable
@@ -640,6 +677,12 @@ final class JotSessionGroup {
     private let model: JotModel
     fileprivate let services: JotOperations
     private let onEffect: ((String, JotValue) -> Void)?
+    private let owner = UUID()
+    private var generation: Int?
+    private var observations: [JotValue] = []
+    /// Runs after every accepted operation, once all screens and pending
+    /// service calls reflect the committed frame. Capture the host weakly.
+    @ObservationIgnored var onResponse: ((JotValue, JotValue) -> Void)?
     let screens: [String: JotSession]
     private(set) var sessionActive: Bool
     private(set) var revision: Int
@@ -654,6 +697,8 @@ final class JotSessionGroup {
         self.model = model
         self.revision = revision
         self.sessionActive = active
+        generation = initial["session"]["generation"].integer
+        observations = initial["observations"].values
         self.onEffect = onEffect
         services = JotOperations(load, write)
         var children: [String: JotSession] = [:]
@@ -671,6 +716,55 @@ final class JotSessionGroup {
     var loadFailed: Bool { services.loadFailed }
 
     func retryLoads() { services.retryLoads() }
+
+    /// Opt into an authorized read continuation on a request_observed endpoint.
+    /// The trusted host supplies values only. Rust validates the schema and
+    /// advances the cursor atomically with every subscribing screen.
+    @discardableResult
+    func observe(_ read: JotRead, scope: String, layout: String, cursor: Int, value: JotValue) -> Bool {
+        guard sessionActive, let generation, services.contains(read) else { return false }
+        return perform("observe", ["request": .string(read.id), "generation": .int(generation),
+                                   "scope": .string(scope), "layout": .string(layout),
+                                   "cursor": .int(cursor), "value": value])
+    }
+
+    /// A resource alone can address a continuation only when unambiguous.
+    private func observation(resource: String) -> JotValue? {
+        guard sessionActive, let generation else { return nil }
+        let rows = observations.filter { $0["resource"].text == resource }
+        guard rows.count == 1, rows[0]["watch"]["generation"].integer == generation else { return nil }
+        return rows[0]
+    }
+
+    func cursor(resource: String) -> Int? {
+        observation(resource: resource)?["cursor"].integer
+    }
+
+    func watch(resource: String) -> JotWatch? {
+        guard let row = observation(resource: resource) else { return nil }
+        return JotWatch(owner: owner, ticket: row["watch"], resource: resource)
+    }
+
+    @discardableResult
+    func update(_ watch: JotWatch, cursor: Int, value: JotValue) -> Bool {
+        guard self.watch(resource: watch.resource) == watch else { return false }
+        return perform("update", ["watch": watch.ticket, "cursor": .int(cursor), "value": value])
+    }
+
+    /// For synchronous updates only. Retain the watch across an await.
+    @discardableResult
+    func update(resource: String, cursor: Int, value: JotValue) -> Bool {
+        guard let watch = watch(resource: resource) else { return false }
+        return update(watch, cursor: cursor, value: value)
+    }
+
+    /// After checking the server receipt and installing its snapshot, clear
+    /// only the matching warning. This never confirms a pending write.
+    @discardableResult
+    func acknowledgeWrite(_ write: JotWrite) -> Bool {
+        guard write.owner == services.owner else { return false }
+        return screens.values.contains { $0.acknowledge(write) }
+    }
 
     @discardableResult
     func complete(_ read: JotRead, with result: JotReply) -> Bool {
@@ -732,17 +826,25 @@ final class JotSessionGroup {
             }
             self.revision = revision
             sessionActive = active
+            generation = frame["session"]["generation"].integer
+            observations = frame["observations"].values
             message = frame["error"].issue
             for (_, screen, page, root, action) in updates {
-                screen.receive(page, root: root, op: action)
+                screen.receive(page, root: root, op: action, uncertain: op == "uncertain" ? args["request"]?.text : nil)
                 if !ok { screen.fail(message) }
             }
             services.sync(frame)
-            for (key, screen, page, _, _) in updates where page["effect"] != .null {
+            let accepted = ok && (target.map { pages[$0]?["ok"] == .bool(true) } ?? true)
+            if accepted, let onResponse {
+                var request = args
+                request["op"] = .string(op)
+                onResponse(.object(request), frame)
+            }
+            // The host may have switched sessions or replaced screen inputs.
+            for (key, screen, page, _, _) in updates where self.revision == revision && page["effect"] != .null {
                 screen.effect(page, using: onEffect.map { handler in { handler(key, $0) } })
             }
-            if let target { return ok && pages[target]?["ok"] == .bool(true) }
-            return ok
+            return accepted
         } catch {
             message = error.localizedDescription
             if let target { screens[target]?.fail(message) }

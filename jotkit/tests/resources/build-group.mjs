@@ -54,8 +54,8 @@ strip=true
   return {cwd,build}
 }
 
-export function buildArchive(target,release=false) {
-  const {build}=prepare(release)
+export function buildArchive(target,release=false,{observe=false}={}) {
+  const {build}=prepare(release,observe)
   const rows=build('rustc','--lib','--crate-type','staticlib',...(target?['--target',target]:[]))
   const archive=rows.filter(row=>row.target.name==='jot_account_app')
     .flatMap(row=>row.filenames).find(f=>f.endsWith('.a') || f.endsWith('.lib'))

@@ -22,6 +22,16 @@ Mount without other load or write handlers, forward the group's `onResponse` to 
 - `write({request, command, signal})` receives a fresh request UUID. Bind it to the owner and command on the server. A confirmed full snapshot with its cursor supplies the next watch, avoiding a redundant fetch. Return `{error:{code,message}}` for a confirmed refusal. Throw for an unknown outcome. The adapter rechecks the server after a refusal or uncertain result, without an automatic write replay.
 - `onStatus` receives `connecting`, `live`, `saving`, `offline` or `error`. Revoke an expired session in the host even if the HTTP response has no body. Keep the current authenticated snapshot visible during a transient interruption only while the same owner is still authorized.
 
+## Apple adapter
+
+Use [JotSessionGroup](../apple/JotModel.swift) with a generated `request_observed` endpoint. Keep one group per authenticated workspace. Finish a pending read with `observe(_:scope:layout:cursor:value:)` to install the initial snapshot. The host chooses the authorized scope and layout. The group supplies the read identity and active session generation.
+
+Before an asynchronous continuation, retain `watch(resource:)` and the current `cursor(resource:)`. Apply the result with `update(_:cursor:value:)` using that same watch. A stale or foreign watch fails without replacing the current board. The resource-only overload is for synchronous updates. A resource with multiple active observations has no unambiguous lookup. After a write, service the fresh pending read with its own snapshot. On logout, cancel transport tasks and deactivate the session.
+
+`onResponse` runs after the accepted frame, screen bindings and pending work are installed. Capture the host weakly and guard against a callback updating props redundantly. When a late receipt confirms a previously uncertain write, use `acknowledgeWrite(_:)` with the original write to clear only its warning. Receipt verification belongs to the trusted transport.
+
+The [Fieldday example](../../examples/fieldday/live/ios) implements loopback transport and an atomic per-organizer draft and delivery file in Swift. The browser and Apple examples share the Rust model and authority. The offline queues and merge policies still have separate implementations. Run `node jotkit/tests/apple-group.mjs --headless` on macOS for the group checks and follow the [paired simulator test](../../examples/fieldday/live#native-regression-checks) for end-to-end delivery.
+
 ## Interrupted connections
 
 Call `wire.setOnline(false)` to suspend polling in one adapter. It aborts pending reads and ignores their late results. Provide the optional `offlineError` in the error shape declared by the service. This lets the adapter decline a new write locally before it reaches the transport, including during revalidation. A write already dispatched has an uncertain outcome and must be reconciled. Disposing a host must not hand its outstanding command to the next session.
