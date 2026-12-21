@@ -17,6 +17,14 @@ export function nodeKey(node, i) {
   return node.attrs?.key === undefined ? 'i' + i : 'k' + JSON.stringify(node.attrs.key)
 }
 
+// The model has one row list. The browser groups headers and entries in
+// different elements, so both claiming and updating must split it identically.
+export function tableGroups(children) {
+  return children[0]?.tag === 'headers'
+    ? [[children[0]], children.slice(1)]
+    : [[], children]
+}
+
 // Only unique, whitespace-free IDs become document fragment targets. Scoped
 // IDs still appear as data-id, including on repeated components.
 export function fragmentIds(nodes) {
@@ -61,10 +69,10 @@ export function matchInitial(root, initial, tagFor, parts, images) {
   function attribute(el, name, expected, path) {
     check(el.getAttribute(name) === (expected == null ? null : String(expected)), path + ' ' + name)
   }
-  function walk(parent, children, blocked, path, form = false) {
+  function walk(parent, children, blocked, path, tail = null, offset = 0) {
     const nodes = htmlChildren(children)
-    check(parent.childNodes.length === nodes.length + Number(form), path + ' children')
-    if (form) {
+    check(parent.childNodes.length === nodes.length + Number(tail !== null), path + ' children')
+    if (tail === 'form') {
       const hint = parent.lastChild
       check(hint.localName === 'small' && hint.hasAttribute('data-jot-waiting') &&
         hint.getAttribute('role') === 'status' && !hint.children.length, path + ' waiting')
@@ -74,7 +82,7 @@ export function matchInitial(root, initial, tagFor, parts, images) {
     const keys = new Set()
     nodes.forEach((node, i) => {
       const el = parent.childNodes[i]
-      const here = path + '/' + i
+      const here = path + '/' + (i + offset)
       if (typeof node === 'string') {
         check(el.nodeType === 3 && el.data === node, here + ' text')
         metadata.set(el, { key:nodeKey(node,i) })
@@ -85,7 +93,8 @@ export function matchInitial(root, initial, tagFor, parts, images) {
       const key = nodeKey(node,i)
       check(!keys.has(key), here + ' duplicate key')
       keys.add(key)
-      check(el.namespaceURI === 'http://www.w3.org/1999/xhtml' && el.localName === tagFor(node), here)
+      check(el.namespaceURI === 'http://www.w3.org/1999/xhtml' && el.localName === tagFor(node, parent), here)
+      if (el.localName === 'th') attribute(el, 'scope', 'col', here)
       attribute(el, 'data-jot', node.tag, here)
       attribute(el, 'data-variant', node.variant, here)
       attribute(el, 'data-id', a.id, here)
@@ -120,7 +129,20 @@ export function matchInitial(root, initial, tagFor, parts, images) {
       }
       if (node.tag === 'form') {
         check(el.getAttribute('method') === 'dialog' && !el.hasAttribute('action') && el.noValidate, here + ' form')
-        return walk(el, content, disabled, here, true)
+        return walk(el, content, disabled, here, 'form')
+      }
+      if (node.tag === 'table') {
+        const [headers, rows] = tableGroups(content)
+        const body = el.lastChild
+        check(body?.localName === 'tbody', here + ' tbody')
+        metadata.set(body, {auxiliary:true})
+        walk(el, headers, disabled, here, 'tbody')
+        // Keep diagnostic paths relative to the original model, without wrappers.
+        return walk(body, rows, disabled, here, null, headers.length)
+      }
+      if (node.tag === 'headers') {
+        check(el.childNodes.length === 1 && el.firstChild.localName === 'tr', here + ' header row')
+        return walk(el.firstChild, content, disabled, here)
       }
       // A host can claim one exact element in an otherwise empty named part.
       // Never infer ownership from a data attribute supplied by the document.

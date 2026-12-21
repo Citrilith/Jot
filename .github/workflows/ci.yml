@@ -37,6 +37,7 @@ jobs:
           node --test spec/drafts/packages/checks/contract.test.mjs
           node --test jotkit/tests/review.mjs
           node --test jotkit/tests/skeletons.mjs
+          node --test jotkit/tests/booking-recovery.mjs jotkit/tests/table-dom.mjs
       - name: Test JotKit and build the preview interpreter
         run: |
           rustup target add wasm32-unknown-unknown

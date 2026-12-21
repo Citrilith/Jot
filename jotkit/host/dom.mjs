@@ -1,6 +1,6 @@
 /** Small DOM adapter for an already compiled, trusted local model. No markup is evaluated. */
 import { autocomplete, editorShape, optionEntries, readField } from './fields.mjs'
-import { matchInitial, htmlChildren, nodeKey, fragmentIds, dialogLink } from './hydration.mjs'
+import { matchInitial, htmlChildren, nodeKey, fragmentIds, dialogLink, tableGroups } from './hydration.mjs'
 import { HydrationMismatch } from './mismatch.mjs'
 import { imageCatalog } from './images.mjs'
 import { createSurfaces } from './surfaces.mjs'
@@ -18,13 +18,16 @@ const tags = {
   text: 'p', button: 'button', link: 'a', span: 'span', code: 'code', codeblock: 'pre', strong: 'strong', em: 'em',
   image: 'img', icon: 'span', progress: 'progress', badge: 'span', avatar: 'span', item: 'li', list: 'ul', form: 'form', field: 'div',
   pagination:'nav', breadcrumbs:'nav',
+  table:'table', headers:'thead', entry:'tr',
   main: 'main', section: 'section', article: 'article', header: 'header', footer: 'footer', nav: 'nav', aside: 'aside',
 }
-const tagFor = n => n.tag === 'heading' ? 'h' + Math.min(6, Math.max(1, Number(n.variant) || 1))
+const tagFor = (n, parent) => n.tag === 'heading' ? 'h' + Math.min(6, Math.max(1, Number(n.variant) || 1))
   : n.tag === 'button' && n.attrs?.['tooltip.help'] === true ? 'span'
+  : n.tag === 'list' && n.variant === 'number' ? 'ol'
+  : n.tag === 'item' && parent.localName === 'tr' ? (parent.parentNode.localName === 'thead' ? 'th' : 'td')
   : Object.hasOwn(tags, n.tag) ? tags[n.tag] : 'div'
 
-const htmlTag = node => node.tag === 'disclosure' ? 'details' : tagFor(node)
+const htmlTag = (node, parent) => node.tag === 'disclosure' ? 'details' : tagFor(node, parent)
 
 function attr(el, key, value) {
   if (value === null || value === undefined) el.removeAttribute(key)
@@ -259,8 +262,14 @@ function mountView(root, send, options, group, matched) {
   let storage = options.storage
   const key = options.storageKey
 
-  let writable = false, previous
-  function pauseSaving(cause, code) {
+  let writable = false, previous, retrySave, noticeOwner, storageNotice = options.storageNotice
+
+  function clearStorageNotice() {
+    if (noticeOwner && storageNotice.firstChild === noticeOwner) storageNotice.replaceChildren()
+    noticeOwner = undefined
+  }
+
+  function pauseSaving(cause, code, failedWrite = false) {
     writable = false
     if (cause?.name === 'QuotaExceededError') code = 'quota'
     if (cause?.name === 'SecurityError') code = 'unavailable'
@@ -274,13 +283,38 @@ function mountView(root, send, options, group, matched) {
       unavailable: 'Browser storage is unavailable. Copy your edits before closing this tab.',
     }[code]
     const message = 'Saving paused. ' + reason + ' New changes stay in memory only.'
-    if (options.onStorageError) options.onStorageError(cause, { code, message })
-    else {
-      const notice = doc.createElement('div')
-      notice.setAttribute('role', 'status')
-      notice.className = 'jot-storage-notice'
-      notice.textContent = message
-      root.append(notice)
+    // Retry only an interrupted write to version-checked browser storage.
+    // Restore/read failures must never grant permission to replace a save.
+    retrySave = undefined
+    if (failedWrite && code === 'quota' && typeof win.Storage === 'function' && storage instanceof win.Storage) {
+      const retry = () => {
+        if (disposed || retrySave !== retry || current?.session || current?.writes?.length) return false
+        retrySave = undefined
+        writable = true
+        persist() // re-read the latest state and check the previous bytes again
+        if (writable) clearStorageNotice()
+        return writable
+      }
+      retrySave = retry
+    }
+    if (options.onStorageError) {
+      options.onStorageError(cause, { code, message, ...(retrySave && { retry:retrySave }) })
+      return
+    }
+    if (!storageNotice) {
+      storageNotice = doc.createElement('div')
+      storageNotice.setAttribute('role', 'status')
+      storageNotice.className = 'jot-storage-notice'
+      root.append(storageNotice)
+    }
+    storageNotice.textContent = message
+    noticeOwner = storageNotice.firstChild
+    if (retrySave) {
+      const button = doc.createElement('button')
+      button.type = 'button'
+      button.textContent = 'Retry save'
+      button.addEventListener('click', retrySave)
+      storageNotice.append(' ', button)
     }
   }
 
@@ -302,15 +336,17 @@ function mountView(root, send, options, group, matched) {
         code = 'stale'
         throw new Error('Another window changed the saved copy.')
       }
+      code = 'write'
       storage.setItem(key, value)
       previous = value
-    } catch (e) { pauseSaving(e, code) }
+    } catch (e) { pauseSaving(e, code === 'write' ? 'unavailable' : code, code === 'write') }
   }
 
   function describe(problem, node) {
     if (!problem) return ''
     const label = options.describeError?.(problem, node)
     if (typeof label === 'string' && label) return label
+    if (problem.code === 'duplicate-key') return 'Two items have the same ID. The previous view was kept. Check the items and try again.'
     if (problem.code === 'reconcile') return 'Check the latest data before trying again.'
     if (problem.code === 'write-busy') return 'A save is already in progress.'
     if (typeof problem.detail === 'string' && problem.detail) return problem.detail
@@ -596,6 +632,7 @@ function mountView(root, send, options, group, matched) {
     // breakpoint or changing a keyed node's presentation after an action.
     if (el.hasAttribute('data-jot-rule')) el.removeAttribute('data-jot-rule')
     attr(el, 'data-jot', node.tag)
+    if (el.localName === 'th') el.scope = 'col'
     attr(el, 'data-variant', node.variant)
     attr(el, 'data-part', attrs.part)
     attr(el, 'data-id', attrs.id)
@@ -703,7 +740,18 @@ function mountView(root, send, options, group, matched) {
       }
     }
     const children = node.children ?? node.content ?? []
-    reconcile(el, node.drag ? children.filter(n => n.tag !== 'slot') : children, disabled)
+    if (node.tag === 'table') {
+      const [headers, rows] = tableGroups(children)
+      // Reconcile keyed entries inside a stable tbody, even with no rows.
+      const body = el.tBodies[0] ?? el.createTBody()
+      if (!metadata.has(body)) metadata.set(body, {auxiliary:true})
+      reconcile(el, headers, disabled)
+      reconcile(body, rows, disabled)
+    } else if (node.tag === 'headers') {
+      reconcile(el.rows[0] ?? el.insertRow(), children, disabled)
+    } else {
+      reconcile(el, node.drag ? children.filter(n => n.tag !== 'slot') : children, disabled)
+    }
     if (node.tag === 'button') {
       const caption = node.variant === 'ghost' && node.aria?.label && el.firstElementChild?.localName === 'strong'
         ? [...el.querySelectorAll(':scope > span')].map(e=>e.textContent).filter(Boolean).join(', ') : null
@@ -732,7 +780,7 @@ function mountView(root, send, options, group, matched) {
       if (keys.has(key)) throw new Error('Duplicate sibling key.')
       keys.add(key)
       let el = prior.get(key)
-      const tag = string ? '#text' : elementTag(n)
+      const tag = string ? '#text' : elementTag(n, parent)
       if (el && el.nodeName.toLowerCase() === tag && (string || metadata.get(el)?.node?.tag === n.tag)) prior.delete(key)
       else {
         el = string ? doc.createTextNode('') : doc.createElement(tag)
@@ -851,6 +899,7 @@ function mountView(root, send, options, group, matched) {
     dispose() {
       if (disposed) return
       disposed = true
+      clearStorageNotice()
       loads?.dispose()
       writes?.dispose()
       disconnect()

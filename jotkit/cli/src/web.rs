@@ -186,7 +186,6 @@ pub fn app(
 {hot}
 if (!document.documentElement.hasAttribute('data-theme')) systemTheme()
 const notice = document.querySelector('#notice')
-const unavailable = (_, issue) => {{ document.querySelector('#storage-notice').textContent = issue.message }}
 const storage = {persist} ? 'local' : undefined
 try {{
   const bytes = Uint8Array.from(atob('{module}'), c => c.charCodeAt(0))
@@ -198,7 +197,7 @@ try {{
   }}
   {setup}{attach}(document.querySelector('#app'), {sender}, {{
     ownModel:true,{props}{diagnostics}{images}
-    paletteRoot:document.documentElement, storage, storageKey:{key} + location.pathname, onStorageError:unavailable,
+    paletteRoot:document.documentElement, storage, storageKey:{key} + location.pathname, storageNotice:document.querySelector('#storage-notice'),
     onEffect(effect) {{ notice.textContent = 'This action requires a host adapter. ' + effect.action }},
   }})
   {after}
@@ -229,7 +228,7 @@ pub fn document_page(
             .ok_or("Expected document children.")?,
         &mut counts,
     );
-    nodes(&mut body, &ir["children"], &mut styles, &counts, images)?;
+    nodes(&mut body, ir, &mut styles, &counts, images)?;
     let meta = Page::new(&ir["meta"], page_meta)?;
     let mut page = head(title, "", Some(&meta));
     if let Some(name) = ir["meta"]["theme"].as_str() {
@@ -253,18 +252,15 @@ pub fn document_page(
 
 fn nodes(
     out: &mut String,
-    children: &Value,
+    parent: &Value,
     styles: &mut Styles,
     counts: &HashMap<&str, usize>,
     images: Option<&crate::images::Catalog>,
 ) -> Result<()> {
-    for n in children
-        .as_array()
-        .ok_or("Expected a list of document nodes.")?
-    {
+    prerender::html_children(out, parent, |out, n, table_element| {
         if let Some(text) = n.as_str() {
             out.push_str(&escape(text));
-            continue;
+            return Ok(());
         }
         let tag = n["tag"]
             .as_str()
@@ -285,7 +281,10 @@ fn nodes(
             "text" => "p",
             "progress" => "progress",
             "link" => "a",
-            "item" => "li",
+            "badge" => "span",
+            "table" => "table",
+            "headers" | "entry" => table_element.ok_or("Table rows must be inside a table.")?,
+            "item" => table_element.unwrap_or("li"),
             "list" if variant == "number" => "ol",
             "list" | "links" => "ul",
             "codeblock" => "pre",
@@ -301,6 +300,9 @@ fn nodes(
             escape(tag),
             escape(variant)
         )?;
+        if element == "th" {
+            out.push_str(" scope=\"col\"");
+        }
         if let Some(id) = styles.insert(n)? {
             write!(out, " data-jot-style=\"{id}\"")?;
         }
@@ -337,15 +339,33 @@ fn nodes(
                     escape(url),
                     escape(attrs["alt"].as_str().unwrap_or(""))
                 )?;
-                continue;
+                return Ok(());
             }
             write!(out, " href=\"{}\"", escape(url))?;
         }
         out.push('>');
-        if let Some(content) = n.get("children").or_else(|| n.get("content")) {
-            nodes(out, content, styles, counts, images)?;
-        }
+        nodes(out, n, styles, counts, images)?;
         write!(out, "</{element}>")?;
+        Ok(())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn document_renders_the_table_fixture_with_inline_price_and_stock() {
+        let ir: Value = serde_json::from_str(include_str!(
+            "../../../conformance/cases/034-tables.ir.json"
+        ))
+        .unwrap();
+        let html = document("Stock", &ir).unwrap();
+        assert_eq!(html.matches("<th ").count(), 3);
+        assert_eq!(html.matches("<td ").count(), 6);
+        assert!(html.contains(">$48</strong></td>"));
+        assert!(
+            html.contains(r#"<span data-jot="badge" data-variant="danger">Sold out</span></td>"#)
+        );
     }
-    Ok(())
 }

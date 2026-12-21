@@ -88,6 +88,67 @@ fn children(node: &Value) -> &[Value] {
         .map_or(&[], Vec::as_slice)
 }
 
+// The DOM host mirrors these two untagged wrappers. Emit them explicitly so
+// parsing the initial HTML cannot insert a tbody and break hydration. Keep
+// rendering each Jot node normally for its ID, key, style and accessibility.
+pub(super) fn html_children(
+    out: &mut String,
+    parent: &Value,
+    mut emit: impl FnMut(&mut String, &Value, Option<&'static str>) -> Result<()>,
+) -> Result<()> {
+    let nodes = match parent.get("children").or_else(|| parent.get("content")) {
+        Some(value) => value
+            .as_array()
+            .ok_or("Expected a list of document nodes.")?
+            .as_slice(),
+        None => &[],
+    };
+    match parent["tag"].as_str() {
+        Some("table") => {
+            let width = nodes.first().map(|row| children(row).len()).unwrap_or(0);
+            let rows = match nodes {
+                [head, body @ ..] if head["tag"] == "headers" => {
+                    emit(out, head, Some("thead"))?;
+                    body
+                }
+                _ => nodes,
+            };
+            out.push_str("<tbody>");
+            for row in rows {
+                if row["tag"] != "entry" {
+                    return Err("A table accepts optional headers first, then entry rows.".into());
+                }
+                if children(row).len() != width {
+                    return Err("Each table row must have the same number of cells.".into());
+                }
+                emit(out, row, Some("tr"))?;
+            }
+            out.push_str("</tbody>");
+        }
+        Some("headers" | "entry") => {
+            let header = parent["tag"] == "headers";
+            if header {
+                out.push_str("<tr>");
+            }
+            for cell in nodes {
+                if cell["tag"] != "item" {
+                    return Err("Table rows accept only item cells.".into());
+                }
+                emit(out, cell, Some(if header { "th" } else { "td" }))?;
+            }
+            if header {
+                out.push_str("</tr>");
+            }
+        }
+        _ => {
+            for child in nodes {
+                emit(out, child, None)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 // Jot IDs can repeat across components or keyed rows. Expose only unambiguous
 // fragment targets to the page, retaining scoped data-id on every node.
 pub(super) fn ids<'a>(nodes: &'a [Value], counts: &mut HashMap<&'a str, usize>) {
@@ -180,7 +241,7 @@ fn render_view(
         images: images.as_ref(),
     };
     for node in nodes {
-        element(&mut out, node, false, &mut ids)?;
+        element(&mut out, node, false, &mut ids, None)?;
     }
     out.push_str("</div>");
     if mode == Mode::Hydrate {
@@ -394,7 +455,7 @@ fn dialog(out: &mut String, n: &Value, disabled: bool, ids: &mut Ids<'_>) -> Res
     attr(out, "data-size", &a["size"])?;
     out.push('>');
     if let Some(slot) = slot {
-        element(out, slot, disabled, ids)?;
+        element(out, slot, disabled, ids, None)?;
     } else {
         out.push_str(&escaped(
             a["label"].as_str().ok_or("Missing dialog label.")?,
@@ -426,7 +487,7 @@ fn disclosure(out: &mut String, n: &Value, disabled: bool, ids: &mut Ids<'_>) ->
     attr(out, "data-size", &a["size"])?;
     out.push('>');
     if let Some(trigger) = slot {
-        element(out, trigger, disabled, ids)?;
+        element(out, trigger, disabled, ids, None)?;
     } else {
         out.push_str(&escaped(
             a["label"].as_str().ok_or("Missing disclosure label.")?,
@@ -435,14 +496,20 @@ fn disclosure(out: &mut String, n: &Value, disabled: bool, ids: &mut Ids<'_>) ->
     out.push_str("</summary><div data-piece=\"content\" part=\"content\">");
     for node in children(n) {
         if node["tag"] != "slot" || node["variant"] != "trigger" {
-            element(out, node, disabled, ids)?;
+            element(out, node, disabled, ids, None)?;
         }
     }
     out.push_str("</div>");
     Ok(())
 }
 
-fn element(out: &mut String, n: &Value, blocked: bool, ids: &mut Ids<'_>) -> Result<()> {
+fn element(
+    out: &mut String,
+    n: &Value,
+    blocked: bool,
+    ids: &mut Ids<'_>,
+    table_element: Option<&str>,
+) -> Result<()> {
     if let Some(text) = n.as_str() {
         out.push_str(&escaped(text)?);
         return Ok(());
@@ -466,7 +533,10 @@ fn element(out: &mut String, n: &Value, blocked: bool, ids: &mut Ids<'_>) -> Res
         "form" => "form",
         "field" => "div",
         "link" => "a",
-        "item" => "li",
+        "table" => "table",
+        "headers" | "entry" => table_element.ok_or("Table rows must be inside a table.")?,
+        "item" => table_element.unwrap_or("li"),
+        "list" if n["variant"] == "number" => "ol",
         "list" => "ul",
         "span" | "badge" | "avatar" | "icon" => "span",
         "header" | "main" | "section" | "footer" | "article" | "aside" | "nav" | "strong"
@@ -489,6 +559,9 @@ fn element(out: &mut String, n: &Value, blocked: bool, ids: &mut Ids<'_>) -> Res
         return Err("Build drag and tooltip screens without --prerender.".into());
     }
     write!(out, "<{name} data-jot=\"{tag}\"")?;
+    if name == "th" {
+        out.push_str(" scope=\"col\"");
+    }
     attr(out, "data-variant", &n["variant"])?;
     semantics(out, n, &ids.counts)?;
     attr(out, "data-part", &a["part"])?;
@@ -564,9 +637,9 @@ fn element(out: &mut String, n: &Value, blocked: bool, ids: &mut Ids<'_>) -> Res
         if name == "pre" {
             out.push('\n');
         }
-        for node in children(n) {
-            element(out, node, disabled, ids)?;
-        }
+        html_children(out, n, |out, child, name| {
+            element(out, child, disabled, ids, name)
+        })?;
     }
     if tag == "form" {
         out.push_str("<small role=\"status\" data-jot-waiting>Submitting requires JavaScript and WebAssembly.</small>");
@@ -579,6 +652,76 @@ fn element(out: &mut String, n: &Value, blocked: bool, ids: &mut Ids<'_>) -> Res
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn html_semantics_keep_ordered_and_bullet_lists_distinct() {
+        let view = json!({"children":[
+            {"tag":"list","variant":"number","children":[{"tag":"item","content":["First"]}]},
+            {"tag":"list","children":[{"tag":"item","content":["Other"]}]}
+        ]});
+        for html in [
+            fragment(&view).unwrap(),
+            crate::web::document("Lists", &view).unwrap(),
+        ] {
+            assert!(html.contains("<ol data-jot=\"list\" data-variant=\"number\"><li "));
+            assert!(html.contains(">First</li></ol><ul "));
+            assert!(html.contains(">Other</li></ul>"));
+        }
+    }
+
+    #[test]
+    fn html_semantics_preserve_table_structure_escaping_and_identity() {
+        let view = json!({"children":[
+            {"tag":"table","aria":{"label":"Seat <count>"},"children":[
+                {"tag":"headers","children":[{"tag":"item","content":["Name & ID"]}]},
+                {"tag":"entry","attrs":{"part":"attendee","key":12},"children":[
+                    {"tag":"item","content":[{"tag":"strong","content":["<Ada>"]}]}
+                ]},
+                {"tag":"entry","children":[{"tag":"item","content":["Ben"]}]}
+            ]},
+            {"tag":"table","children":[{"tag":"entry","children":[{"tag":"item","content":["No heading"]}]}]},
+            {"tag":"table","children":[]}
+        ]});
+        let hydrated = fragment(&view).unwrap();
+        assert!(hydrated.contains("data-jot-key=\"12\""));
+        for html in [
+            hydrated,
+            render_view(&view, Mode::Static, None, false, None)
+                .unwrap()
+                .html,
+            crate::web::document("Seats", &view).unwrap(),
+        ] {
+            assert!(html.contains("aria-label=\"Seat &lt;count&gt;\"><thead "));
+            assert!(html.contains("><tr><th "));
+            assert!(html.contains("scope=\"col\""));
+            assert!(html.contains(">Name &amp; ID</th></tr></thead><tbody><tr "));
+            assert!(html.contains("data-part=\"attendee\""));
+            assert!(html.contains(">&lt;Ada&gt;</strong></td></tr><tr "));
+            assert!(html.contains(">Ben</td></tr></tbody></table>"));
+            assert!(html.contains(">No heading</td></tr></tbody></table>"));
+            assert!(html.contains("<tbody></tbody></table>"));
+            assert_eq!(html.matches("<tbody>").count(), 3);
+            assert_eq!(html.matches("<thead ").count(), 1);
+            assert!(!html.contains("<li "));
+        }
+    }
+
+    #[test]
+    fn html_semantics_reject_malformed_table_rows_in_both_profiles() {
+        let header = json!({"tag":"headers","children":[{"tag":"item","content":["Name"]}]});
+        let row = json!({"tag":"entry","children":[{"tag":"item","content":["Ada"]}]});
+        for rows in [
+            json!([header, header]),
+            json!([row, header]),
+            json!([{"tag":"text","content":["not a row"]}]),
+            json!([{"tag":"entry","children":[{"tag":"text","content":["not a cell"]}]}]),
+            json!([header,{"tag":"entry","children":[]}]),
+        ] {
+            let view = json!({"children":[{"tag":"table","children":rows}]});
+            assert!(fragment(&view).is_err());
+            assert!(crate::web::document("Bad table", &view).is_err());
+        }
+    }
 
     #[test]
     fn static_pages_keep_links_and_native_questions_and_reject_model_dependencies() {

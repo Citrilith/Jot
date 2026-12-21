@@ -106,6 +106,50 @@ pub(crate) struct Frame {
     pub pagers: Vec<Pager>,
 }
 
+// Conditionals and loops can change the row set after the source was
+// checked. Validate the expanded table while the candidate is reversible.
+fn validate_table(node: &Value) -> Result<(), Fault> {
+    fn children(node: &Value) -> Result<&[Value], Fault> {
+        match node.get("children").or_else(|| node.get("content")) {
+            Some(Value::Array(nodes)) => Ok(nodes),
+            None => Ok(&[]),
+            _ => Err(Fault::new(
+                "invalid-child",
+                "Expected a list of table children.",
+            )),
+        }
+    }
+
+    let mut width = None;
+    for (index, row) in children(node)?.iter().enumerate() {
+        if row["tag"] != "entry" && !(index == 0 && row["tag"] == "headers") {
+            return Err(Fault::new(
+                "invalid-child",
+                "A table accepts optional headers first, then entry rows.",
+            ));
+        }
+        let cells = children(row)?;
+        if cells.iter().any(|cell| cell["tag"] != "item") {
+            return Err(Fault::new(
+                "invalid-child",
+                "Table rows accept only item cells.",
+            ));
+        }
+        let expected = *width.get_or_insert(cells.len());
+        if cells.len() != expected {
+            return Err(Fault::new(
+                "cell-count",
+                format!(
+                    "Table row {} has the wrong cell count. Expected {expected}, found {}.",
+                    index + 1,
+                    cells.len()
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
 impl Frame {
     pub fn signed_out() -> Self {
         Self {
@@ -256,6 +300,10 @@ impl Frame {
             };
             path.push(part);
             let current = match tag {
+                "table" => {
+                    validate_table(n)?;
+                    form
+                }
                 "progress" => {
                     let valid_range = matches!(
                         (attrs["value"].as_f64(), attrs["max"].as_f64()),
