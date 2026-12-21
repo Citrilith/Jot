@@ -1,0 +1,16 @@
+>> jotkit
+  edition: "0.6"
+  profile: local
+  strict: true
+  appId: "fieldday-pocket"
+  # navigation
+    title: Fieldday
+    root: Program
+    > replace | mast
+    > routes
+      # [id: Saved title: Saved back: program]
+      # [id: Session title: Session back: program]
+      # [id: SavedSession title: Session parent: Saved back: saved]
+    > menu
+      # [part: program title: Program icon: "sun.horizon"]
+      # [part: saved title: Saved icon: bookmark shortcut: true]

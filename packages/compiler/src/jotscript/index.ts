@@ -21,6 +21,8 @@ export interface LocalOptions extends ModuleOptions {
   checkOnly?: boolean
   /** Emit a standalone bridge unless the build host provides a crate-level bridge. */
   bridge?: boolean
+  /** A bundled local host with no external inputs, account provider or service adapter. */
+  standalone?: boolean
   /** Record source positions only in the native frame used for hydration diagnostics. */
   hydrationLocations?: boolean
   /** Opt-in local preview. Explicit loading arms always take precedence. */
@@ -89,6 +91,9 @@ function compile(source: string, options: LocalOptions,
   if (file.props && capture) {
     bag.error('local-interface', 'Root props need a compiled screen and a host to supply the values.', file.props.span)
   }
+  if (file.props && options.standalone) {
+    bag.error('local-interface', 'Root props need a host to supply their values. Build with --target rust and provide a host, or use local state.', file.props.span)
+  }
   const linker = new ScriptLinker(options)
   const styles = new Styles(options, breakpoints)
   let rust: string | null = null
@@ -125,6 +130,9 @@ function compile(source: string, options: LocalOptions,
         const { model } = graph.screen(file, src, unit, imports, options.filename ?? '<screen>')
         sequence.resources = [...linker.stores.values()].some(store =>
           store.declaration.members.some(member => member.kind === 'resource'))
+        if (options.standalone && (sequence.resources || [...linker.stores.values()].some(store => store.declaration.scope === 'session'))) {
+          bag.error('local-interface', 'Session stores and service resources need a host. Build with --target rust and provide a host, or use a local store.', at)
+        }
         actions = signatures(model.declarations)
         const transfers = new Transfers()
         const view = new View(model, bag, at, features, { breakpoints, views, sequence, transfers, styles, src,

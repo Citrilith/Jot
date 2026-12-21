@@ -5,6 +5,10 @@ pub(super) const EXAMPLES: &[(&str, &str)] = &[
     ("counter", include_str!("../../../examples/counter.jot")),
     ("profile", include_str!("../../../examples/profile.jot")),
     ("players", include_str!("../../../examples/players.jot")),
+    (
+        "pocket",
+        include_str!("../../../../examples/fieldday/pocket/main.jot"),
+    ),
     ("pairs", include_str!("../../../examples/pairs.jot")),
     (
         "registration",
@@ -48,6 +52,23 @@ pub(super) fn known(name: &str) -> bool {
     TEMPLATES.contains(&name) || EXAMPLES.iter().any(|(id, _)| *id == name)
 }
 
+pub(super) fn manifest(name: &str, id: String) -> Result<String> {
+    if name == "pocket" {
+        let source = include_str!("../../../../examples/fieldday/pocket/jotkit.jd");
+        let identity = source
+            .lines()
+            .find(|line| line.starts_with("  appId: "))
+            .ok_or("Missing Pocket starter app ID.")?;
+        return Ok(source.replacen(
+            identity,
+            &format!("  appId: {}", serde_json::to_string(&id)?),
+            1,
+        ));
+    }
+    let preset = matches!(name, "market" | "launch").then_some(name);
+    project::starter_manifest(id, preset)
+}
+
 pub(super) fn target(name: &str) -> &'static str {
     match name {
         "components" | "trails" => " --target web",
@@ -70,6 +91,9 @@ pub(super) fn lesson(name: &str) -> &'static str {
         "pagination" => "Move between pages of results.",
         "pairs" => "Build a tile game with matching and undo.",
         "players" => "Filter a list and calculate a team score.",
+        "pocket" => {
+            "Save a festival session, then reopen it from Saved and remove it from your day."
+        }
         "popover" => "Change sharing permissions beside the trigger.",
         "profile" => "Validate a draft before saving a name.",
         "registration" => "Keep form entries across multiple steps.",
@@ -94,6 +118,18 @@ fn example_test(name: &str) -> Result<String> {
             "expect text: \"2 active · 10 points\"",
             "press text: Cy",
             "expect text: \"3 active · 18 points\"",
+        ],
+        "pocket" => &[
+            "press tag: button key: 1",
+            "press text: \"Save to my day\"",
+            "press part: saved",
+            "expect text: \"1 session saved\"",
+            "press tag: button key: 1",
+            "expect tag: main key: SavedSession",
+            "press text: \"Remove from my day\"",
+            "press part: saved",
+            "press text: \"Browse program\"",
+            "expect tag: main key: Program",
         ],
         "pairs" => &[
             "expect text: Undo disabled: true",
@@ -254,6 +290,22 @@ pub(super) fn guide(name: &str, title: &str, test: &str, manifest: &str) -> Stri
         "trails"=>"\n- `trails/` contains the two components, shared JotScript type and Jot Style Sheet.",
         _=>"",
     };
+    let ios = if name == "pocket" {
+        r#"
+## Build for iPhone
+
+On a Mac with Xcode and Rust, build a simulator app or create a device project for signing in Xcode.
+
+~~~sh
+jot build --target ios-sim-app --persist
+jot build --target ios-project --persist
+~~~
+
+The navigation settings in a fresh Pocket manifest connect the iOS toolbar, menu and Back button to actions in the screen. Setup keeps any existing manifest unchanged. With persistence enabled, reopen the app to return to the same session.
+"#
+    } else {
+        ""
+    };
     format!(
         r#"# {heading}
 
@@ -283,7 +335,7 @@ jot docs
 ```
 
 Open `build/docs/index.html` for the local reference. Keep generated `build/` files out of source control. Use `jot dev{target} --persist` if you want this browser to remember changes to the app's state.
-"#
+{ios}"#
     )
 }
 

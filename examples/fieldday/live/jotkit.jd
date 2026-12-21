@@ -3,5 +3,20 @@
   profile: local
   strict: true
   appId: "fieldday-shared-01"
+  # navigation
+    title: Fieldday
+    root: Program
+    menuTitle: Festival
+    > replace | mast | back
+    > routes
+      # [id: Desk title: Organizer back: program]
+      # [id: Tickets title: "My tickets" back: program]
+      # [id: Reserve title: Reservation back: back]
+      # [id: "Desk/Create" title: Session parent: Desk back: draftBack]
+      # [id: "Program/Create" title: Session back: draftBack]
+    > menu
+      # [part: brand title: Program icon: "sun.horizon"]
+      # [part: organize title: Organizer icon: calendar shortcut: true]
+      # [part: tickets title: "My tickets" icon: ticket shortcut: true]
   # services
     "app/api": "./api.json"

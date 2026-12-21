@@ -23,6 +23,27 @@ enum NativeStoreRegression {
         preconditionFailure("Unexpected acceptance")
     }
 
+    static func snapshots(in directory: URL) throws {
+        let file = directory.appendingPathComponent("snapshot.bin")
+        let writer = try JotStorage(file: file, limit: 3)
+        let stale = try JotStorage(file: file, limit: 3)
+        let data = Data([1, 2, 3])
+        try writer.replace(with: data)
+        rejects { try stale.checkCurrent() }
+        rejects { try stale.replace(with: nil) }
+        rejects { try stale.replace(with: Data()) }
+        rejects { try writer.replace(with: Data([1, 2, 3, 4])) }
+        rejects { _ = try JotStorage(file: file, limit: 2) }
+        try writer.checkCurrent()
+        precondition(writer.bytes == data && stale.bytes == nil)
+        let link = directory.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        rejects { _ = try JotStorage(file: link, limit: 3) }
+        try writer.replace(with: nil)
+        precondition(writer.bytes == nil && !FileManager.default.fileExists(atPath: file.path))
+        print("PASS  JotStorage rejects oversized snapshots, links and stale writes or deletion")
+    }
+
     static func main() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -34,6 +55,7 @@ enum NativeStoreRegression {
         rejects { _ = try open("desk", "../other-device") }
 
         var store = try open()
+        try snapshots(in: directory)
         func snapshot(_ event: JotValue, _ cursor: Int) -> JotValue {
             .object(["cursor": .int(cursor), "value": .object([
                 "events": .array([event]), "tickets": .array([]), "id": .string("desk"), "organizer": .bool(true),

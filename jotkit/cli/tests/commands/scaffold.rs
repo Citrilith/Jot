@@ -249,6 +249,34 @@ fn setup_flags_are_scriptable_and_unambiguous() {
 }
 
 #[test]
+fn pocket_supplies_native_navigation_only_in_new_manifests() {
+    let w = Work::new();
+    for folder in ["one", "two"] {
+        w.run(&["init", folder, "--example", "pocket"], true);
+    }
+    let first = w.read("one/jotkit.jd");
+    assert!(first.contains("appId: \"app-"));
+    assert_ne!(first, w.read("two/jotkit.jd"));
+    w.run(&["init", "one"], true);
+    assert_eq!(first, w.read("one/jotkit.jd"));
+    w.run(&["build", "one", "--target", "rust", "-o", "out"], true);
+    let nav: Value = serde_json::from_str(&w.read("out/JotNavigation.json")).unwrap();
+    assert_eq!(nav["root"], "Program");
+    assert_eq!(nav["routes"][2]["parent"], "Saved");
+    for target in ["ios-sim-app", "ios-project"] {
+        assert!(w
+            .read("one/README.md")
+            .contains(&format!("jot build --target {target} --persist")));
+    }
+    let existing = r#"{"edition":"0.6","profile":"local","appId":"mine"}"#;
+    let old = Work::new();
+    old.write("jotkit.json", existing);
+    old.run(&["init", ".", "--example", "pocket"], true);
+    assert_eq!(old.read("jotkit.json"), existing);
+    assert!(!old.0.join("jotkit.jd").exists());
+}
+
+#[test]
 fn entry_controls_have_stable_names_and_count_changes_in_the_saved_starters() {
     let w = Work::new();
     let list = String::from_utf8(w.run(&["init", "--list"], true).stdout).unwrap();

@@ -1,0 +1,74 @@
+>> meta [title="Fieldday" theme=juniper lang="en"]
+
+>> script:
+  type Session = { id: Int, title: String, time: String, place: String, detail: String }
+  let program: Session[] = [
+    { id: 1, title: "Riverfront photo walk", time: "9:00 AM", place: "Eastbank Landing", detail: "Follow the river with a local photographer. Bring your phone or camera and walking shoes for the one-mile loop." },
+    { id: 2, title: "Botanical block printing", time: "1:00 PM", place: "The Greenhouse", detail: "Carve a leaf motif and print a set of postcards. All materials are provided and beginners are welcome." },
+    { id: 3, title: "Sunset acoustic set", time: "6:30 PM", place: "Meadow Stage", detail: "Bring a blanket and settle into the grass for an acoustic set. The meadow opens half an hour before the music starts." }
+  ]
+
+  state page = "Program"
+  state selected = 0
+  state saved: Int[] = []
+  derive schedule = program.filter(s => page == "Program" || saved.some(id => id == s.id))
+  derive current = program.filter(s => s.id == selected)
+  derive included = saved.some(id => id == selected)
+
+  action go(target: String) { page = target }
+  action show(id: Int) {
+    selected = id
+    page = if page == "Saved" { "SavedSession" } else { "Session" }
+  }
+  action toggle() {
+    saved = if included { saved.filter(id => id != selected) } else { saved.append(selected) }
+  }
+<< script
+
+>> style:
+  .eyebrow [fontSize=sm fontWeight=bold color=accent]
+  .listing [bg=surface radius=md borderColor=line pad=md]
+<< style
+
+>> document:
+  > header [part="mast"]:
+    > nav [aria.label="Festival"]:
+      > button.ghost [part="program" on.press=@go("Program")]: Program <
+      > button.ghost [part="saved" on.press=@go("Saved")]: Saved <
+    < nav
+  < header
+  > main [key=&page]:
+    ~> if (&page == "Program" || &page == "Saved"):
+      > flex [gap=xs]:
+        > text [class="eyebrow"]: SATURDAY, JULY 17 · PORTLAND <
+        ~> if (&page == "Program"):
+          > heading.1: Common Ground <
+          > text: Explore the festival and save your picks for the day. <
+        ~> else:
+          > heading.1: My day <
+          > text: {if &saved.length == 0 { "Open a session in the program to save it here." } else if &saved.length == 1 { "1 session saved" } else { toString(&saved.length) + " sessions saved" }} <
+        <~
+      < flex
+      ~> for (&schedule as $session):
+        > button.ghost [key=$session.id class="listing" aria.label={"View " + $session.title} on.press=@show($session.id)]: /> strong: $session.title </ /> span: $session.time · $session.place </ /> span: {if &page == "Program" && &saved.some(id => id == $session.id) { "Saved" } else { "" }} </ <
+      <~
+      ~> if (&page == "Saved" && &saved.length == 0):
+        > button.primary [part="browse" on.press=@go("Program")]: Browse program <
+      <~
+    ~> else:
+      ~> for (&current as $session):
+        > flex [key=$session.id gap=md]:
+          > text [class="eyebrow"]: SATURDAY, JULY 17 · $session.time <
+          > heading.1: $session.title <
+          > text [color=primary fontWeight=semibold]: $session.place <
+          > text: $session.detail <
+          ~> if (&included):
+            > button [part="remove" on.press=@toggle]: Remove from my day <
+          ~> else:
+            > button.primary [part="save" on.press=@toggle]: Save to my day <
+          <~
+        < flex
+      <~
+    <~
+  < main
+<< document

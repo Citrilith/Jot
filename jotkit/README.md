@@ -121,6 +121,10 @@ In [Guests](examples/guests.jot), a keyed row can move while someone is composin
 
 ## Native navigation on iOS
 
+Start with [Fieldday Pocket](../examples/fieldday/pocket). Run `jot build examples/fieldday/pocket --target ios-sim-app --persist` from the repository root on a Mac set up for iOS. Its [manifest](../examples/fieldday/pocket/jotkit.jd) declares the native menu, destinations and Back actions. The [iOS guide](apple/README.md) covers the device project and the limits of the standalone host.
+
+### Embedding in an existing SwiftUI app
+
 For an iOS 17+ SwiftUI host, wrap one session in `JotNavigationStack` to opt in to the system navigation bar, Back button and interactive edge swipe. Keep route state and leave actions in Jot. The host maps the current document to an ordered list of destinations above the root and supplies the trailing toolbar content. Ordinary `JotScreen` hosts keep their inline controls.
 
 ```swift
@@ -140,7 +144,7 @@ JotNavigationStack(session: screen, title: "Program", replacing: ["mast"]) { roo
 
 Use distinct, stable destination IDs. Each `back` names a unique Jot button part in the current document. The host resolves the button again at each step of a pop. Missing, ambiguous or disabled buttons prevent that step. The `replacing` set hides the corresponding inline parts in this stack only. The buttons remain in the document for dispatch. Include only parts that the native UI replaces.
 
-[Fieldday](../examples/fieldday/live/ios/FielddayApp.swift) shows a role-specific shortcut, a SwiftUI menu and a nested editor that can open from two different parents. Its [Jot screen](../examples/fieldday/live/main.jot) stores the origin and decides how to leave a draft. This is an opt-in Swift host API. No new language syntax or automatic routing is required.
+[Live Fieldday](../examples/fieldday/live/ios/FielddayApp.swift) uses `JotNavigationHost` to append sign-out to a menu defined in [JotData](../examples/fieldday/live/jotkit.jd). Its [Jot screen](../examples/fieldday/live/main.jot) stores the origin and decides how to leave a draft.
 
 ## SwiftUI apps on a Mac
 

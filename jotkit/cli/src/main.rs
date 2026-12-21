@@ -1,7 +1,10 @@
+mod apple;
 mod build;
 mod bundle;
 mod images;
+mod ios_project;
 mod metadata;
+mod navigation;
 mod prerender;
 mod presentation;
 mod project;
@@ -27,7 +30,7 @@ const HELP: &str = r#"Jot 0.6 preview
   jot init [folder] [--template app|components|blank | --example name]
   jot init .                              Set up the current folder
   jot init --list | jot init --help       Browse examples and setup options
-    Apps: counter, profile, pairs, players, registration, market, launch, trails
+    Apps: counter, profile, pairs, players, pocket, registration, market, launch, trails
     Controls: accordion, breadcrumbs, carousel, dialog, disclosure, drag,
               drawer, pagination, popover, tabs, toast, tooltip
   jot fmt file.jot [--check | --write]
@@ -38,7 +41,7 @@ const HELP: &str = r#"Jot 0.6 preview
   jot review before.jd after.jd [--json]
   jot docs [project|file.jot|module.jots] [-o folder]
   jot dev [project|file.jot] [--persist] [--port 4173] [--target preview|web]
-  jot build [project|file.jot] [--persist] [--data input.json|input.jd] [--target web|html|auto|preview|native|wasm|rust|ir] [-o folder]
+  jot build [project|file.jot] [--persist] [--data input.json|input.jd] [--target web|html|auto|preview|native|wasm|rust|ir|ios-sim-app|ios-project] [-o folder]
   jot build <file.jot> --target web|wasm --prerender [--field-scope NAME] [--release] [-o folder]
   jot build <file.jot> --shell <host.html> [--release]
   jot serve <file.html|file.jot> [--port 4173] [--data input.json|input.jd]
@@ -66,7 +69,9 @@ Use --container for breakpoints relative to a local HTML screen's width.
 Use --shared-host on a wasm build to emit reusable host modules and styles.
 Add --previews for a standalone light and dark screen preview in previews.html.
 Add --report to a browser build for per-file bytes and SHA-256 in bundle.json.
-Use --persist on a preview or web app to opt into browser storage.
+Use --target ios-sim-app on a Mac with Xcode to build a standalone JotApp.app for Simulator.
+Use --target ios-project to create a device project for signing in Xcode.
+Use --persist for browser storage on preview or web, or on-device storage on iOS.
 Run jot dev with --target web for imported components and stores.
 Serve a template with --data for HTML at / and rendered IR at /document.json.
 Servers listen on 127.0.0.1. Choose --port 0 for an available port.
@@ -185,7 +190,16 @@ impl Options {
         });
         if !matches!(
             target.as_str(),
-            "preview" | "web" | "html" | "auto" | "native" | "rust" | "wasm" | "ir"
+            "preview"
+                | "web"
+                | "html"
+                | "auto"
+                | "native"
+                | "rust"
+                | "wasm"
+                | "ir"
+                | "ios-sim-app"
+                | "ios-project"
         ) || server && !matches!(target.as_str(), "preview" | "web")
         {
             return Err("Invalid target. Run jot --help.".into());
@@ -258,10 +272,14 @@ impl Options {
             );
         }
         if persist
-            && (!matches!(target.as_str(), "preview" | "web")
-                || file.extension().is_some_and(|s| s == "html"))
+            && (!matches!(
+                target.as_str(),
+                "preview" | "web" | "ios-sim-app" | "ios-project"
+            ) || file.extension().is_some_and(|s| s == "html"))
         {
-            return Err("Use --persist when building or previewing a Jot web app.".into());
+            return Err(
+                "Use --persist with a preview, web, ios-sim-app or ios-project build.".into(),
+            );
         }
         if command == "build" && project && dir.is_none() {
             dir = Some(file.parent().unwrap().join("build").join(&target));
@@ -420,6 +438,16 @@ fn run() -> Result<()> {
                         "Built {} at {}",
                         opts.target,
                         out.0.join("index.html").display()
+                    );
+                } else if opts.target == "ios-sim-app" {
+                    println!(
+                        "Built ios-sim-app at {}",
+                        out.0.join(apple::BUNDLE).display()
+                    );
+                } else if opts.target == "ios-project" {
+                    println!(
+                        "Built ios-project at {}",
+                        out.0.join("JotApp.xcodeproj").display()
                     );
                 } else {
                     println!("Built {} in {}", opts.target, out.0.display());

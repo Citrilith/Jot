@@ -432,7 +432,7 @@ final class JotSession {
     private(set) var focusRequest: String?
     private(set) var sessionActive: Bool?
 
-    init(saveFile: URL? = nil, upgrade: ((JotValue) -> JotValue)? = nil,
+    init(saveFile: URL? = nil, scopeBySchema: Bool = false, upgrade: ((JotValue) -> JotValue)? = nil,
          load: JotLoader? = nil, write: JotWriter? = nil, onEffect: ((JotValue) -> Void)? = nil) throws {
         let model = try JotModel()
         self.model = model
@@ -447,9 +447,22 @@ final class JotSession {
             sessionActive = active
             self.saveFile = nil
             if saveFile != nil { storageNotice = "This account screen uses in-memory storage." }
-        } else if let saveFile, FileManager.default.fileExists(atPath: saveFile.path) {
+        } else if scopeBySchema, let saveFile {
+            // Preview builds use exact source schemas. A new build can save
+            // independently without deleting or rewriting another version.
+            if let snapshot = try? model.send("save"),
+               case .string(let schema) = snapshot["saved"]["schema"], !schema.isEmpty {
+                let key = Data(schema.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
+                self.saveFile = saveFile.deletingLastPathComponent()
+                    .appending(path: "session-" + key + ".json")
+            } else {
+                self.saveFile = nil
+                storageNotice = "Couldn’t open local storage. Changes stay in memory."
+            }
+        }
+        if let file = self.saveFile, FileManager.default.fileExists(atPath: file.path) {
             do {
-                let snapshot = try JSONDecoder().decode(JotValue.self, from: Data(contentsOf: saveFile))
+                let snapshot = try JSONDecoder().decode(JotValue.self, from: Data(contentsOf: file))
                 let restored = try model.send("restore", ["saved": upgrade?(snapshot) ?? snapshot])
                 root = try Self.decode(restored, owner: owner)
                 initial = restored

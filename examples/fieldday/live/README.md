@@ -35,7 +35,9 @@ xcrun simctl launch "$IPHONE" com.citrilith.fieldday
 
 The calendar shortcut opens **Organizer** for staff. Guests get **My tickets** instead. The ellipsis opens the navigation menu and account actions. Use the system Back button or swipe from the left edge to return to the previous screen. An editor opened from **Organizer** goes back there. Reopening a draft on **Program** takes you back to **Program**. Leaving the editor keeps your draft without publishing or queuing an edit. The connection controls stay at the bottom.
 
-The [Jot screen](main.jot) owns the route and leave actions. The [SwiftUI host](ios/FielddayApp.swift) maps those routes to [JotKit destinations](../../../jotkit/README.md#native-navigation-on-ios) and replaces the inline header and reservation back button only on iOS.
+The [Jot screen](main.jot) owns the route and leave actions. The [manifest](jotkit.jd) declares the native menu, toolbar shortcuts and destinations. Rebuild with the current Jot CLI to produce `build/screen/JotNavigation.json`. The [SwiftUI host](ios/FielddayApp.swift) adds account controls. The [store](ios/FielddayStore.swift) uses [JotStorage](../../../jotkit/apple/JotStorage.swift) to protect file updates while keeping its own data format and account checks.
+
+For an app that needs no handwritten Swift, see [Fieldday Pocket](../pocket) and the [iOS guide](../../../jotkit/apple/README.md). Live Fieldday still supplies a custom host for sign-in, the grouped resource and JotWire delivery.
 
 Open [Fieldday on the web](http://127.0.0.1:4388/). Use **Organizer** on both clients. In the same session, choose **Edit session → Work offline**. Change the title in the browser and the location in iOS, then choose **Save offline** in each. Reconnect one at a time. Check **Program** for both changes. Repeat with different locations and review the conflict on whichever device reconnects second. Applying a choice prepares a draft. **Save changes** publishes it.
 

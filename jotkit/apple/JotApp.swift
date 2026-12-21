@@ -17,11 +17,22 @@ struct JotApp: App {
 private struct JotRoot: View {
     @State private var session: JotSession?
     @State private var failure: String?
+    #if os(iOS)
+    @State private var navigation: JotNavigation?
+    #endif
 
     var body: some View {
         Group {
             if let session {
+                #if os(iOS)
+                if let navigation {
+                    JotNavigationHost(session: session, navigation: navigation) { EmptyView() }
+                } else {
+                    JotScreen(session: session)
+                }
+                #else
                 JotScreen(session: session)
+                #endif
             } else if let failure {
                 ContentUnavailableView(
                     "Couldn’t open this screen", systemImage: "exclamationmark.triangle",
@@ -32,7 +43,16 @@ private struct JotRoot: View {
         }
         .task {
             guard session == nil else { return }
-            do { session = try JotSession(saveFile: Self.saveFile) } catch {
+            do {
+                #if os(iOS)
+                navigation = try JotNavigation.bundled()
+                #endif
+                #if JOT_SCOPED_SAVES
+                session = try JotSession(saveFile: Self.saveFile, scopeBySchema: true)
+                #else
+                session = try JotSession(saveFile: Self.saveFile)
+                #endif
+            } catch {
                 failure = error.localizedDescription
             }
         }

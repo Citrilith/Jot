@@ -8,7 +8,8 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/build/target}"
 cargo rustc --offline --locked --manifest-path build/Cargo.toml --lib --crate-type staticlib
 mkdir -p build/check
 common=(-target "$(uname -m)-apple-macosx14.0" -swift-version 6 -warnings-as-errors -parse-as-library
-  -import-objc-header "$kit/host/jotkit.h" "$kit/apple/JotModel.swift" "$CARGO_TARGET_DIR/debug/libfieldday_group.a")
+  -import-objc-header "$kit/host/jotkit.h" "$kit/apple/JotModel.swift" "$kit/apple/JotStorage.swift"
+  "$CARGO_TARGET_DIR/debug/libfieldday_group.a")
 for test in nativeStore nativeBindings; do
   xcrun --sdk macosx swiftc "${common[@]}" ios/FielddayStore.swift "tests/$test.swift" -o "build/check/$test"
   "build/check/$test"

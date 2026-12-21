@@ -55,6 +55,56 @@ impl Drop for Work {
 }
 
 #[test]
+fn navigation_is_validated_and_exported_from_both_manifest_formats() {
+    let w = Work::new();
+    w.write(
+        "main.jot",
+        ">> document:\n  > main [key=\"Home\"]:\n    > text: Hello <\n  < main\n<< document\n",
+    );
+    w.write(
+        "jotkit.jd",
+        r#">> jotkit
+  edition: "0.6"
+  profile: local
+  # navigation
+    title: Trips
+    root: Home
+    > routes
+      # [id: Detail title: Detail back: home]
+    > menu
+      # [part: home title: Home]
+"#,
+    );
+    let args = ["build", "main.jot", "--target", "rust", "-o", "out"];
+    w.run(&args, true);
+    let path = "out/JotNavigation.json";
+    let compiled: Value = serde_json::from_str(&w.read(path)).unwrap();
+    assert_eq!(compiled["routes"][0]["back"], "home");
+    assert_eq!(compiled["menu"][0]["shortcut"], false);
+    fs::remove_file(w.0.join("jotkit.jd")).unwrap();
+    let mut config = json!({"edition":"0.6","profile":"local","navigation":compiled});
+    w.write("jotkit.json", &config.to_string());
+    w.run(&args, true);
+    assert_eq!(
+        serde_json::from_str::<Value>(&w.read(path)).unwrap(),
+        compiled
+    );
+    config["navigation"]["routes"][0]["parent"] = json!("Missing");
+    w.write("jotkit.json", &config.to_string());
+    let error = w.run(&["check", "main.jot"], false);
+    assert!(String::from_utf8_lossy(&error.stderr).contains("Unknown navigation parent"));
+    w.run(&args, false);
+    assert_eq!(
+        serde_json::from_str::<Value>(&w.read(path)).unwrap(),
+        compiled
+    );
+    config.as_object_mut().unwrap().remove("navigation");
+    w.write("jotkit.json", &config.to_string());
+    w.run(&args, true);
+    assert!(!w.0.join(path).exists());
+}
+
+#[test]
 fn docs_follow_checked_imports_and_use_only_the_declared_sources() {
     let w = Work::new();
     w.run(&["init", "walk", "--example", "trails"], true);
@@ -889,7 +939,8 @@ fn discover_and_inspect_a_starter_with_no_external_tools() {
     let result = w.run(&["init", "--list"], true);
     let names = String::from_utf8(result.stdout).unwrap();
     assert!(names.lines().any(|n| n == "counter"));
-    assert_eq!(names.lines().count(), 20);
+    assert!(names.lines().any(|n| n == "pocket"));
+    assert_eq!(names.lines().count(), 21);
     let tools = w.run(&["doctor", "--json"], false);
     let info: Value = serde_json::from_slice(&tools.stdout).unwrap();
     assert_eq!(info["preview"], true);

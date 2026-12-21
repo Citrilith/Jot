@@ -139,10 +139,7 @@ import Foundation
         }
     }
 
-    private static let lock = NSLock()
-    private static let limit = 768 * 1024
-    private let file: URL
-    private var previous: Data?
+    private let storage: JotStorage
     private var state: Image
     // This handle runs the same pure outbox endpoint as the browser.
     // A decision becomes visible only after its file transaction commits.
@@ -160,9 +157,9 @@ import Foundation
         scope = "fieldday:device:v2:\(account):\(event)"
         engine = try JotModel()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        file = directory.appendingPathComponent("fieldday-\(account)-\(event).json")
-        previous = try Self.load(file)
-        if let previous {
+        let file = directory.appendingPathComponent("fieldday-\(account)-\(event).json")
+        storage = try Self.access { try JotStorage(file: file, limit: 768 * 1024) }
+        if let previous = storage.bytes {
             state = try JSONDecoder().decode(Image.self, from: previous)
             guard state.account == account, state.event == event else { throw Failure.invalid }
             try state.validate()
@@ -194,12 +191,11 @@ import Foundation
         try outbox().retryDelay(failures: failures)
     }
 
-    private static func load(_ file: URL) throws -> Data? {
-        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
-        let info = try file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
-        guard info.isRegularFile == true, info.isSymbolicLink != true,
-              let count = info.fileSize, count <= limit else { throw Failure.invalid }
-        return try Data(contentsOf: file)
+    private static func access<T>(_ operation: () throws -> T) throws -> T {
+        do { return try operation() }
+        catch JotStorage.Failure.invalid { throw Failure.invalid }
+        catch JotStorage.Failure.changed { throw Failure.changed }
+        catch JotStorage.Failure.full { throw Failure.full }
     }
 
     /// Serialize writes from multiple windows and reject stale owners. On a
@@ -209,18 +205,9 @@ import Foundation
             try candidate.validate()
             let next = candidate.queue == state.queue ? active : try read(candidate.queue)
             let encoded = try JSONEncoder().encode(candidate)
-            guard encoded.count <= Self.limit else { throw Failure.full }
-            Self.lock.lock()
-            defer { Self.lock.unlock() }
-            guard try Self.load(file) == previous else { throw Failure.changed }
-            #if os(iOS)
-            try encoded.write(to: file, options: [.atomic, .completeFileProtection])
-            #else
-            try encoded.write(to: file, options: .atomic)
-            #endif
+            try Self.access { try storage.replace(with: encoded) }
             active = next
             state = candidate
-            previous = encoded
             durable = true
         } catch {
             durable = false
@@ -254,10 +241,8 @@ import Foundation
     // ownership when reading work and again after each network round trip.
     private func stillCurrent() -> Bool {
         guard durable else { return false }
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
         do {
-            guard try Self.load(file) == previous else { throw Failure.changed }
+            try storage.checkCurrent()
             return true
         } catch {
             durable = false
@@ -460,11 +445,7 @@ import Foundation
     }
 
     func clear() throws {
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
-        guard try Self.load(file) == previous else { throw Failure.changed }
-        if previous != nil { try FileManager.default.removeItem(at: file) }
-        previous = nil
+        try Self.access { try storage.replace(with: nil) }
         active = nil
         state = Image(schema: 1, account: state.account, event: state.event)
         durable = true

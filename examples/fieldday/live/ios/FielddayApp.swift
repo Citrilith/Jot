@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct FielddayApp: App {
+    private let navigation = try? JotNavigation.bundled()
     @State private var client = FielddayClient()
     @State private var confirmRemoval = false
 
@@ -9,28 +10,15 @@ struct FielddayApp: App {
         WindowGroup {
             VStack(spacing: 0) {
                 if let screen = client.screen {
-                    JotNavigationStack(session: screen, title: "Fieldday", replacing: ["mast", "back"],
-                                       destinations: destinations) {
-                        if destinations(screen.root).isEmpty {
-                            shortcut(screen, "organize", "Organizer", "calendar")
-                            shortcut(screen, "tickets", "My tickets", "ticket")
+                    Group {
+                        if let navigation {
+                            JotNavigationHost(session: screen, navigation: navigation) {
+                                Section(client.name) { signOut }
+                            }
+                        } else {
+                            signOut
+                            JotScreen(session: screen)
                         }
-                        Menu {
-                            Section("Festival") {
-                                shortcut(screen, screen.navigationButton("draftBack") == nil ? "program" : "brand",
-                                         "Program", "sun.horizon")
-                                shortcut(screen, "organize", "Organizer", "calendar")
-                                shortcut(screen, "tickets", "My tickets", "ticket")
-                            }
-                            Section(client.name) {
-                                Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                                    if client.hasWork { confirmRemoval = true }
-                                    else { client.signOut() }
-                                }.disabled(client.sending)
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis.circle")
-                        }.accessibilityLabel("Navigation menu")
                     }
                     .environment(\.jotDecorations, JotDecorations(symbols: [
                         "pick":"calendar", "editSession":"pencil", "create":"plus",
@@ -97,26 +85,10 @@ struct FielddayApp: App {
         }
     }
 
-    @ViewBuilder
-    private func shortcut(_ screen: JotSession, _ part: String, _ title: String, _ icon: String) -> some View {
-        if let button = screen.navigationButton(part) {
-            Button(title, systemImage: icon) {
-                if let current = screen.navigationButton(part) { screen.press(current) }
-            }.disabled(button.disabled)
-        }
-    }
-
-    private func destinations(_ root: JotNode) -> [JotDestination] {
-        let desk = JotDestination(id: "desk", title: "Organizer", back: "program")
-        let route = root.first { $0.tag == "main" }?.attrs["key"].text
-        switch route {
-        case "Desk": return [desk]
-        case "Tickets": return [.init(id: "tickets", title: "My tickets", back: "program")]
-        case "Reserve": return [.init(id: "reserve", title: "Reservation", back: "back")]
-        case "Desk/Create", "Program/Create":
-            let title = root.first { $0.tag == "heading" }?.text ?? "Session"
-            return (route == "Desk/Create" ? [desk] : []) + [.init(id: "editor", title: title, back: "draftBack")]
-        default: return []
-        }
+    private var signOut: some View {
+        Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+            if client.hasWork { confirmRemoval = true }
+            else { client.signOut() }
+        }.disabled(client.sending)
     }
 }

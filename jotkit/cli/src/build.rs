@@ -1,4 +1,4 @@
-use crate::{prerender, project::Project, web, Options, Result};
+use crate::{apple, prerender, project::Project, web, Options, Result};
 use serde_json::Value;
 use std::{
     env, fs,
@@ -174,6 +174,7 @@ fn shared_artifact(name: &str) -> Result<Option<fs::File>> {
 
 fn cargo(out: &Output, p: &Project, options: &Options, target: &str) -> Result<PathBuf> {
     let native = matches!(target, "native" | "prerender");
+    let ios = apple::rust_target(target);
     let mut cmd = Command::new("cargo");
     // Different generated projects can have identical crate names and relative
     // source paths. Their mtimes need not be newer than a warm shared cache.
@@ -197,12 +198,21 @@ fn cargo(out: &Output, p: &Project, options: &Options, target: &str) -> Result<P
         Some(path) => env::current_dir()?.join(path),
         None => out.0.join("target"),
     };
-    cmd.args(["build", "--quiet", "--manifest-path"])
+    cmd.arg(if ios.is_some() { "rustc" } else { "build" })
+        .args(["--quiet", "--manifest-path"])
         .arg(out.0.join("Cargo.toml"))
         .arg("--target-dir")
         .arg(&cache);
     if native {
         cmd.args(["--bin", &p.name]);
+    } else if let Some(triple) = ios {
+        cmd.env("IPHONEOS_DEPLOYMENT_TARGET", "17.0").args([
+            "--lib",
+            "--crate-type",
+            "staticlib",
+            "--target",
+            triple,
+        ]);
     } else {
         cmd.args(["--lib", "--target", TARGET]);
     }
@@ -236,13 +246,19 @@ fn cargo(out: &Output, p: &Project, options: &Options, target: &str) -> Result<P
     }
     let status = cmd.status().map_err(|e| format!("Cannot start Cargo ({e}). Compiled builds need Rust and Cargo. For standalone screens, use --target preview."))?;
     if !status.success() {
+        if let Some(triple) = ios {
+            return Err(format!("The iOS build failed. Check the errors above and install the Rust target with rustup target add {triple}.").into());
+        }
         return Err("Cargo failed. Web builds need the Rust wasm32-unknown-unknown target.".into());
     }
-    let folder = if native { cache } else { cache.join(TARGET) }.join(if options.release {
-        "release"
-    } else {
-        "debug"
-    });
+    let profile = if options.release { "release" } else { "debug" };
+    if let Some(triple) = ios {
+        return Ok(cache
+            .join(triple)
+            .join(profile)
+            .join(format!("lib{}.a", p.name)));
+    }
+    let folder = if native { cache } else { cache.join(TARGET) }.join(profile);
     let ext = if native {
         env::consts::EXE_SUFFIX
     } else {
@@ -317,8 +333,8 @@ pub fn page(p: &Project, opts: &Options, output: Mode<'_>) -> Result<Built> {
     let target = &*opts.target;
     let mode = if opts.diagnostics {
         "diagnostics"
-    } else if target == "preview" {
-        "preview"
+    } else if matches!(target, "ios-sim-app" | "ios-project" | "preview") {
+        target
     } else if matches!(output, Mode::Dev(_)) && !opts.persist && opts.shell.is_none() {
         "dev"
     } else {
@@ -409,6 +425,14 @@ pub fn page(p: &Project, opts: &Options, output: Mode<'_>) -> Result<Built> {
     if props.as_ref().is_some_and(|v| !v.is_object()) {
         return Err("Provide a public JSON object with --props.".into());
     }
+    let navigation = if matches!(target, "rust" | "ios-sim-app" | "ios-project") {
+        crate::navigation::load(p)?
+    } else {
+        None
+    };
+    if target == "ios-sim-app" {
+        apple::check_platform()?;
+    }
     let _guard = if target != "rust" {
         shared_artifact(&p.name)?
     } else {
@@ -475,6 +499,16 @@ pub fn page(p: &Project, opts: &Options, output: Mode<'_>) -> Result<Built> {
     }
     crate_files(&out, p, &result)?;
     if target == "rust" {
+        apple::resource(&out, navigation.as_deref())?;
+        return Ok(Built::explicit(String::new()));
+    }
+    if matches!(target, "ios-sim-app" | "ios-project") {
+        let archive = cargo(&out, p, opts, target)?;
+        if target == "ios-project" {
+            crate::ios_project::generate(&out, p, opts, &archive, navigation.as_deref())?;
+        } else {
+            apple::bundle(&out, p, opts, &archive, navigation.as_deref())?;
+        }
         return Ok(Built::explicit(String::new()));
     }
     let initial = if opts.prerender {

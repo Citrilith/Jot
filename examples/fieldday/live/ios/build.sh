@@ -30,7 +30,12 @@ info = dict(CFBundleName='Fieldday',CFBundleDisplayName='Fieldday',
             UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False,UISceneConfigurations={}))
 (Path(sys.argv[1])/'Info.plist').write_bytes(plistlib.dumps(info))
 PY
-units=("$kit"/apple/{JotModel,JotStyle,JotField,JotControls,JotView,JotCarousel}.swift)
+if [[ ! -s build/screen/JotNavigation.json ]]; then
+  echo "Missing navigation. Rebuild with a Jot CLI that supports iOS navigation and omit --reuse." >&2
+  exit 1
+fi
+cp build/screen/JotNavigation.json "$app/JotNavigation.json"
+units=("$kit"/apple/{JotModel,JotStyle,JotField,JotControls,JotView,JotCarousel,JotNavigation,JotStorage}.swift)
 xcrun --sdk iphonesimulator swiftc -swift-version 6 -warnings-as-errors -parse-as-library -module-name Fieldday \
   -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target "$triple" \
   -import-objc-header "$kit/host/jotkit.h" -Xlinker -dead_strip \

@@ -166,10 +166,9 @@ impl Plan {
                     }
                 }
             }
-            let preset = matches!(kind.as_str(), "market" | "launch").then_some(kind.as_str());
             files.push((
                 manifest_name.to_owned(),
-                project::starter_manifest(project::new_app_id(folder)?, preset)?,
+                templates::manifest(&kind, project::new_app_id(folder)?)?,
             ));
         }
         if kind != "existing" {

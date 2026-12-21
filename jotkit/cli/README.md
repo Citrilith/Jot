@@ -6,6 +6,10 @@ server uses Axum. You can start a project, check a file, run a single-screen
 preview and serve a data-backed page without installing Node, npm, Bun or Rust.
 The complete app compiler calls Cargo to build generated Rust.
 
+## Build for iOS
+
+The native command carries the [Apple host](../apple/README.md). Run `jot build --target ios-sim-app --persist` in a local project to get `build/ios-sim-app/JotApp.app`. Use `jot build --target ios-project --persist` for a physical device project at `build/ios-project/JotApp.xcodeproj`. Both use Cargo and Apple's tools. Neither command launches an app, installs on a device, signs into an account or submits a build.
+
 ## Start a project
 
 Run `jot init` in your terminal. The wizard asks for a folder and a display name, offers templates and examples, then lists the files it will add. Press Enter to accept a default. Type `:quit` to cancel. You can enter a path beginning with `~/` at the folder prompt. If project files conflict, `jot init` lets you choose a different folder and keeps your project name and starter. Press Enter at that retry prompt to cancel. The CLI checks the generated entry and test structure. It leaves the server stopped until you run the printed command.
@@ -18,6 +22,7 @@ Run `jot init` in your terminal. The wizard asks for a folder and a display name
 | Split that app into Jot, JotScript and Joss | `jot init weekend-ui --template components` |
 | Start with one heading | `jot init hello --template blank` |
 | Explore a small game | `jot init match --example pairs` |
+| Build a native festival planner | `jot init festival --example pocket` |
 | List the examples | `jot init --list` |
 
 **Fresh projects.** The default App starter includes a checklist. Each new project gets `main.jot`, a strict `jotkit.jd` with a fresh local app ID, a JD test under `tests/`, a guide and an ignore rule for `/build/`. The Components starter also includes `components/TaskRow.jot`, `logic/tasks.jots` and `styles/app.joss`. Inside the project run `jot check` and `jot dev`. Components and the Trails example use `jot dev --target web` and `jot build --target web`. Setup checks for Rust, Cargo and the WebAssembly target when needed. It never installs them or opens a browser.

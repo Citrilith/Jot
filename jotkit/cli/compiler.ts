@@ -150,6 +150,7 @@ function compile(input: string) {
   let scripts: ScriptDependencies | undefined
   const local = (checkOnly: boolean) => {
     const opts = { ...settings, skeletons, filename: file, hydrationLocations: mode === 'diagnostics', readScript, readService,
+      standalone: mode === 'ios-sim-app' || mode === 'ios-project',
       readView: reader('jot'), schema, bridge:false, checkOnly }
     return entry.ux && mode === 'check'
       ? checkForReview(source,opts,(model,linker) => { scripts = new ScriptDependencies(model,file,linker) })

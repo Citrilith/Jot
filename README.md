@@ -72,6 +72,20 @@ Use `jot review before/main.jot after/main.jot` to [compare two saved revisions]
 
 Try `jot check --ux` to catch hidden controls and review [loading and recovery](jotkit/host/LOADING.md). Add `--deny-warnings` when a build needs to stop on warnings. `jot review before.jd after.jd` can also identify references that now select different data.
 
+## Build a native iPhone app
+
+[Fieldday Pocket](examples/fieldday/pocket) is a local festival planner. Its two source files hold the screens, actions, styles, route map and menu. The native Jot command includes the SwiftUI host. You can build this app without writing Swift or running Node.
+
+On an Apple silicon Mac with Xcode and the [Jot command](#build-the-jot-command), run these commands from the checkout.
+
+```sh
+rustup target add aarch64-apple-ios-sim aarch64-apple-ios
+jot build examples/fieldday/pocket --target ios-sim-app --persist
+jot build examples/fieldday/pocket --target ios-project --persist
+```
+
+The first build produces a simulator app. The second produces a device project ready for team selection in Xcode. See the [iOS guide](jotkit/apple/README.md) for setup, navigation, persistence, deployment limits and the features that still need a custom host.
+
 ## Build the Jot command
 
 Use Git, [stable Rust with rustup](https://rustup.rs/) and [Bun](https://bun.sh/) for the one-time source build. The commands below use a POSIX shell. They put the new executable first for this terminal session.
@@ -112,7 +126,7 @@ New projects use `jotkit.jd`. Existing `jotkit.json` projects still work. Keep o
 - **Build another app** with `jot init --list`. Explore [matching pairs and undo](jotkit/examples/pairs.jot), [forms](jotkit/examples/registration.jot) or [a component gallery](jotkit/examples/trails.jot).
 - **Use an editor** with [IntelliSense, diagnostics and API docs in VS Code or Cursor](packages/vscode-extension/README.md#installation). The [Zed extension](packages/zed-extension) targets 0.5.
 - **Review a screen edit** with the [experimental behavior reviewer](jotkit/tools/REVIEW.md). See which buttons changed actions, inputs or possible state writes.
-- **Choose a target** in the [JotKit guide](jotkit/README.md). The [native CLI](jotkit/cli/README.md) includes a local server, static HTML and hydration. Native graphical apps need a platform host. See [SwiftUI](jotkit/apple/JotView.swift) and [Flutter](flutter/jotl_flutter/README.md). Signing and distribution remain platform work.
+- **Choose a target** in the [JotKit guide](jotkit/README.md). The [native CLI](jotkit/cli/README.md) includes a local server, static HTML, hydration and the [iOS host](jotkit/apple/README.md). The [Flutter adapter](flutter/jotl_flutter/README.md) remains available.
 - **Read the language guides** for [Jot](spec/EDITION-0.6.md), [JotScript](spec/JOTSCRIPT.md), [Joss](spec/JOTSTYLE.md) and [JD](spec/JOTDATA.md). [Package installation, workspace resolution and lockfiles](spec/drafts/packages/README.md) are proposals. The preview supports local file imports.
 
 ## Help shape Jot

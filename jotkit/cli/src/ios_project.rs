@@ -1,0 +1,83 @@
+//! Refresh generated inputs without overwriting signing and team settings.
+use crate::{apple, build::Output, project::Project, Options, Result};
+use std::{fs, io::ErrorKind, path::Path};
+
+const TEMPLATE: &str = include_str!("../ios/project.pbxproj");
+
+pub fn generate(
+    out: &Output,
+    project: &Project,
+    opts: &Options,
+    archive: &Path,
+    config: Option<&[u8]>,
+) -> Result<()> {
+    let xcode = out.0.join("JotApp.xcodeproj");
+    let create = match xcode.symlink_metadata() {
+        Err(err) if err.kind() == ErrorKind::NotFound => true,
+        Err(err) => return Err(err.into()),
+        Ok(info)
+            if info.is_dir()
+                && xcode
+                    .join("project.pbxproj")
+                    .symlink_metadata()
+                    .is_ok_and(|p| p.is_file())
+                && out
+                    .0
+                    .join(".jot-ios-project")
+                    .symlink_metadata()
+                    .is_ok_and(|p| p.is_file()) =>
+        {
+            false
+        }
+        _ => {
+            return Err(
+                "Choose another output folder. JotApp.xcodeproj is not a generated project.".into(),
+            )
+        }
+    };
+    let id = apple::bundle_id(project);
+    let flags = if opts.persist {
+        "JOT_PERSIST JOT_SCOPED_SAVES"
+    } else {
+        ""
+    };
+    let title = project
+        .navigation
+        .as_ref()
+        .map(|nav| nav.title.as_str())
+        .unwrap_or(&project.title);
+    if title.contains("$(") || title.contains("${") {
+        return Err(
+            "Use a literal navigation.title without Xcode build-setting references.".into(),
+        );
+    }
+    let title = title
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    out.write("JotApp.xcconfig", format!(
+        "{}\nPRODUCT_BUNDLE_IDENTIFIER = {id}\nSWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) {flags}\n",
+        include_str!("../ios/App.xcconfig")
+    ))?;
+    out.write(
+        "Info.plist",
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>CFBundleDisplayName</key><string>{title}</string>
+</dict></plist>
+"#
+        ),
+    )?;
+    out.write("libJotApp.a", fs::read(archive)?)?;
+    for (name, source) in apple::sources() {
+        out.write(&format!("JotHost/{name}"), source)?;
+    }
+    // Always replace the resource, even when a rebuild removes navigation.
+    out.write("JotHost/JotNavigation.json", config.unwrap_or(b"null"))?;
+    if create {
+        out.write(".jot-ios-project", b"1\n")?;
+        out.write("JotApp.xcodeproj/project.pbxproj", TEMPLATE)?;
+    }
+    Ok(())
+}

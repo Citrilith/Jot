@@ -246,6 +246,7 @@ enum Purpose {
 
 pub struct Project {
     pub app_id: Option<String>,
+    pub navigation: Option<crate::navigation::Navigation>,
     pub web_preset: Option<String>,
     pub file: PathBuf,
     pub name: String,
@@ -330,6 +331,7 @@ impl Project {
         let mut project_file = dir.join(MANIFESTS[0]);
         let mut strict = false;
         let mut app_id = None;
+        let mut navigation = None;
         let mut web_preset = None;
         let mut style = json!({});
         let mut services = json!({});
@@ -359,7 +361,11 @@ impl Project {
                 None,
             )?;
             let base = parsed["value"].take();
-            let invalid = |message| Report::file(&manifest, "invalid-config", message);
+            let invalid = |message: &str| Report::file(&manifest, "invalid-config", message);
+            if let Some(value) = base.get("navigation") {
+                navigation =
+                    Some(crate::navigation::parse(value).map_err(|message| invalid(&message))?);
+            }
             if base["edition"] != "0.6" {
                 return Err(invalid(if base["edition"] == "0.5" {
                     "Use jotlang for edition 0.5. The native CLI requires edition 0.6."
@@ -426,6 +432,7 @@ impl Project {
         }
         Ok(Self {
             app_id,
+            navigation,
             web_preset,
             file,
             name,
