@@ -1,0 +1,63 @@
+body {font:16px/1.5 var(--sans)}
+[hidden] {display:none!important}
+#welcome {width:min(1056px,calc(100% - 64px));margin:0 auto 32px}
+.identity,.wordmark,.people button,#bar>div,#status{display:flex;align-items:center}
+.identity {justify-content:space-between;padding:26px 0}
+.wordmark {font-size:28px;font-weight:760;letter-spacing:-.055em;gap:9px}
+.wordmark::before {content:"";width:39px;height:40px;background:var(--fd-mark) center/contain no-repeat}
+.label {font-size:13px;font-weight:620;background:#e2ede4;color:#17634d;padding:6px 13px;border-radius:18px}
+.cover {border-radius:24px;overflow:hidden;display:grid;align-items:center;min-height:clamp(300px,31vw,382px);padding:5%;background:linear-gradient(90deg,#152f2a 26%,#152f2adf 36%,transparent 62%),var(--fd-festival) right center/auto 100% no-repeat #152f2a;color:#fff9ea}
+.date {font-size:12px;color:#ffd49c;text-transform:uppercase;letter-spacing:.14em;font-weight:670}
+#welcome h1,#welcome h2 {font:500 clamp(42px,5vw,66px)/1.07 Georgia,serif;letter-spacing:-.054em;margin:14px 0}
+.cover p {max-width:340px;margin:0;color:#e6efe8;line-height:1.55}
+#welcome h2 {font-size:36px;margin:36px 0 8px}
+.lead,.hint {margin:0;color:#516a61;font-size:15px}
+.people {display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:14px;margin:22px 0 30px}
+.people button {gap:16px;border:1px solid #d5dbd2;background:#fffefa;padding:24px 20px;border-radius:18px;color:#536860;font:14px/1.45 var(--sans);text-align:left;cursor:pointer}
+.people strong {display:block;font-size:20px;color:#152f2a;letter-spacing:-.035em}
+.people button::after {content:"";margin-left:auto;flex:none;width:20px;height:20px;background:#24493e;mask:var(--fd-arrow) center/contain no-repeat}
+.people button:hover,.people button:focus-visible {border-color:#1a644f;background:#f2f8ef}
+.avatar {background:#f9e7cb;color:#94440e;font-size:19px;font-weight:670;flex:none;display:grid;place-items:center;border-radius:100%;width:47px;aspect-ratio:1}
+[data-account=mira] .avatar {background:#ede8fa;color:#63489e}
+[data-account=desk] .avatar {background:#15372d}
+[data-account=desk] .avatar::before {content:"";width:21px;height:21px;background:white;mask:var(--fd-desk) center/contain no-repeat}
+.hint {border-top:1px solid #d5dbd2;padding-top:18px;font-size:13px}
+#error,#app :is([data-part=problem],[data-part=unavailable]) {font-size:15px;color:#963919;font-weight:560}
+#app [data-part=problem] {background:#ffeee5;border-radius:12px;padding:12px 17px;margin-bottom:15px}
+#bar {color:#234b41;background:#e9eee5;font-size:13px}
+#bar>div {width:min(1140px,calc(100% - 80px));gap:16px;margin:auto;min-height:44px}
+#bar button,#bar a {font:inherit;font-weight:580;color:inherit;padding:8px 0;cursor:pointer;border:none;background:none;text-decoration:none}
+#bar a {margin-left:auto}
+#bar button:hover,#bar a:hover {text-decoration:underline}
+#status {gap:7px}
+#status::before {content:"";width:8px;height:8px;border-radius:100%;background:#c77b22}
+#status[data-state=live]::before {background:#188755}
+#status:is([data-state=error],[data-state=offline])::before {background:#a7341c}
+#app [data-part=booking] [data-part=unavailable] {color:#98451c}
+@media (max-width:900px){
+ .people {grid-template-columns:1fr 1fr}
+ [data-account=desk] {grid-column:1/-1}
+ .cover {background-position:center,right -100px center}
+}
+@media (max-width:650px) {
+ #welcome,#bar>div {width:calc(100% - 30px)}
+ .identity {padding:17px 0}
+ .wordmark {font-size:24px}
+ .label {font-size:12px}
+ .cover {padding:24px 20px 0;background:#152f2a;min-height:0;border-radius:19px}
+ .cover::after {content:"";margin:4px -20px 0;aspect-ratio:2.35;background:linear-gradient(#152f2a,transparent 32%),var(--fd-festival) center/cover no-repeat}
+ .date {font-size:10px}
+ #welcome h1 {font-size:clamp(32px,9.7vw,48px);margin:8px 0}
+ #welcome h2 {font-size:30px;margin:24px 0 6px}
+ .cover p,.lead {font-size:14px}
+ .people {grid-template-columns:1fr;gap:9px;margin:16px 0 20px}
+ .people button {padding:14px 16px;gap:13px;font-size:13px}
+ .people strong {font-size:17px}
+ .avatar {width:41px}
+ #bar>div {font-size:12px;flex-wrap:wrap;gap:2px 12px}
+ #app header:has([data-part=tickets]) {min-height:74px;display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px 0}
+ #app header:has([data-part=tickets]) nav {margin:0;width:auto;display:flex;gap:2px}
+ #app header:has([data-part=tickets]) nav button {padding:8px 9px;font-size:13px}
+}
+#app :is([data-part=conflict],[data-part=booked]) {padding:16px;background:#f8efd8;color:#6c4714;border-radius:14px;font-size:15px}
+#app button[data-part=latest] {color:#57350c;border-color:#ba9e69;background:#fffaf1}

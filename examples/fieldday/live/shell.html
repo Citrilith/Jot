@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="FIELD_ICON">
+  <link rel="stylesheet" href="/index.css">
+  <title>Fieldday · Common Ground</title>
+  <script src="/focus.js" defer></script>
+  <script type="module" src="/client.mjs"></script>
+</head>
+<body>
+  <main id="welcome">
+    <div class="identity"><span class="wordmark">Fieldday</span><span class="label">Shared demo</span></div>
+    <div class="cover">
+      <div>
+        <span class="date">Portland, OR · July 17, 2027</span>
+        <h1>Common Ground</h1>
+        <p>A day of music, art and discovery along the Willamette River.</p>
+      </div>
+    </div>
+    <h2>Choose your role</h2>
+    <p class="lead">Open a different profile in each tab to see reservations and check-ins update together.</p>
+    <div class="people">
+      <button data-account="rowan"><span class="avatar">R</span><span><strong>Rowan</strong>Guest</span></button>
+      <button data-account="mira"><span class="avatar">M</span><span><strong>Mira</strong>Guest</span></button>
+      <button data-account="desk"><span class="avatar"></span><span><strong>Organizer</strong>Manage sessions and guests</span></button>
+    </div>
+    <p id="error" role="alert"></p>
+    <p class="hint">These profiles share one local event. Anyone with access can choose a profile. Use sample details only.</p>
+    <noscript>Enable JavaScript to join the live event.</noscript>
+  </main>
+  <div id="workspace" hidden>
+    <div id="bar">
+      <div>
+        <strong id="who"></strong>
+        <span id="status" role="status"></span>
+        <button id="retry" hidden>Retry</button>
+        <a href="/" target="_blank" rel="noopener">New tab <span aria-hidden="true">↗</span></a>
+        <button id="logout">Sign out</button>
+      </div>
+    </div>
+    <div id="page"><div id="app"></div></div>
+  </div>
+</body>
+</html>

@@ -1,5 +1,7 @@
 # Fieldday
 
+**[Run the shared JotWire version](live)** to try two guests, one organizer and a race for the last seat. The rest of this guide covers the standalone offline version.
+
 Run both sides of a one-day festival in one browser. Common Ground starts with three sessions and seven sample reservations. Use fictional contact details. Everything stays in this browser, including drafts and the organizer's guest list.
 
 ## Try it

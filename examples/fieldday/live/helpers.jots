@@ -1,0 +1,27 @@
+import { Session, Ticket } from "app/api"
+
+export type Draft = { id: Int, name: String, email: String }
+export type Edit = { id: Int, version: Int, title: String, kind: String, time: String, place: String, seats: Int, detail: String }
+export type Slot = { id: Int, sessionInfo: Session, taken: Int, arrived: Int, left: Int }
+export type Pass = { id: Int, seat: Ticket, sessionInfo: Session }
+export type Choice = { value: Int, label: String }
+
+%% Ticket lists are private. Use server totals even if no tickets are visible.
+export fn slot(s: Session) -> Slot {
+  { id:s.id, sessionInfo:s, taken:s.taken, arrived:s.arrived, left:s.seats - s.taken }
+}
+
+export fn pass(t: Ticket, sessions: Session[]) -> Pass {
+  let info = sessions.filter(s => s.id == t.session).get(0) ?? { id:0, title:"Unavailable", kind:"", time:"", place:"", seats:0, open:false, detail:"", version:0, taken:0, arrived:0 }
+  { id:t.id, seat:t, sessionInfo:info }
+}
+
+export let blank: Edit = {id:0, version:0, title:"", time:"3:00 PM", place:"", kind:"Workshop", seats:12, detail:""}
+
+export fn formFor(s: Session) -> Edit {
+  { id:s.id, version:s.version, title:s.title, kind:s.kind, time:s.time, place:s.place, seats:s.seats, detail:s.detail }
+}
+export let sizes: Choice[] = [{value:1,label:"1 seat"}, {value:6,label:"6 seats"}, {value:12,label:"12 seats"}, {value:24,label:"24 seats"}, {value:60,label:"60 seats"}, {value:120,label:"120 seats"}]
+export fn filled(value: String) -> Validation {
+  if value.trim().length == 0 { return Err("Enter a value before continuing.") }
+}
