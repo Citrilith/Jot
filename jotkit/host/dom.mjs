@@ -360,13 +360,17 @@ function mountView(root, send, options, group, matched) {
     if (disposed) throw new Error('This screen has been unmounted.')
     if (!initial && group) return group.request(message)
     const out = initial ?? send(message)
-    const service = ['resolve','reject','confirm','decline','uncertain'].includes(message.op)
+    // A background observation can repaint a form just like an ordinary
+    // read. Neither acknowledges validation feedback or an uncertain save.
+    const service = ['resolve','reject','confirm','decline','uncertain',
+      'observe','update','patch','check','release'].includes(message.op)
     const invalid = out.error?.code === 'validation'
     const locked = out.error?.code === 'session-start-failed' && out.session?.active === false
     if ((out.ok || invalid || locked) && out.view) {
       // An owner change or root replacement ends any in-progress edit.
       const replaced = ['reset', 'remount', 'restore'].includes(message.op)
       if (current && (replaced || current.session?.generation !== out.session?.generation)) {
+        error.textContent = ''
         painting = true
         try { disconnect(); connect() } finally { painting = false }
       }
