@@ -53,32 +53,14 @@ import Foundation
                 && [title, place, detail].allSatisfy { $0.utf16.count <= 4096 }
         }
 
-        var normalized: Self {
-            var result = self
-            result.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-            result.place = place.trimmingCharacters(in: .whitespacesAndNewlines)
-            result.detail = detail.trimmingCharacters(in: .whitespacesAndNewlines)
-            return result
-        }
-
         var complete: Bool {
-            let trimmed = normalized
-            return valid && !trimmed.title.isEmpty && !trimmed.place.isEmpty && !trimmed.detail.isEmpty
+            valid && [title, place, detail].allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         }
 
         var value: JotValue {
             .object(["id": .int(id), "version": .int(version), "title": .string(title),
                      "place": .string(place), "time": .string(time), "kind": .string(kind),
                      "seats": .int(seats), "detail": .string(detail)])
-        }
-
-        var command: JotValue {
-            var fields = normalized.value.object
-            fields["category"] = .string(kind)
-            fields["kind"] = .string(id == 0 ? "create" : "edit")
-            fields["name"] = .string("")
-            fields["email"] = .string("")
-            return .object(fields)
         }
     }
 
@@ -106,8 +88,8 @@ import Foundation
         let change: Revision
         let reason: String
 
-        init(manual: Revision) {
-            request = UUID()
+        init(manual: Revision, request: UUID) {
+            self.request = request
             original = manual
             change = manual
             reason = ""
@@ -187,21 +169,17 @@ import Foundation
             state = Image(schema: 1, account: account, event: event)
         }
         active = try read(state.queue)
+        if state.manual != nil { _ = try outbox().receiptBody() }
     }
 
-    private func outbox(_ action: String, _ arguments: [String:JotValue] = [:],
-                        queue: [Delivery]? = nil) throws -> JotValue {
-        var message = arguments
-        message["action"] = .string(action)
-        message["scope"] = .string(scope)
-        message["items"] = .array((queue ?? state.queue).map { $0.item(scope: scope) })
-        let result = try engine.send("outbox", message)
-        guard result["ok"] == .bool(true), case .array = result["items"] else { throw Failure.invalid }
-        return result
+    private func outbox(_ queue: [Delivery]? = nil) -> JotWireOutbox {
+        JotWireOutbox(model: engine, scope: scope,
+                      items: (queue ?? state.queue).map { $0.item(scope: scope) },
+                      pending: state.manual.map { .init(request: $0.request.uuidString, draft: $0.original.value) })
     }
 
     private func read(_ queue: [Delivery]) throws -> JotValue? {
-        let result = try outbox("read", queue: queue)
+        let result = try outbox(queue).step("read")
         let next = result["next"]
         guard next != .null else { return nil }
         var item = result["body"].object
@@ -212,10 +190,7 @@ import Foundation
     }
 
     func retryDelay(failures: Int) throws -> Int {
-        guard let ms = try outbox("retry", ["failures": .int(failures)])["delayMs"].integer else {
-            throw Failure.invalid
-        }
-        return ms
+        try outbox().retryDelay(failures: failures)
     }
 
     private static func load(_ file: URL) throws -> Data? {
@@ -286,8 +261,8 @@ import Foundation
     }
 
     var pending: JotValue? {
-        guard let manual = state.manual, stillCurrent() else { return nil }
-        return .object(["request": .string(manual.request.uuidString), "command": manual.original.local.command])
+        guard state.manual != nil, stillCurrent() else { return nil }
+        return try? outbox().receiptBody()
     }
 
     func updateProgram(_ events: JotValue) {
@@ -303,7 +278,7 @@ import Foundation
         var candidate = state
         if let item = state.queue.first(where: { $0.original.id == id }) {
             guard !item.reason.isEmpty else { throw Failure.busy }
-            let result = try outbox("remove", ["id": .string(String(id))])
+            let result = try outbox().step("remove", ["id": .string(String(id))])
             candidate.queue = try result["items"].values.map(Delivery.init)
         }
         return candidate
@@ -344,8 +319,12 @@ import Foundation
     func enqueue(_ row: JotValue) throws {
         let draft = try Revision(row)
         guard state.drafts.contains(draft) else { throw Failure.invalid }
-        guard state.manual?.original.id != draft.id else { throw Failure.busy }
-        let result = try outbox("enqueue", ["draft": draft.value, "request": .string(UUID().uuidString)])
+        let result: JotValue
+        do {
+            result = try outbox().step("enqueue", ["draft": draft.value, "request": .string(UUID().uuidString)])
+        } catch is JotWireOutbox.Rejection where state.manual?.original.id == draft.id {
+            throw Failure.busy
+        }
         var changed = state
         changed.queue = try result["items"].values.map(Delivery.init)
         try save(changed)
@@ -365,7 +344,7 @@ import Foundation
     func receipt(_ item: JotValue, snapshot: JotValue, answer: JotValue) throws -> Decision {
         guard next == item else { throw Failure.changed }
         let draft = state.drafts.first { $0.id == item["id"].integer }
-        let result = try outbox("receipt", [
+        let result = try outbox().step("receipt", [
             "request": item["request"], "snapshot": snapshot, "receipt": answer,
             "draft": draft?.value ?? .null, "fresh": .string(UUID().uuidString),
         ])
@@ -374,7 +353,7 @@ import Foundation
 
     func commit(_ plan: Decision, reply: JotValue) throws -> Decision {
         guard next == plan.item, plan.send, let after = plan.cursor else { throw Failure.changed }
-        let result = try outbox("commit", [
+        let result = try outbox().step("commit", [
             "request": plan.item["request"], "after": .int(after), "reply": reply,
         ])
         return Decision(item: plan.item, source: items, result: result)
@@ -402,33 +381,47 @@ import Foundation
 
     /// Manual online writes have a separate receipt slot. Guest commands,
     /// attendance and reservations never become scheduled offline edits.
-    func stage(_ command: JotValue) throws -> String {
-        guard ["edit", "create"].contains(command["kind"].text),
-              let id = command["id"].integer, let draft = state.drafts.first(where: { $0.id == id })
-        else { return UUID().uuidString }
-        guard command == draft.local.command, draft.local.complete else { throw Failure.invalid }
-        if let pending = state.manual, pending.original == draft {
-            guard stillCurrent() else { throw Failure.changed }
-            return pending.request.uuidString
+    func stage(_ command: JotValue) throws -> JotValue {
+        guard ["edit", "create"].contains(command["kind"].text) else {
+            return .object(["request": .string(UUID().uuidString), "command": command])
         }
+        guard let id = command["id"].integer, let draft = state.drafts.first(where: { $0.id == id })
+        else { throw Failure.invalid }
         var changed = try removing(id)
-        let manual = Delivery(manual: draft)
-        changed.manual = manual
+        let body = try outbox(changed.queue).stage(draft: draft.value, command: command)
+        guard let request = UUID(uuidString: body["request"].text) else { throw Failure.invalid }
+        changed.manual = Delivery(manual: draft, request: request)
         try save(changed)
         received = nil
-        return manual.request.uuidString
+        return body
     }
 
-    func finish(_ request: String, applied: Bool, visible: Int?) {
-        guard let manual = state.manual, manual.request.uuidString == request else { return }
-        var changed = state
-        changed.manual = nil
-        let matches = applied && changed.drafts.contains(manual.original)
-        if matches { changed.drafts.removeAll { $0 == manual.original } }
+    func verify(_ request: String, reply: JotValue) throws {
+        guard stillCurrent() else { throw Failure.changed }
+        try outbox().verify(request: request, reply: reply)
+    }
+
+    func recover(_ request: String, receipt: JotValue, observed: Int?) throws -> JotWireOutbox.Recovery {
+        guard stillCurrent() else { throw Failure.changed }
+        return try outbox().recover(request: request, receipt: receipt, observed: observed)
+    }
+
+    /// Persist settlement before acknowledging any warning. An unrelated
+    /// operation or failed file transaction leaves the original request intact.
+    @discardableResult
+    func finish(_ request: String, applied: Bool, visible: Int?) -> Bool {
+        guard let manual = state.manual, manual.request.uuidString == request else { return false }
+        let id = manual.original.id
+        let current = state.drafts.first { $0.id == id }
         do {
+            let clear = try outbox().shouldClearDraft(request: request, applied: applied, draft: current?.value)
+            var changed = state
+            changed.manual = nil
+            if clear { changed.drafts.removeAll { $0.id == id } }
             try save(changed)
-            if matches && manual.original.id == visible { received = manual.original }
-        } catch { /* Retry the exact receipt after storage recovers. */ }
+            if clear && id == visible { received = manual.original }
+            return true
+        } catch { return false }
     }
 
     func clear() throws {

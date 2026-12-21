@@ -299,24 +299,36 @@ final class FielddayClient {
         guard group.watch(resource:resource) == watch, group.pendingWrites.isEmpty else { return }
         if snapshot != .null { try install(snapshot,group:group,watch:watch) }
         else if full { throw Loopback.Failure.invalid }
-        if let store, let manual = store.pending, snapshot != .null {
+        if let store, snapshot != .null, let manual = store.pending {
+            guard let ticket = group.watch(resource: resource) else { return }
+            let request = manual["request"].text
+            func current() -> Bool {
+                self.group === group && self.store === store && group.watch(resource: resource) == ticket
+                    && group.pendingWrites.isEmpty && store.pending == manual
+            }
             let receipt = try await call("receipt",manual)
-            guard group.pendingWrites.isEmpty else { return }
-            if receipt["applied"] == .bool(true) {
-                guard let head = receipt["cursor"].integer, let watch = group.watch(resource:resource),
-                      let seen = group.cursor(resource:resource), head >= seen else { throw Loopback.Failure.invalid }
-                if head > seen {
-                    let latest = try await call("snapshot")
-                    guard try version(latest) >= head else { throw Loopback.Failure.invalid }
-                    try install(latest,group:group,watch:watch)
+            guard current() else { return }
+            func decision() throws -> JotWireOutbox.Recovery {
+                try store.recover(request, receipt: receipt, observed: group.cursor(resource: resource))
+            }
+            var plan = try decision()
+            if case .refresh = plan {
+                let latest = try await call("snapshot")
+                guard current() else { return }
+                try install(latest, group: group, watch: ticket)
+                plan = try decision()
+            }
+            switch plan {
+            case .wait: break
+            case .refresh: throw Loopback.Failure.invalid
+            case .done, .refused:
+                guard store.finish(request, applied: plan == .done, visible: visible) else {
+                    throw Loopback.Failure.invalid
                 }
-                if let uncertain, uncertain.request == manual["request"].text {
-                    _ = group.acknowledgeWrite(uncertain.write)
+                if let uncertain, uncertain.request == request {
+                    if plan == .done { _ = group.acknowledgeWrite(uncertain.write) }
                     self.uncertain = nil
                 }
-                store.finish(manual["request"].text,applied:true,visible:visible)
-            } else if receipt["error"] != .null {
-                store.finish(manual["request"].text,applied:false,visible:visible)
             }
         }
         setConnection(true, "Live")
@@ -360,14 +372,19 @@ final class FielddayClient {
         sending = true
         status = "Saving"
         defer { sending = false }
-        let request: String
-        do { request = try store?.stage(command) ?? UUID().uuidString }
-        catch {
+        let body: JotValue
+        do {
+            body = try store?.stage(command) ?? .object(["request": .string(UUID().uuidString), "command": command])
+        } catch {
             group.complete(write,with:.error(.object(["code":.string("storage"),"message":.string(error.localizedDescription)])))
             return
         }
+        let request = body["request"].text
         do {
-            let result = try await call("commit",.object(["request":.string(request),"command":command]))
+            let result = try await call("commit",body)
+            if ["edit","create"].contains(command["kind"].text) {
+                try store?.verify(request,reply:result)
+            }
             if result["error"] != .null {
                 group.complete(write,with:.error(result["error"]))
                 store?.finish(request,applied:false,visible:visible)

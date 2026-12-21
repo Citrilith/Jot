@@ -178,8 +178,52 @@ const shot = async (p,file) => {
     assert.equal(ids.length,2)
     assert.equal(ids[0],ids[1])
     console.log('Dropped request remained unpublished until manual retry with the original request ID.')
-    // Simulate an unresponsive server, then a deliberate offline period in one tab.
+    // Fail just the receipt slot, after ordinary typing has reached disk.
+    // A local decline must not be reported as a lost network response.
     await action(desk,'editSession')
+    await fill(desk,'Location','North bridge')
+    await desk.evaluate(()=>{
+      const save=Storage.prototype.setItem
+      Storage.prototype.setItem=function(key,value) {
+        if (key.endsWith(':edits') && JSON.parse(value).sent) {
+          Storage.prototype.setItem=save
+          throw new DOMException('Storage full','QuotaExceededError')
+        }
+        return save.call(this,key,value)
+      }
+    })
+    await action(desk,'publish')
+    await has(desk,'problem','Could not save the request').waitFor()
+    await ready(desk)
+    assert.equal(commits.length,count+2)
+    assert.equal(await location(desk),'North bridge')
+    assert.equal(await desk.locator('.jot-error').innerText(),'')
+    console.log('A full receipt store declined before sending and kept the editable draft.')
+
+    // Return a valid board for this organizer, with the wrong post-image.
+    // A 200 must not silently drop the original request and accept that board.
+    let wrongBody
+    await desk.route('**/commit',async route=>{
+      wrongBody=route.request().postDataJSON()
+      const response=await route.fetch()
+      assert.equal(response.status(),200)
+      const board=await response.json()
+      board.value.events.find(e=>e.id===wrongBody.command.id).place='Wrong confirmation'
+      await route.fulfill({json:board})
+    },{times:1})
+    const proof=desk.waitForResponse(r=>r.url()===url+'receipt')
+    await action(desk,'publish')
+    const verified=await proof
+    assert.deepEqual(verified.request().postDataJSON(),wrongBody)
+    assert.equal((await verified.json()).applied,true)
+    await desk.locator(part('applied')).waitFor()
+    await ready(desk)
+    assert.equal(commits.length,count+3)
+    await action(desk,'draftBack')
+    await action(desk,'editSession')
+    assert.equal(await location(desk),'North bridge')
+    console.log('An incorrect success body required an exact receipt and a fresh board without replay.')
+    // Simulate an unresponsive server, then a deliberate offline period in one tab.
     await desk.route('**/snapshot*',route=>route.abort('failed'),{times:1})
     await desk.waitForSelector('#status[data-state=offline]')
     await desk.locator(part('saveOffline')).waitFor()
@@ -196,7 +240,7 @@ const shot = async (p,file) => {
     await desk.locator('#retry').click()
     await ready(desk)
     await desk.locator(part('publish')+':enabled').waitFor()
-    assert.equal(commits.length,count+2)
+    assert.equal(commits.length,count+3)
     console.log('A failed poll and the per-tab offline switch both prevented stale writes.')
     // A different successful command cannot settle this draft's missing receipt.
     const unknown=desk.waitForResponse(r=>r.url()===url+'receipt')

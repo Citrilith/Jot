@@ -40,6 +40,56 @@ Call `wire.setOnline(true)` or `wire.retry()` to check the last accepted cursor 
 
 A matching server receipt can resolve an interrupted request after the authoritative state is installed. Keep the server request UUID associated with the original local write token. Call `group.acknowledgeWrite(screen, localRequest)` with that original runtime token to clear the matching uncertain warning. This does not change the model, release a watch or confirm a pending write. An unrelated receipt, a new owner or a later validation error leaves this operation with nothing to clear.
 
+## Connect a screen
+
+Enable `observe-preview`, define an application [Policy](src/outbox.rs), and bind it once for both targets. The [Fieldday policy](../../examples/fieldday/live/policy.rs) projects editable fields, merges independent edits and checks that a service response actually contains the expected change. The [notes fixture](tests/outbox.rs) shows a much smaller policy.
+
+~~~rust
+#[path = "screen/screen.rs"]
+mod screen;
+mod policy;
+
+jotkit::export_wire_group!(Fieldday, policy::Festival, {
+    "fieldday" => screen::Screen,
+});
+~~~
+
+The browser adapter works with a mounted group. This example assumes an authenticated `call(path, body, signal)`, exclusive access to storage for this owner, and the [Fieldday draft store](../../examples/fieldday/live/draft.mjs). Acquire the writer lock before opening the store. Provide a stable storage scope per schema, account and event. The adapter creates a fresh observation scope on each connection.
+
+~~~js
+import {connectWire} from './host/wire-queue.mjs'
+import {mountGroup} from './host/dom.mjs'
+
+let wire
+const group = mountGroup({fieldday: root}, model, {
+  onResponse(message, frame) { wire?.sync(message, frame) }
+})
+wire = connectWire(group, {
+  model, scope, storage, call,
+  screen: 'fieldday', resource: 'live.board', layout: 'festival-v1',
+  draft: id => drafts.saved.find(row => String(row.id) === id),
+  manual: {
+    store: drafts,
+    id: command => ['edit','create'].includes(command.kind) ? String(command.id) : null,
+    rowId: row => String(row.id),
+    onChange: updateEditor
+  },
+  onChange(event) {
+    if (event.type === 'done') drafts.accept(event.item.command.original, visibleId())
+    updateEditor()
+  },
+  offlineError: {code: 'offline', message: 'Reconnect before publishing.'}
+})
+group.changeSession(true)
+wire.sync()
+~~~
+
+Call `wire.outbox.enqueue(revision)` only on an explicit offline save. Typing saves a draft locally. A foreground save checks its own receipt after a lost reply and waits for explicit retry if unapplied. The optional `manual` adapter identifies which commands have recoverable drafts. Other commands retain ordinary observation behavior. Its store exposes `pending` (null or the original `{request, draft}`), synchronously persists `stage({request, draft})` or throws, and implements `finish(request, clearDraft)`. Return false from `finish` on storage failure and retain the previous record so settlement can be retried. Keep pending records scoped to their original owner.
+
+The transport receives `/snapshot`, `/snapshot?after=N`, `/receipt` and `/commit`. Validate the account and response schema, honor cancellation, and return null for an unchanged conditional read. Bind every receipt to the authenticated owner, request ID and exact command. The service must persist the change and receipt atomically. Only the local adapter chooses a model operation. Use `wire.setOnline(false)` to suspend, `wire.retry()` to revalidate, and `wire.dispose()` before releasing the lock or unmounting the group. Disposal preserves drafts. See [Fieldday's browser client](../../examples/fieldday/live/client.mjs) for logout and offline startup.
+
+On Apple platforms, construct a [JotWireOutbox](../apple/JotModel.swift) from the handle, scope, current durable items and optional pending save. Rebuild this value after each suspension. Use `stage` before sending, `verify` before accepting the immediate reply, and `receiptBody` and `recover` for an interruption. Install a newer snapshot when asked to refresh. Use `shouldClearDraft` with the current edit and persist the result before acknowledging the original warning. [FielddayStore](../../examples/fieldday/live/ios/FielddayStore.swift) shows the atomic file transaction.
+
 ## Shared Rust outbox
 
 The [outbox module](src/outbox.rs) ships with `observe-preview`. Implement `jotkit::outbox::Policy` once to define the allowed command projection, request payload, snapshot checks, merge and confirmation rules. See the [Fieldday policy](../../examples/fieldday/live/policy.rs) and its [endpoint](../../examples/fieldday/live/group.rs). A second, minimal policy in the [runtime tests](tests/outbox.rs) works without any festival data.
@@ -54,6 +104,11 @@ The host sends `{op:"outbox", action, scope, items, ...}` locally. The input is 
 | `commit` | Only on `send`, submit the exact body. Pass the reply and the preceding receipt cursor as `after`. Reject replies for a retired request or owner. |
 | `retry` | Pass the consecutive failure count, starting at zero. The timer uses the returned `delayMs`, one to thirty seconds by default. Cancel it on suspension. |
 | `remove`, `clear` | Remove a reviewed row by string ID or clear the full queue. Retire obsolete in-flight work. |
+| `stage` | Supply the original draft, command, a fresh request ID and any pending manual slot. Persist the draft and the ID from the returned `manual` body before dispatch. |
+| `pending` | Reconstruct a receipt lookup from a stored manual slot. This never schedules delivery. |
+| `verify` | Supply the manual ID and immediate `reply`. Treat invalid confirmations as uncertain and reconcile by receipt. |
+| `recover` | Supply the manual ID, receipt and observed cursor. A positive receipt returns `refresh` until the board catches up, then `done`. A negative receipt returns `wait`. A valid service refusal returns `refused`. |
+| `settle` | Supply the manual ID, applied flag and current draft. Remove only the matching pending slot. Clear the editor only if `clearDraft` is true. |
 
 For `done`, wait for the authenticated board to reach the returned cursor before persisting removal and clearing only the matching draft. Persist `replace` before checking the new body's receipt. A `blocked` row stays for review while others progress. A `retry`, uncertain response or interrupted request preserves the original ID and payload. A negative receipt from a newer board invalidates even a tentative no-op. Read again before choosing a merge.
 

@@ -2,6 +2,8 @@
 
 One festival shared between the browser and a native iPhone simulator app. The guest and organizer screens run in compiled Jot and JotScript. Each browser tab owns one WebAssembly session. The iOS host runs the same generated Rust group with SwiftUI controls. A local Rust process owns bookings, check-in, permissions and session details. The [standalone version](../) still works without a server.
 
+To reuse this pattern, start with the [JotWire connection guide](../../../jotkit/runtime/OBSERVATIONS.md#connect-a-screen). [group.rs](group.rs) registers the screen with one policy. [client.mjs](client.mjs) uses `connectWire` for observation, online saves and offline delivery. The [Swift store](ios/FielddayStore.swift) calls `JotWireOutbox` on the same compiled Rust endpoint.
+
 ## Run locally
 
 Use a checkout with the standalone Jot command on your PATH, Python 3, Rust 1.89 or newer and the wasm32-unknown-unknown target. This example server requires macOS or Linux. From this directory run
@@ -72,7 +74,8 @@ Closing a tab or expiring a credential leaves device edits available for the sam
 - [draft.mjs](draft.mjs) stores an allowlist of editable session fields, the original version, drafts and a pending manual receipt. The tab retains its login separately. The [service worker](offline-worker.js) installs an integrity-checked application shell. It never caches API responses, credentials, tickets or the roster.
 - The [JotWire outbox](../../../jotkit/runtime/src/outbox.rs) and [Fieldday policy](policy.rs) compile to both native Rust and WebAssembly. They validate saved commands, select the next item, construct the write body, decide whether to merge, retry or pause, and check confirmations. The [web adapter](../../../jotkit/host/wire-queue.mjs) and [iOS store](ios/FielddayStore.swift) retain existing v1 queue files and browser entries, including request IDs. Each host owns its local storage and connection. The build links the Rust runtime from the same JotKit checkout as those adapters.
 - Every queued save checks its exact receipt before delivery. Failed attempts retain their request ID. A confirmed stale version can be merged against the original draft and sent under a fresh ID. A conflict pauses just that row. If both clients picked the same value, the second client can finish without a duplicate write. The editor waits for the observed board to catch up before showing success.
-- An ordinary online save whose reply went missing checks the receipt. When the server has no receipt, a manual retry of the unchanged edit uses the same request ID. Only **Save offline** opts into automatic delivery.
+- A manual save persists its request ID and original draft before dispatch. A full store declines the save locally. Rust validates both the submitted fields and the returned program. A lost reply or mismatched success triggers an exact receipt lookup. An accepted save clears only its matching draft once the program has caught up, even if someone has since changed the same field.
+- An unapplied request waits for explicit retry. Retrying the same normalized edit uses the original request ID. Each organizer and event has one manual receipt slot per device. Retry or discard an unresolved draft before manually publishing a different session. Other queued sessions can still sync. Only **Save offline** schedules automatic delivery.
 
 ## Regression checks
 

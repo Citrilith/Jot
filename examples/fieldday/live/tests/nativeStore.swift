@@ -138,21 +138,59 @@ enum NativeStoreRegression {
         print("PASS  A second race compares original intent and pauses only the conflicting session")
 
         let manual = changing(first["command"], ["title": moved["title"], "detail": .string("Meet at noon"), "version": .int(4)])
-        let request = try store.stage(manual)
+        rejects { _ = try store.stage(changing(manual, ["title": .string("Mismatched")])) }
+        let sent = try store.stage(manual)
+        let request = sent["request"].text
         store = try open()
+        precondition(store.pending == sent && sent["command"] == manual)
+        rejects { try store.verify(request, reply: snapshot(moved, 5)) }
+        let committed = changing(resolved["local"], ["version": .int(5)])
+        try store.verify(request, reply: snapshot(committed, 5))
+        precondition(store.pending == sent)
+        let negative: JotValue = .object(["applied": .bool(false), "cursor": .int(4)])
+        let awaiting = try store.recover(request, receipt: negative, observed: 4)
+        precondition(awaiting == .wait && store.next == nil && store.pending == sent)
         let repeated = try store.stage(manual)
-        precondition(request == repeated && store.pending?["command"] == manual)
+        precondition(sent == repeated)
         rejects { try store.enqueue(resolved) }
         let pause = try store.stage(.object(["kind": .string("pause")]))
-        store.finish(pause, applied: true, visible: 1)
-        precondition(store.pending?["request"] == .string(request))
+        precondition(!store.finish(pause["request"].text, applied: true, visible: 1))
+        rejects { _ = try store.recover(pause["request"].text, receipt: negative, observed: 4) }
+        rejects { _ = try store.recover(request, receipt: .object(["applied": .bool(true)]), observed: 4) }
+        precondition(store.pending == sent && store.props["saved"] == .array([resolved]))
+        print("PASS  Restart reuses a manual ID only on explicit retry and rejects malformed or unrelated receipts")
+
+        let confirmed: JotValue = .object(["applied": .bool(true), "cursor": .int(5)])
+        let refresh = try store.recover(request, receipt: confirmed, observed: 4)
+        precondition(refresh == .refresh(5) && store.pending == sent && store.props["received"] == .null)
         let newer = row(moved, ["place": .string("Newer")])
         store.capture(newer)
-        store.finish(request, applied: true, visible: 1)
+        let acknowledged = try store.recover(request, receipt: confirmed, observed: 6)
+        precondition(acknowledged == .done)
+        precondition(store.finish(request, applied: true, visible: 1))
+        store = try open()
         precondition(store.pending == nil && store.props["saved"] == .array([newer]))
         precondition(store.props["received"] == .null)
         store.discard(1)
-        print("PASS  Manual receipt identity survives restart and preserves later input")
+        print("PASS  Manual recovery waits for an installed board and preserves later input")
+
+        store.capture(resolved)
+        let rejected = try store.stage(manual)["request"].text
+        let refusal: JotValue = .object(["error": .object(["code": .string("refused"), "message": .string("Changed")])])
+        let rejectedPlan = try store.recover(rejected, receipt: refusal, observed: 4)
+        precondition(rejectedPlan == .refused && store.finish(rejected, applied: false, visible: 1))
+        store = try open()
+        precondition(store.props["saved"] == .array([resolved]) && store.pending == nil)
+        let fresh = try store.stage(manual)["request"].text
+        precondition(fresh != rejected)
+        rejects { _ = try store.recover(rejected, receipt: confirmed, observed: 5) }
+        let otherWindow = try open()
+        precondition(store.finish(fresh, applied: true, visible: 1))
+        precondition(store.props["received"] == resolved && store.props["saved"] == .array([]))
+        rejects { _ = try otherWindow.recover(fresh, receipt: confirmed, observed: 5) }
+        precondition(!otherWindow.finish(fresh, applied: true, visible: 1) && !otherWindow.durable)
+        store.leaveEditor()
+        print("PASS  A refusal retains the draft and stale receipts cannot retire the next save")
 
         let blank = changing(base, ["id": .int(0), "version": .int(0), "title": .string("")])
         let partial = row(blank, ["title": .string(" ")])
@@ -193,6 +231,27 @@ enum NativeStoreRegression {
             "queue": .array([.object(["request": .string(legacyID), "original": legacyOriginal,
                                       "change": legacyChange, "reason": .string("")])]),
         ])
+        let manualFile = changing(legacy, [
+            "queue": .array([]),
+            "manual": .object(["request": .string(legacyID), "original": legacyOriginal,
+                               "change": legacyOriginal, "reason": .string("")]),
+        ])
+        let manualBytes = try JSONEncoder().encode(manualFile)
+        try manualBytes.write(to: file)
+        store = try open()
+        let reopened = try Data(contentsOf: file)
+        precondition(reopened == manualBytes && store.next == nil)
+        let legacyBody = store.pending!
+        precondition(legacyBody["request"] == .string(legacyID) && legacyBody["command"] == first["command"])
+        let whitespace = row(base, ["place": .string("  Gallery  ")])
+        store.capture(whitespace)
+        let sameCommand = try store.stage(first["command"])
+        precondition(sameCommand == legacyBody)
+        store = try open()
+        precondition(store.finish(legacyID, applied: true, visible: 1))
+        precondition(store.props["received"] == whitespace && store.props["saved"] == .array([]))
+        print("PASS  Legacy manual storage keeps the request ID across normalized retries")
+
         let bytes = try JSONEncoder().encode(legacy)
         try bytes.write(to: file)
         store = try open()

@@ -18,11 +18,6 @@ export function revision(row) {
   return {id:base.id,base,local}
 }
 
-export function payload(s) {
-  return {kind:s.id===0?'create':'edit',id:s.id,version:s.version,name:'',email:'',
-    title:s.title.trim(),place:s.place.trim(),time:s.time,category:s.kind,seats:s.seats,detail:s.detail.trim()}
-}
-
 export function openDrafts(storage,scope,key='fieldday:edits:v1') {
   const entries=new Map()
   let durable=Boolean(storage), sent=null, received=null
@@ -64,16 +59,17 @@ export function openDrafts(storage,scope,key='fieldday:edits:v1') {
     if (sent?.revision.id===id) sent=null
     persist()
   }
-  function stage(request,command) {
-    const row=entries.get(command.id)
-    if (!row) return request
-    const expected=payload(row.local)
-    if (!Object.keys(expected).every(k=>expected[k]===command[k])) throw Error('Draft changed before submission')
-    if (sent && equal(sent.revision.local,row.local)) return sent.request
-    sent={request,revision:row}
-    received=null
+  // The v1 storage adapter only persists the original revision and ID.
+  // Rust projects and validates every service command, including on reload.
+  function stage({request,draft}) {
+    const previous=sent
+    sent={request,revision:draft}
     persist()
-    return request
+    if (storage && !durable) {
+      sent=previous
+      throw Error('Could not save the request on this device')
+    }
+    received=null
   }
   // Queued saves have their own receipt per session. A completion must
   // compare against the actual draft, even after an automatic rebase.
@@ -85,12 +81,20 @@ export function openDrafts(storage,scope,key='fieldday:edits:v1') {
     }
     persist()
   }
-  function finish(request,applied) {
-    if (sent?.request!==request) return
-    const row=sent.revision
+  function finish(request,clearDraft) {
+    if (sent?.request!==request) return false
+    const previous=sent
+    const row=previous.revision
     sent=null
-    if (applied) accept(row)
-    else persist()
+    if (clearDraft) entries.delete(row.id)
+    persist()
+    if (storage && !durable) {
+      sent=previous
+      if (clearDraft) entries.set(row.id,row)
+      return false
+    }
+    if (clearDraft) received=row
+    return true
   }
   function clear() {
     entries.clear()
@@ -104,7 +108,7 @@ export function openDrafts(storage,scope,key='fieldday:edits:v1') {
     get durable(){return durable},
     get received(){return received},
     leaveEditor(){received=null},
-    get pending(){return sent && {request:sent.request,command:payload(sent.revision.local)}},
+    get pending(){return sent && {request:sent.request,draft:sent.revision}},
   }
 }
 

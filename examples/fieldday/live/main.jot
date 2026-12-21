@@ -170,7 +170,7 @@
   async action change(kind: String, id: Int, expected: Int) {
     if busy || !connected { return }
     let publishing = kind == "create" || kind == "edit"
-    if publishing && (queued || alreadySaved) { return }
+    if publishing && (queued || alreadySaved || editor == base) { return }
     let request: Command = {
       kind, id, version:expected,
       name:if kind == "book" { registrant.trim() } else { "" },
@@ -275,7 +275,7 @@
               > button.ghost [part="latest" disabled={!&connected} on.press=@editSession({formFor($new)}, false)]: Discard draft and load latest <
             < flex
           <~
-          > button.primary [disabled={&locked || !&connected || &conflicts.length > 0} part="publish" on.press=@form.submit]: {if &busy { "Saving…" } else if &editing == 0 { "Add to program" } else { "Save changes" }} <
+          > button.primary [disabled={&locked || !&connected || &editor == &base || &conflicts.length > 0} part="publish" on.press=@form.submit]: {if &busy { "Saving…" } else if &editing == 0 { "Add to program" } else { "Save changes" }} <
         ~> loading:
           > text [aria.live=polite]: Waiting to check the published version. <
           > button.primary [part="publish" disabled=true on.press=@form.submit]: {if &editing == 0 { "Add to program" } else { "Save changes" }} <

@@ -1,6 +1,6 @@
 //! Fieldday's offline writes are restricted to organizer session edits and
 //! creations. The full board and account credentials never enter the queue.
-use crate::outbox::{Decision, Policy};
+use jotkit::outbox::{Decision, Policy};
 use jotkit::{json, Value};
 use std::collections::BTreeSet;
 

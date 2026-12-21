@@ -852,3 +852,104 @@ final class JotSessionGroup {
         }
     }
 }
+
+/// A single local JotWire decision against an owner's durable outbox.
+/// Build a fresh value after each await. Only the host chooses operations.
+/// Never pass a server message as the operation or persist its whole response.
+@MainActor
+struct JotWireOutbox {
+    struct Pending {
+        let request: String
+        let draft: JotValue
+    }
+
+    struct Rejection: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    enum Recovery: Equatable {
+        case refresh(Int), wait, done, refused
+    }
+
+    let model: JotModel
+    let scope: String
+    let items: [JotValue]
+    let pending: Pending?
+
+    func step(_ action: String, _ fields: [String: JotValue] = [:]) throws -> JotValue {
+        var input = fields
+        input["scope"] = .string(scope)
+        input["items"] = .array(items)
+        input["action"] = .string(action)
+        if let pending {
+            input["pending"] = .object(["request": .string(pending.request), "draft": pending.draft])
+        }
+        let result = try model.send("outbox", input)
+        if result["ok"] == .bool(false), case .string(let message) = result["error"] {
+            throw Rejection(message: message)
+        }
+        guard result["ok"] == .bool(true), case .array = result["items"] else {
+            throw JotFailure.invalidResponse
+        }
+        return result
+    }
+
+    func retryDelay(failures: Int) throws -> Int {
+        guard let ms = try step("retry", ["failures": .int(failures)])["delayMs"].integer else {
+            throw JotFailure.invalidResponse
+        }
+        return ms
+    }
+
+    /// Save the returned request ID and original draft before sending this body.
+    /// Rust checks the projection and chooses whether to reuse an interrupted ID.
+    func stage(draft: JotValue, command: JotValue) throws -> JotValue {
+        let result = try step("stage", ["draft": draft, "command": command,
+                                       "request": .string(UUID().uuidString)])
+        guard result["status"] == .string("staged"), result["manual"]["command"] == command,
+              !result["manual"]["request"].text.isEmpty else { throw JotFailure.invalidResponse }
+        return result["manual"]
+    }
+
+    /// Use only to check a receipt. Automatic delivery requires a separate enqueue.
+    func receiptBody() throws -> JotValue {
+        guard let pending else { throw JotFailure.invalidResponse }
+        let body = try step("pending")["manual"]
+        guard body["request"] == .string(pending.request), case .object = body["command"] else {
+            throw JotFailure.invalidResponse
+        }
+        return body
+    }
+
+    /// Only a matching result or a definitive refusal can settle this save.
+    /// An ambiguous reply must be recovered using the original receipt.
+    func verify(request: String, reply: JotValue) throws {
+        let result = try step("verify", ["request": .string(request), "reply": reply])
+        guard result["status"] == .string(reply["error"] == .null ? "done" : "refused")
+        else { throw JotFailure.invalidResponse }
+    }
+
+    /// On refresh, install an authorized snapshot then call again with its cursor.
+    func recover(request: String, receipt: JotValue, observed: Int?) throws -> Recovery {
+        let result = try step("recover", ["request": .string(request), "receipt": receipt,
+                                         "observed": observed.map(JotValue.int) ?? .null])
+        switch result["status"] {
+        case .string("done"): return .done
+        case .string("wait"): return .wait
+        case .string("refused"): return .refused
+        case .string("refresh"):
+            guard let cursor = result["cursor"].integer else { throw JotFailure.invalidResponse }
+            return .refresh(cursor)
+        default: throw JotFailure.invalidResponse
+        }
+    }
+
+    /// Clear a draft only if Rust confirms it still represents this exact save.
+    func shouldClearDraft(request: String, applied: Bool, draft: JotValue?) throws -> Bool {
+        let result = try step("settle", ["request": .string(request), "applied": .bool(applied),
+                                        "draft": draft ?? .null])
+        guard case .bool(let clear) = result["clearDraft"] else { throw JotFailure.invalidResponse }
+        return clear
+    }
+}

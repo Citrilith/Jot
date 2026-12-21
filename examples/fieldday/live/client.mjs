@@ -1,8 +1,7 @@
-import {createWireQueue} from './host/wire-queue.mjs'
+import {connectWire} from './host/wire-queue.mjs'
 import {openDrafts,openProgram} from './draft.mjs'
 import {openModel} from './host/wasm.mjs'
 import {mountGroup} from './host/dom.mjs'
-import {observeGroup} from './host/wire.mjs'
 
 const byId = id => document.getElementById(id)
 const profiles = [...document.querySelectorAll('[data-account]')]
@@ -104,10 +103,9 @@ function leave(message='',preserve=Boolean(message)) {
       if (old.outbox && !old.drafts.durable) throw Error()
     } catch { message='Signed out. Device storage could not be cleared. Clear site data on this device.' }
   }
-  old?.outbox?.dispose()
+  old?.wire?.dispose()
   old?.release?.()
   localProfiles()
-  old?.wire?.dispose()
   old?.group?.dispose()
   byId('app').replaceChildren()
   byId('workspace').hidden = true
@@ -167,46 +165,7 @@ async function join(account,saved,expectedEvent) {
       const review=items.length-waiting
       report([waiting && waiting+' waiting to sync',review && review+' to review'].filter(Boolean).join(' · '))
     }
-    // Keep the queued editor frozen until Jot has observed the authority's
-    // revision. A receipt alone could unlock a stale view for another edit.
-    let observed=-1, barrier
-    async function observe(cursor,signal) {
-      signal.throwIfAborted()
-      if (cursor>observed) await new Promise((resolve,reject)=>{
-        const cancel=()=>finish(signal.reason)
-        const timeout=setTimeout(()=>finish(Error('Observation timed out')),10000)
-        function finish(error) {
-          barrier=null
-          clearTimeout(timeout)
-          signal.removeEventListener('abort',cancel)
-          if (error) reject(error)
-          else resolve()
-        }
-        signal.addEventListener('abort',cancel,{once:true})
-        barrier=()=>{if (observed>=cursor) finish()}
-      })
-    }
-    if (storage) {
-      owner.outbox=createWireQueue({
-        model,scope,storage,key:scope+':sync',observe,
-        draft:id=>drafts.saved.find(row=>String(row.id)===id)??null,
-        call:(path,body,signal)=>path==='/receipt'
-          ? http(path,{token,body,signal}) : receive(path,body,signal),
-        onChange(e) {
-          if (current!==owner) return
-          reportQueue()
-          if (e.type==='done') {
-            const visible=part(previous,'draftBack')?.on.press.args[0]?.id
-            drafts.accept(e.item.command.original,visible??null)
-            if (!owner.outbox.items.length) report('Changes synced')
-          } else if (e.type==='retry') report('Sync interrupted · Retrying automatically')
-          else if (e.type==='error') report('Sync paused · Check device storage and reload')
-          scheduleProps()
-        },
-      })
-    }
-    reportQueue()
-    let lastProps, previous, queued=false, receipt, submitted, uncertain
+    let lastProps, previous, queued=false
     function updateProps() {
       queued=false
       if (owner!==current || !session.value.session.active) return
@@ -235,8 +194,6 @@ async function join(account,saved,expectedEvent) {
           if (program && !program.update(message.value.events)) {
             report('Program could not be saved for offline use.')
           }
-          observed=message.cursor
-          barrier?.()
         }
         const event=message.op==='screen' ? message.message : null
         if (event?.op==='edit' || event?.op==='press') {
@@ -252,14 +209,13 @@ async function join(account,saved,expectedEvent) {
             try {
               if (pending?.reason && (event.op==='edit' || pressed('merge') || pressed('latest'))) box.remove(id)
               if (pressed('saveOffline') && !owner.online && box && drafts.durable && !pending) {
-                const prior=drafts.pending
-                if (prior && prior.command.id===edit.id) {
-                  report('Reconnect to check the previous save before scheduling another.')
-                } else {
-                  box.enqueue(edit)
-                }
+                box.enqueue(edit)
               }
-            } catch { report('Could not schedule sync. Check device storage and reconnect to save manually.') }
+            } catch (error) {
+              report(error.message==='Save already scheduled'
+                ? 'Reconnect to check the previous save before scheduling another.'
+                : 'Could not schedule sync. Check device storage and reconnect to save manually.')
+            }
           } else if (pressed('discard')) {
             const id=part(previous,'discard').on.press.args[0]
             try {
@@ -270,29 +226,9 @@ async function join(account,saved,expectedEvent) {
           if (!edit) drafts.leaveEditor()
           scheduleProps()
         }
-        // The runtime token identifies this exact continuation. A later
-        // pause or check-in must never settle an unanswered editor request.
-        if (submitted && message.request===submitted.model) {
-          if (message.op==='uncertain') {
-            uncertain=submitted
-            submitted=null
-          } else if (message.op==='confirm' || message.op==='decline') {
-            drafts.finish(submitted.request,message.op==='confirm')
-            submitted=null
-            scheduleProps()
-          }
-        }
-        if (receipt && (message.op==='observe'||message.op==='update') && message.cursor>=receipt.cursor) {
-          if (uncertain?.request===receipt.request) session.acknowledgeWrite('fieldday',uncertain.model)
-          uncertain=null
-          drafts.finish(receipt.request,true)
-          receipt=null
-          submitted=null
-          scheduleProps()
-        }
         previous=view
       }
-      owner.wire?.sync()
+      owner.wire?.sync(message,frame)
     }
     const session = owner.group = mountGroup({fieldday:byId('app')},model,{
       ownModel:true,onResponse
@@ -303,47 +239,33 @@ async function join(account,saved,expectedEvent) {
           reply.value.organizer !== organizer)) throw Error('Wrong account')
       return reply
     }
-    owner.wire = observeGroup(session,{
-      screen:'fieldday',resource:'live.board',scope:crypto.randomUUID(),layout:'festival-v1',
-      outbox:token ? owner.outbox : undefined,
+    owner.wire = connectWire(session,{
+      model,scope,storage,screen:'fieldday',resource:'live.board',layout:'festival-v1',
+      call:(path,body,signal)=>path==='/receipt'
+        ? http(path,{token,body,signal}) : receive(path,body,signal),
+      draft:id=>drafts.saved.find(row=>String(row.id)===id)??null,
+      manual:drafts && {
+        store:drafts,
+        id:command=>['create','edit'].includes(command.kind) ? String(command.id) : null,
+        rowId:row=>String(row.id),
+        onChange(status) {
+          if (status==='refused') report('A previous save could not be verified. Check your draft.')
+          if (status==='storage') report('Check device storage. Save confirmation is still pending.')
+          scheduleProps()
+        },
+      },
+      onChange(e) {
+        if (current!==owner) return
+        reportQueue()
+        if (e.type==='done') {
+          const visible=part(previous,'draftBack')?.on.press.args[0]?.id
+          drafts.accept(e.item.command.original,visible??null)
+          if (!owner.outbox.items.length) report('Changes synced')
+        } else if (e.type==='retry') report('Sync interrupted · Retrying automatically')
+        else if (e.type==='error') report('Sync paused · Check device storage and reload')
+        scheduleProps()
+      },
       offlineError:{code:'offline',message:'Reconnect and check the latest version before saving.'},
-      async read({after,signal}) {
-        // A lost response is not a refusal. Verify the original command
-        // without submitting it a second time, then read the current board.
-        const pending=drafts?.pending
-        const snapshot=()=>receive(after===null?'/snapshot':'/snapshot?after='+after,undefined,signal)
-        // Do not send the pending payload again on every quiet poll.
-        const changed=after===null ? undefined : await snapshot()
-        if (changed===null) return null
-        if (pending) {
-          const answer=await http('/receipt',{token,body:pending,signal})
-          if (signal.aborted || owner!==current) throw Error('Expired read')
-          if (answer?.error) {
-            drafts.finish(pending.request,false)
-            receipt=null
-            report('A previous save could not be verified. Check your draft.')
-            scheduleProps()
-            return changed ?? snapshot()
-          }
-          if (typeof answer?.applied!=='boolean'||!Number.isSafeInteger(answer.cursor)) throw Error('Invalid receipt')
-          receipt=answer.applied?{request:pending.request,cursor:answer.cursor}:null
-        }
-        // A write might have committed between the head check and the receipt.
-        if (changed && receipt && changed.cursor<receipt.cursor) return receive('/snapshot',undefined,signal)
-        return changed ?? snapshot()
-      },
-      write({request,command,signal}) {
-        if (drafts && ['create','edit'].includes(command.kind)) {
-          const write=session.value.writes.find(w=>w.resource==='live.board')
-          if (!write) throw Error('Retired command')
-          const deferred=owner.outbox?.items.find(item=>item.id===String(command.id))
-          if (deferred && !deferred.reason) throw Error('Save already scheduled')
-          if (deferred) owner.outbox.remove(deferred.id)
-          request=drafts.stage(request,command)
-          submitted={model:write.request,request}
-        }
-        return receive('/commit',{request,command},signal)
-      },
       onStatus:state=>{
         if (current !== owner) return
         owner.online=state==='live' || state==='saving'
@@ -356,6 +278,8 @@ async function join(account,saved,expectedEvent) {
         byId('logout').disabled = state === 'saving'
       }
     })
+    owner.outbox=owner.wire.outbox
+    reportQueue()
     byId('retry').textContent = local ? 'Sign in as '+name : 'Reconnect'
     byId('who').textContent = name
     byId('welcome').hidden = true

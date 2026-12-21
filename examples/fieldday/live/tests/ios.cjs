@@ -89,7 +89,7 @@ const action=(p,name)=>part(p,name).click()
   const state=()=>JSON.parse(fs.readFileSync(data,'utf8'))
   const row=()=>state().events.find(e=>e.id===1)
   // Only the simulated app goes through this disposable loopback relay.
-  // The real browser always sees the unmodified Rust authority.
+  // Browser failures are injected separately at the page's request boundary.
   let browser, web, relay, launched=false, cut=false, loseReply=false
   const writes=[]
   const errors=[]
@@ -358,6 +358,62 @@ const action=(p,name)=>part(p,name).click()
     assert.deepEqual(state(),published,'second sync must leave the event and receipts untouched')
     assert.deepEqual(errors,[])
     console.log('Identical offline edits converged with one web commit, no iOS commit and nine receipts overall.')
+
+    // The browser loses a manual save reply. While disconnected it cannot
+    // see that iOS has already replaced that very field. The exact receipt
+    // confirms the older save even though the latest location no longer matches.
+    const firstPlace='Willow Wharf', latestPlace='Maple Point'
+    await action(web,'organize')
+    await action(web,'editSession')
+    await location.fill(firstPlace)
+    let manualBody, accepted
+    await web.route('**/commit',async route=>{
+      manualBody=route.request().postDataJSON()
+      accepted=(await route.fetch()).status()
+      await context.setOffline(true)
+      // The app may already have aborted the request on the offline event.
+      await route.abort('connectionreset').catch(()=>{})
+    },{times:1})
+    await action(web,'publish')
+    await web.waitForSelector('#status[data-state=offline]')
+    assert.equal(accepted,200)
+    assert.equal(webPosts.length,2)
+    assert.equal(webPosts[1],manualBody.request)
+    assert.equal(state().cursor,11)
+    assert.equal(row().place,firstPlace)
+    assert.equal(await part(web,'applied').count(),0)
+    await wait(text(firstPlace),'unacknowledged web edit on iOS')
+    await edit()
+    assert.equal((await wait(field('Location'),'updated location')).AXValue,firstPlace)
+    await fill('Location',latestPlace)
+    await press('Save changes')
+    await wait(text('Session updated.'),'newer native publication')
+    const latest=state()
+    assert.equal(latest.cursor,12)
+    assert.equal(row().place,latestPlace)
+    assert.equal(writes.length,nativePosts+1)
+    assert.equal(Object.keys(latest.receipts).length,11)
+    assert.ok(Object.hasOwn(latest.receipts,'Desk/'+manualBody.request))
+
+    const [ack]=await Promise.all([
+      web.waitForResponse(url+'receipt'),
+      context.setOffline(false),
+    ])
+    assert.deepEqual(ack.request().postDataJSON(),manualBody)
+    assert.deepEqual(await ack.json(),{applied:true,cursor:latest.cursor})
+    await part(web,'applied').waitFor()
+    await web.waitForSelector('#status[data-state=live]')
+    assert.equal(await web.locator('.jot-error').innerText(),'')
+    assert.equal(await part(web,'conflict').count(),0)
+    await action(web,'done')
+    assert.equal(await part(web,'resume').count(),0)
+    await action(web,'editSession')
+    assert.equal(await location.inputValue(),latestPlace)
+    assert.equal(await location.isEditable(),true)
+    assert.equal(webPosts.length,2,'receipt recovery must never replay a manual commit')
+    assert.deepEqual(state(),latest,'the newer iOS revision must survive browser recovery')
+    assert.deepEqual(errors,[])
+    console.log('Browser recovered a lost manual save reply after iOS replaced the same field. Eleven receipts for eleven changes.')
   } catch(error) {
     if (launched) {
       shot('native-error')

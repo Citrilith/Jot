@@ -22,6 +22,7 @@
  */
 export function observeGroup(group, {
   screen, resource, scope, layout, read, write, onStatus, interval = 500, offlineError, outbox,
+  retryDelay,
 }) {
   if (!screen || !resource || ![scope,layout].every(validLabel) ||
       (outbox !== undefined && typeof outbox?.setOnline !== 'function') ||
@@ -210,7 +211,9 @@ export function observeGroup(group, {
     const next = task()
     verified = !failure && Boolean(next?.row)
     if (failure && !command && next?.key === job.key) {
-      const delay = Math.max(1000,interval) * 2 ** Math.min(failures++,5)
+      const base=Math.max(1000,interval)
+      const delay=retryDelay ? retryDelay(failures,base) : base * 2 ** Math.min(failures,5)
+      failures++
       schedule(next.key,Math.min(delay,30000))
     } else if (!failure) {
       failures = 0

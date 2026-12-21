@@ -161,3 +161,175 @@ fn rebases_require_fresh_identity_and_late_replies_cannot_settle_them() {
     assert_eq!(outcome["next"], item(2));
     assert_eq!(step(&rows, "clear", json!({}))["items"], json!([]));
 }
+
+#[test]
+fn manual_staging_and_restart_do_not_create_delivery_permission() {
+    let pending = json!({"request":"lost","draft":{"id":"x","text":"first"}});
+    let old = step(&json!([]), "pending", json!({"pending":pending}));
+    assert_eq!(
+        old["manual"],
+        json!({"request":"lost","command":{"text":"first"}})
+    );
+    assert!(old["next"].is_null());
+    assert!(old["body"].is_null());
+    let stage = |id: &str, text: &str, key: &str| {
+        step(
+            &json!([]),
+            "stage",
+            json!({
+                "pending":pending,"request":key,"command":{"text":text},"draft":{"id":id,"text":text}
+            }),
+        )
+    };
+    assert_eq!(stage("x", "first", "new")["manual"], old["manual"]);
+    assert_eq!(stage("x", "second", "new")["manual"]["request"], "new");
+    assert_eq!(stage("y", "first", "new")["ok"], false);
+    assert_eq!(stage("x", "second", "lost")["ok"], false);
+    assert_eq!(
+        step(
+            &json!([]),
+            "stage",
+            json!({"pending":pending,"request":"new",
+        "draft":pending["draft"],"command":{"text":"stale"}})
+        )["ok"],
+        false
+    );
+    let enqueue = |id: &str, key: &str| {
+        step(
+            &json!([]),
+            "enqueue",
+            json!({"draft":{"id":id,"text":"local"},"request":key,"pending":pending}),
+        )
+    };
+    assert_eq!(enqueue("x", "new")["ok"], false);
+    assert_eq!(enqueue("other", "lost")["ok"], false);
+    let queue = enqueue("other", "new")["items"].clone();
+    assert_eq!(queue.as_array().unwrap().len(), 1);
+    assert_eq!(
+        step(
+            &queue,
+            "stage",
+            json!({"draft":{"id":"other","text":"local"},
+        "command":{"text":"local"},"request":"third"})
+        )["ok"],
+        false
+    );
+    assert_eq!(
+        step(&queue, "pending", json!({"pending":pending}))["items"],
+        queue
+    );
+}
+
+#[test]
+fn manual_recovery_requires_an_exact_answer_and_an_installed_revision() {
+    let pending = json!({"request":"original","draft":{"id":"x","text":"first"}});
+    let check = |receipt: Value, observed: Value| {
+        step(
+            &json!([]),
+            "recover",
+            json!({
+                "request":"original","pending":pending,"observed":observed,"receipt":receipt
+            }),
+        )
+    };
+    let ack = json!({"applied":true,"cursor":4});
+    for seen in [Value::Null, json!(3)] {
+        assert_eq!(check(ack.clone(), seen)["status"], "refresh");
+    }
+    for seen in [4, 5] {
+        assert_eq!(check(ack.clone(), json!(seen))["status"], "done");
+    }
+    assert_eq!(
+        check(json!({"applied":false,"cursor":4}), json!(4))["status"],
+        "wait"
+    );
+    assert_eq!(
+        check(
+            json!({"error":{"code":"invalid","message":"Review draft"}}),
+            json!(4)
+        )["status"],
+        "refused"
+    );
+    for bad in [
+        json!({}),
+        json!({"applied":true,"cursor":0}),
+        json!({"applied":1,"cursor":4}),
+        json!({"applied":true,"cursor":9007199254740992_u64}),
+        json!({"applied":true,"cursor":4,"error":{"code":"no","message":"ambiguous"}}),
+        json!({"error":{"code":"no"}}),
+    ] {
+        assert_eq!(check(bad, json!(4))["ok"], false);
+    }
+    assert_eq!(check(ack.clone(), json!(-1))["ok"], false);
+    assert_eq!(
+        step(
+            &json!([]),
+            "recover",
+            json!({"request":"retired","pending":pending,"receipt":ack,"observed":4})
+        )["ok"],
+        false
+    );
+    for (request, applied, draft, expected) in [
+        ("original", true, pending["draft"].clone(), true),
+        ("original", false, pending["draft"].clone(), false),
+        ("original", true, json!({"id":"x","text":"later"}), false),
+        ("original", true, Value::Null, false),
+    ] {
+        let result = step(
+            &json!([]),
+            "settle",
+            json!({"pending":pending,"request":request,"draft":draft,"applied":applied}),
+        );
+        assert_eq!(result["clearDraft"], expected);
+        assert_eq!(result["items"], json!([]));
+    }
+    let late = step(
+        &json!([]),
+        "settle",
+        json!({"pending":pending,"request":"retired","draft":pending["draft"],"applied":true}),
+    );
+    assert_eq!(late["ok"], false);
+    assert!(late.get("clearDraft").is_none());
+}
+
+#[test]
+fn malformed_saved_manual_intent_cannot_create_a_receipt_body() {
+    for pending in [
+        json!(null),
+        json!({"request":"with/slash","draft":{"id":"a","text":"old"}}),
+        json!({"request":"ok","draft":{"text":"missing id"}}),
+        json!({"request":"ok","draft":{"id":"a","text":4}}),
+        json!({"request":"ok","draft":{"id":"a","text":"old"},"command":{"text":"new"}}),
+    ] {
+        let result = step(&json!([]), "pending", json!({"pending":pending}));
+        assert_eq!(result["ok"], false);
+        assert!(result.get("manual").is_none());
+    }
+}
+
+#[test]
+fn manual_success_checks_the_exact_post_image_and_rejects_ambiguous_replies() {
+    let check = |reply: Value| {
+        step(
+            &json!([]),
+            "verify",
+            json!({
+                "request":"online", "pending":{"request":"online","draft":{"id":"x","text":"saved"}},
+                "reply":reply
+            }),
+        )
+    };
+    let error = json!({"code":"denied","message":"Review your edits"});
+    assert_eq!(check(json!({"error":error}))["status"], "refused");
+    let ok = check(json!({"cursor":5,"value":["saved"]}));
+    assert_eq!(ok["status"], "done");
+    assert_eq!(ok["cursor"], 5);
+    for invalid in [
+        json!({"cursor":5,"value":["unrelated"]}),
+        json!({"value":["saved"]}),
+        json!({"error":error,"value":["saved"],"cursor":5}),
+        json!({"error":{"code":"denied"}}),
+    ] {
+        assert_eq!(check(invalid)["ok"], false);
+    }
+}

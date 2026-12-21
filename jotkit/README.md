@@ -294,6 +294,10 @@ On Apple platforms, pass `write:` to `JotSession(load:write:)`. A `JotWrite` exp
 
 The frame's optional `writes` array uses the same shape as `reads`. Execute each operation once per handle and request. Later frames may list the same pending operation while the user types. The runtime fences stale reads and checks subject and schema. A typed save failure reaches the editor's `catch` or the response's separate `actionError`. A read boundary handles read failures only. An interrupted write needs a fresh read before another save. The host must invalidate credentials when the account changes. A local token alone cannot prevent a remote duplicate after a process crash.
 
+## Offline edits and interrupted writes
+
+For apps with an idempotent service, the [JotWire preview](runtime/OBSERVATIONS.md#connect-a-screen) shares queue and receipt decisions between native Rust and WebAssembly. Use `export_wire_group!` to bind a screen to its policy. The browser's `connectWire` adapter and Swift's `JotWireOutbox` use the same compiled endpoint. [Fieldday](../examples/fieldday/live) demonstrates an explicit offline save, conflict review, and recovery when the server committed a change but its reply was lost.
+
 ## Account lifetime
 
 A screen using a [session store](tests/resources/owner.jots) starts signed out. No private view is rendered until a trusted host establishes the session. A normal screen without a session store keeps its existing behavior. The same signal works on the native transport and WebAssembly.
