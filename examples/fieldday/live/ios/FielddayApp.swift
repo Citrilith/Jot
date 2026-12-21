@@ -9,16 +9,41 @@ struct FielddayApp: App {
         WindowGroup {
             VStack(spacing: 0) {
                 if let screen = client.screen {
-                    HStack(spacing: 12) {
+                    JotNavigationStack(session: screen, title: "Fieldday", replacing: ["mast", "back"],
+                                       destinations: destinations) {
+                        if destinations(screen.root).isEmpty {
+                            shortcut(screen, "organize", "Organizer", "calendar")
+                            shortcut(screen, "tickets", "My tickets", "ticket")
+                        }
                         Menu {
-                            Button("Sign out", role:.destructive) {
-                                if client.hasWork { confirmRemoval = true }
-                                else { client.signOut() }
+                            Section("Festival") {
+                                shortcut(screen, screen.navigationButton("draftBack") == nil ? "program" : "brand",
+                                         "Program", "sun.horizon")
+                                shortcut(screen, "organize", "Organizer", "calendar")
+                                shortcut(screen, "tickets", "My tickets", "ticket")
+                            }
+                            Section(client.name) {
+                                Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                                    if client.hasWork { confirmRemoval = true }
+                                    else { client.signOut() }
+                                }.disabled(client.sending)
                             }
                         } label: {
-                            Label(client.name, systemImage:"person.crop.circle")
-                                .font(.subheadline.bold())
-                        }.disabled(client.sending)
+                            Image(systemName: "ellipsis.circle")
+                        }.accessibilityLabel("Navigation menu")
+                    }
+                    .environment(\.jotDecorations, JotDecorations(symbols: [
+                        "pick":"calendar", "editSession":"pencil", "create":"plus",
+                        "saveOffline":"tray.and.arrow.down", "resume":"doc.text", "checkin":"checkmark.circle"
+                    ]))
+                    .confirmationDialog("Remove unsynced edits and drafts from this iPhone?", isPresented: $confirmRemoval) {
+                        Button("Sign out and remove drafts", role: .destructive) { client.signOut() }
+                    }
+                    if !client.notice.isEmpty {
+                        Text(client.notice).font(.callout).foregroundStyle(.orange).padding(8)
+                    }
+                    HStack(spacing: 12) {
+                        Label(client.name, systemImage: "person.crop.circle").font(.subheadline.bold())
                         Spacer(minLength: 1)
                         HStack(spacing: 5) {
                             Circle().fill(client.connected ? Color.green : .orange).frame(width: 7, height: 7)
@@ -34,17 +59,6 @@ struct FielddayApp: App {
                     }
                     .padding(.horizontal).padding(.vertical, 8)
                     .background(.bar)
-                    .confirmationDialog("Remove unsynced edits and drafts from this iPhone?",isPresented:$confirmRemoval) {
-                        Button("Sign out and remove drafts",role:.destructive) { client.signOut() }
-                    }
-                    if !client.notice.isEmpty {
-                        Text(client.notice).font(.callout).foregroundStyle(.orange).padding(8)
-                    }
-                    JotScreen(session:screen)
-                        .environment(\.jotDecorations,JotDecorations(symbols:[
-                            "pick":"calendar", "editSession":"pencil", "create":"plus",
-                            "saveOffline":"tray.and.arrow.down", "resume":"doc.text", "checkin":"checkmark.circle"
-                        ]))
                 } else {
                     ScrollView {
                         VStack(alignment:.leading, spacing:18) {
@@ -80,6 +94,29 @@ struct FielddayApp: App {
                     }
                 }
             }.tint(Color(uiColor:.systemTeal))
+        }
+    }
+
+    @ViewBuilder
+    private func shortcut(_ screen: JotSession, _ part: String, _ title: String, _ icon: String) -> some View {
+        if let button = screen.navigationButton(part) {
+            Button(title, systemImage: icon) {
+                if let current = screen.navigationButton(part) { screen.press(current) }
+            }.disabled(button.disabled)
+        }
+    }
+
+    private func destinations(_ root: JotNode) -> [JotDestination] {
+        let desk = JotDestination(id: "desk", title: "Organizer", back: "program")
+        let route = root.first { $0.tag == "main" }?.attrs["key"].text
+        switch route {
+        case "Desk": return [desk]
+        case "Tickets": return [.init(id: "tickets", title: "My tickets", back: "program")]
+        case "Reserve": return [.init(id: "reserve", title: "Reservation", back: "back")]
+        case "Desk/Create", "Program/Create":
+            let title = root.first { $0.tag == "heading" }?.text ?? "Session"
+            return (route == "Desk/Create" ? [desk] : []) + [.init(id: "editor", title: title, back: "draftBack")]
+        default: return []
         }
     }
 }

@@ -296,6 +296,9 @@ const shot = async (p,file) => {
     await unknown
     await ready(desk)
     await action(desk,'draftBack')
+    // This edit was resumed from Program after reload. Back must land there.
+    await desk.locator(part('program')+'[aria-pressed="true"]').waitFor()
+    await action(desk,'organize')
     await action(desk,'doors')
     await has(desk,'message','paused').waitFor()
     await ready(desk)

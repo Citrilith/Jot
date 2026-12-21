@@ -1,5 +1,103 @@
 import SwiftUI
 
+private struct JotNativeParts: EnvironmentKey {
+    static let defaultValue: Set<String> = []
+}
+
+private extension EnvironmentValues {
+    var jotNativeParts: Set<String> {
+        get { self[JotNativeParts.self] }
+        set { self[JotNativeParts.self] = newValue }
+    }
+}
+
+#if os(iOS)
+/// An opt-in host for a single session whose Jot model owns the route.
+/// IDs identify stack levels. Titles and actions can change without a push.
+struct JotDestination {
+    let id: String
+    let title: String
+    let back: String
+}
+
+struct JotNavigationStack<Controls: View>: View {
+    let session: JotSession
+    let title: String
+    var replacing: Set<String> = []
+    let destinations: (JotNode) -> [JotDestination]
+    @ViewBuilder let controls: () -> Controls
+
+    private var steps: [JotDestination] { destinations(session.root) }
+
+    // A completed native Back, swipe, or long-press jump must go through
+    // every Jot action in order. Ignore a callback from an obsolete path.
+    private func pop(from path: [String], to target: [String]) {
+        guard target.count < path.count, path.starts(with: target) else { return }
+        for count in (target.count + 1 ... path.count).reversed() {
+            let current = steps
+            guard current.map(\.id).elementsEqual(path.prefix(count)),
+                  let last = current.last, let button = session.navigationButton(last.back),
+                  session.press(button) else { return }
+        }
+    }
+
+    private func page(_ id: String?) -> some View {
+        let stack = steps
+        let step = stack.first { $0.id == id }
+        let active = stack.last?.id == id
+        let blocked = active && id != nil && step.flatMap { session.navigationButton($0.back) }?.disabled != false
+        return JotNavigationPage(session: session, active: active)
+            .navigationTitle(step?.title ?? title)
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(blocked)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if active { controls() }
+                }
+            }
+    }
+
+    var body: some View {
+        let path = steps.map(\.id)
+        NavigationStack(path: Binding(get: { path }, set: { pop(from: path, to: $0) })) {
+            page(nil).navigationDestination(for: String.self) { id in page(id) }
+        }
+        .environment(\.jotNativeParts, replacing)
+        .id(ObjectIdentifier(session))
+    }
+}
+
+// Keep a noninteractive preview of the previous level during interactive
+// transitions. Only the top screen owns focus, drawers and live notices.
+private struct JotNavigationPage: View {
+    let session: JotSession
+    let active: Bool
+    @State private var preview: JotNode?
+    @FocusState private var focus: String?
+
+    var body: some View {
+        Group {
+            if active {
+                JotScreen(session: session)
+            } else if let preview {
+                GeometryReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            JotItems(node: preview, session: session, focus: $focus, width: proxy.size.width)
+                        }.padding(proxy.size.width < 360 ? 16 : 24)
+                    }
+                }.allowsHitTesting(false).accessibilityHidden(true)
+            } else {
+                Color.clear
+            }
+        }
+        .onChange(of: session.root.revision, initial: true) {
+            if active { preview = session.root }
+        }
+    }
+}
+#endif
+
 private extension JotNode {
     // Keep page navigation in place as short and long content replace one
     // another. A stand-alone control such as a counter can still center.
@@ -258,9 +356,13 @@ struct JotItems: View {
     let focus: FocusState<String?>.Binding
     let width: CGFloat
     var between = false
+    @Environment(\.jotNativeParts) private var nativeParts
 
     var body: some View {
-        let content = node.items
+        let content = nativeParts.isEmpty ? node.items : node.items.filter {
+            let part = $0.attrs["part"].text
+            return part.isEmpty || !nativeParts.contains(part)
+        }
         ForEach(content) { child in
             if between && child.id != content.first?.id { Spacer(minLength: 0) }
             JotElement(node: child, session: session, focus: focus, width: width, tile: node.tag == "grid")

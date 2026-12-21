@@ -33,6 +33,10 @@ xcrun simctl install "$IPHONE" build/ios/Fieldday.app
 xcrun simctl launch "$IPHONE" com.citrilith.fieldday
 ~~~
 
+The calendar shortcut opens **Organizer** for staff. Guests get **My tickets** instead. The ellipsis opens the navigation menu and account actions. Use the system Back button or swipe from the left edge to return to the previous screen. An editor opened from **Organizer** goes back there. Reopening a draft on **Program** takes you back to **Program**. Leaving the editor keeps your draft without publishing or queuing an edit. The connection controls stay at the bottom.
+
+The [Jot screen](main.jot) owns the route and leave actions. The [SwiftUI host](ios/FielddayApp.swift) maps those routes to [JotKit destinations](../../../jotkit/README.md#native-navigation-on-ios) and replaces the inline header and reservation back button only on iOS.
+
 Open [Fieldday on the web](http://127.0.0.1:4388/). Use **Organizer** on both clients. In the same session, choose **Edit session → Work offline**. Change the title in the browser and the location in iOS, then choose **Save offline** in each. Reconnect one at a time. Check **Program** for both changes. Repeat with different locations and review the conflict on whichever device reconnects second. Applying a choice prepares a draft. **Save changes** publishes it.
 
 For another server port, set `SIMCTL_CHILD_FIELDDAY_PORT=4390` before the launch command and use that port on the web too. Use `ios/build.sh --offline` with cached dependencies or `ios/build.sh --reuse` after a web build with unchanged Jot sources. The simulator links the generated Rust static library directly. The build checks its dependencies for embedded web runtimes.
@@ -113,6 +117,8 @@ Run `node tests/offline.cjs` for both organizer reconnect orders in headless Chr
 Run `node tests/devices.cjs` for one organizer with two independent Chromium profiles. It restarts the browser offline, changes the order of reconnection, loses a request and a response, runs two queued sessions, simulates full storage and checks a competing tab. It also restarts the server with a different event file on the same port and verifies the queued creation only reaches the original festival after a new login.
 
 ### Native regression checks
+
+Run `node tests/navigation.cjs` with the isolated simulator and environment described below. Run simulator tests one at a time. This check exercises the system toolbar, Back, edge swipe and menu, then compares the organizer draft, queue and server data with their expected values. A separate guest session opens tickets, leaves a reservation and reopens it with the name intact. Neither journey should publish a change.
 
 After the simulator build, run `ios/check.sh` for storage, binding and table checks and `node ../../../jotkit/tests/apple-group.mjs --headless` for the Apple group bridge. These run without opening windows.
 

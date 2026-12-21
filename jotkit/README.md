@@ -119,6 +119,29 @@ Use `storage:'local'` with a `storageKey` to let the host acquire browser storag
 
 In [Guests](examples/guests.jot), a keyed row can move while someone is composing text. The browser keeps the active editor attached. Only the final value reaches the current Rust field handle. A reset, account change or removal discards the pending editor. The browser ignores a form submission during composition. Submit again after committing the text.
 
+## Native navigation on iOS
+
+For an iOS 17+ SwiftUI host, wrap one session in `JotNavigationStack` to opt in to the system navigation bar, Back button and interactive edge swipe. Keep route state and leave actions in Jot. The host maps the current document to an ordered list of destinations above the root and supplies the trailing toolbar content. Ordinary `JotScreen` hosts keep their inline controls.
+
+```swift
+JotNavigationStack(session: screen, title: "Program", replacing: ["mast"]) { root in
+    let route = root.first { $0.tag == "main" }?.attrs["key"].text
+    return route == "Desk"
+        ? [JotDestination(id: "desk", title: "Organizer", back: "program")]
+        : []
+} controls: {
+    if let button = screen.navigationButton("organize") {
+        Button("Organizer", systemImage: "calendar") {
+            if let current = screen.navigationButton("organize") { screen.press(current) }
+        }.disabled(button.disabled)
+    }
+}
+```
+
+Use distinct, stable destination IDs. Each `back` names a unique Jot button part in the current document. The host resolves the button again at each step of a pop. Missing, ambiguous or disabled buttons prevent that step. The `replacing` set hides the corresponding inline parts in this stack only. The buttons remain in the document for dispatch. Include only parts that the native UI replaces.
+
+[Fieldday](../examples/fieldday/live/ios/FielddayApp.swift) shows a role-specific shortcut, a SwiftUI menu and a nested editor that can open from two different parents. Its [Jot screen](../examples/fieldday/live/main.jot) stores the origin and decides how to leave a draft. This is an opt-in Swift host API. No new language syntax or automatic routing is required.
+
 ## SwiftUI apps on a Mac
 
 The optional SwiftUI adapter pairs the Citrilith Luma palette, raised buttons, pressed states and outlines with platform text styles, Dynamic Type, native fields, toggles and pickers. The system color scheme controls light and dark colors. An increased contrast setting strengthens outlines. The source model stays independent of this theme.

@@ -45,7 +45,8 @@ async function tap(match,label) {
     const node=await wait(match,label)
     const {x,y,width,height}=node.frame
     const cy=y+height/2
-    if (cy>116 && cy<807 || y>=66 && cy<105 && !node.AXUniqueId) {
+    const fixed=['Work offline','Reconnect','Organizer'].includes(label) || label==='Back to program'
+    if (fixed || cy>116 && cy<807) {
       assert.notEqual(node.enabled,false,'Disabled iOS control '+label)
       axe('tap','-x',String(Math.round(x+width/2)),'-y',String(Math.round(cy)))
       await sleep(260)
@@ -59,6 +60,8 @@ async function tap(match,label) {
   throw Error('Cannot scroll to '+label)
 }
 const press=label=>tap(button(label),label)
+const backToProgram=()=>tap(n=>n.type==='Button' && n.frame.x<50 && n.frame.y<110 &&
+  (n.AXLabel==='Fieldday' || /\bback\b/i.test(n.AXLabel) || /backbutton/i.test(n.AXUniqueId)),'Back to program')
 async function fill(name,value) {
   await tap(field(name),name)
   await sleep(280)
@@ -255,7 +258,7 @@ const action=(p,name)=>part(p,name).click()
     await part(web,'message').filter({hasText:'updated'}).waitFor()
     await action(web,'program')
     await press('Return to organizer')
-    await press('Program')
+    await backToProgram()
     await wait(text('West Beach'),'published location from browser')
     assert.equal(state().cursor,7)
     assert.equal(Object.keys(state().receipts).length,6)
@@ -351,7 +354,7 @@ const action=(p,name)=>part(p,name).click()
     assert.equal(disk().queue.length,0)
     assert.equal(disk().drafts.length,0)
     await press('Return to organizer')
-    await press('Program')
+    await backToProgram()
     await wait(text(place),'matching location in native program')
     await action(web,'done')
     await action(web,'program')

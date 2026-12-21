@@ -605,6 +605,22 @@ final class JotSession {
         apply("session", ["active": .bool(active)])
     }
 
+    // Native chrome can outlive the revision that supplied a button. Resolve
+    // its part again at dispatch time, and never guess between repeated rows.
+    func navigationButton(_ part: String) -> JotNode? {
+        guard !part.isEmpty else { return nil }
+        var match: JotNode?
+        func visit(_ node: JotNode) -> Bool {
+            if node.tag == "button", node.attrs["part"].text == part {
+                guard match == nil else { return false }
+                match = node
+            }
+            return node.items.allSatisfy(visit)
+        }
+        guard visit(root), match?.event != nil else { return nil }
+        return match
+    }
+
     @discardableResult
     func press(_ node: JotNode) -> Bool {
         guard node.revision == root.revision, !node.disabled, let event = node.event,

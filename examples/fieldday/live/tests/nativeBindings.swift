@@ -22,22 +22,103 @@ enum NativeBindings {
         try exercise("start", "time", .string("8:00 AM"), .string("10:00 AM"))
         try exercise("kind", "kind", .string("Music"), .string("Workshop"))
         try exercise("capacity", "seats", .int(6), .int(24))
+        try navigation(organizer: true)
+        try navigation(organizer: false)
+        print("PASS  Native navigation resolves current buttons and restores organizer and guest drafts at their origin")
         print("PASS  Named SwiftUI bindings and scoped JotWire drafts, navigation, discard and offline delivery")
         print("PASS  Atomic JotWire status, blocked and queued counts, interrupted saves, stale owners and recovery")
     }
 
-    static func exercise(_ name: String, _ key: String, _ first: JotValue, _ second: JotValue,
-                         typing: Bool = false) throws {
-        let group = try JotSessionGroup()
-        let screen = group["fieldday"]!
-        let board = JotValue.object([
-            "id": .string("desk"), "name": .string("Organizer"), "organizer": .bool(true), "tickets": .array([]),
+    static func sampleBoard(organizer: Bool) -> JotValue {
+        .object([
+            "id": .string(organizer ? "desk" : "rowan"), "name": .string(organizer ? "Organizer" : "Rowan"),
+            "organizer": .bool(organizer), "tickets": .array([]),
             "events": .array([.object([
                 "id": .int(1), "title": .string("Event"), "kind": .string("Outdoors"), "place": .string("Park"),
                 "seats": .int(12), "open": .bool(true), "version": .int(1), "taken": .int(0),
                 "arrived": .int(0), "detail": .string("Description"), "time": .string("9:00 AM"),
             ])]),
         ])
+    }
+
+    static func navigation(organizer: Bool) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let event = String(repeating: "b", count: 48)
+        let store = organizer ? try FielddayStore(directory: directory, account: "desk", event: event) : nil
+        let group = try JotSessionGroup()
+        let screen = group["fieldday"]!
+        precondition(group.changeSession(active: true))
+        func feedback(_ owner: JotSessionGroup) {
+            let target = owner.wireTarget(screen: "fieldday", resource: "live.board")!
+            let props = store?.props ?? ["saved": .array([]), "cached": .array([]), "received": .null, "durable": .bool(false)]
+            precondition(owner.updateWire(target, status: .init(status: .live), props: props))
+        }
+        if let store {
+            try group.bindWire(screen: "fieldday", resource: "live.board") { [weak group] intent in
+                do { try store.apply(intent, connected: true) }
+                catch { preconditionFailure(error.localizedDescription) }
+                feedback(group!)
+            }
+        }
+        feedback(group)
+        precondition(group.observe(group.pendingReads[0], scope: "test", layout: "festival-v1",
+                                   cursor: 1, value: sampleBoard(organizer: organizer)))
+        func route(_ expected: String) {
+            let key = screen.root.first { $0.tag == "main" }?.attrs["key"]
+            precondition(key == .string(expected), "Expected route \(expected), got \(String(describing: key))")
+            precondition(group.pendingWrites.isEmpty && screen.message == nil)
+        }
+        func go(_ part: String, _ expected: String) {
+            guard let button = screen.navigationButton(part) else { preconditionFailure("Missing shortcut \(part)") }
+            precondition(screen.press(button))
+            route(expected)
+        }
+        func field(_ name: String) -> JotNode { screen.root.first { $0.attrs["name"].text == name }! }
+        route("Program")
+        precondition(screen.navigationButton("") == nil && screen.navigationButton("mast") == nil)
+        precondition(screen.navigationButton("genre") == nil, "Repeated buttons must not resolve to the first row")
+        guard let store else {
+            precondition(screen.navigationButton("organize") == nil)
+            go("tickets", "Tickets")
+            go("program", "Program")
+            go("reserve", "Reserve")
+            precondition(screen.edit(field("registrant").id, value: .string("Rowan"), fromTextField: true))
+            go("back", "Program")
+            go("reserve", "Reserve")
+            precondition(field("registrant").attrs["value"] == .string("Rowan"))
+            go("back", "Program")
+            return
+        }
+        precondition(screen.navigationButton("tickets") == nil)
+        go("organize", "Desk")
+        go("editSession", "Desk/Create")
+        let stale = screen.navigationButton("draftBack")!
+        precondition(screen.edit(field("venue").id, value: .string("Grove"), fromTextField: true))
+        precondition(!screen.press(stale), "An obsolete Back button must not dismiss the editor")
+        go("draftBack", "Desk")
+        precondition(store.visible == nil && screen.navigationButton("draftBack") == nil)
+        go("program", "Program")
+        // The draft and its program entry have the same numeric session ID.
+        // The draft shares a keyed sibling list with the string route.
+        let row = screen.root.first { $0.attrs["part"] == .string("resumeRow") }
+        precondition(row?.attrs["key"] == .string("draft/1"))
+        precondition(screen.root.first { $0.attrs["part"] == .string("session") }?.attrs["key"] == .int(1))
+        go("resume", "Program/Create")
+        precondition(store.visible == 1 && field("venue").attrs["value"] == .string("Grove"))
+        go("draftBack", "Program")
+        precondition(store.visible == nil && screen.navigationButton("resume") != nil)
+        let reopened = try FielddayStore(directory: directory, account: "desk", event: event)
+        let drafts = reopened.props["saved"]!.values
+        precondition(drafts.count == 1 && drafts[0]["local"]["place"] == .string("Grove"))
+        precondition(reopened.next == nil && reopened.pending == nil)
+    }
+
+    static func exercise(_ name: String, _ key: String, _ first: JotValue, _ second: JotValue,
+                         typing: Bool = false) throws {
+        let group = try JotSessionGroup()
+        let screen = group["fieldday"]!
+        let board = sampleBoard(organizer: true)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try FielddayStore(directory: directory, account: "desk", event: String(repeating: "a", count: 48))
