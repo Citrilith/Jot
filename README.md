@@ -108,6 +108,7 @@ New projects use `jotkit.jd`. Existing `jotkit.json` projects still work. Keep o
 
 ## Where to go next
 
+- **Run an event** with [Fieldday](examples/fieldday). Create a festival session, reserve a seat, find the ticket at check-in and undo a mistake. The offline example includes repeatable tests for the guest and organizer flows.
 - **Build another app** with `jot init --list`. Explore [matching pairs and undo](jotkit/examples/pairs.jot), [forms](jotkit/examples/registration.jot) or [a component gallery](jotkit/examples/trails.jot).
 - **Use an editor** with [IntelliSense, diagnostics and API docs in VS Code or Cursor](packages/vscode-extension/README.md#installation). The [Zed extension](packages/zed-extension) targets 0.5.
 - **Review a screen edit** with the [experimental behavior reviewer](jotkit/tools/REVIEW.md). See which buttons changed actions, inputs or possible state writes.

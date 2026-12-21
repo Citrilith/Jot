@@ -1,0 +1,354 @@
+>> meta [title="Common Ground · Fieldday" lang="en" description="Explore a one-day festival in Portland, reserve a place and check in at the door."]
+
+>> script:
+  import { Session, Ticket, Draft, program, examples, slot, pass, filled, sizes } from "./logic/events.jots"
+  state events: Session[] = program
+  state tickets: Ticket[] = examples
+  state nextEvent = 4
+  state nextTicket = 108
+  state page = "Program"
+  state genre = "All"
+  state active = 0
+  state desk = 1
+  state query = ""
+  state notice = ""
+  state pendingCancel = 0
+  state registrant = ""
+  state address = ""
+  state drafts: Draft[] = []
+  state editing = 0
+  state sessionDrafts: Session[] = []
+  state title = ""
+  state venue = ""
+  state hour = "3:00 PM"
+  state category = "Workshop"
+  state seats = 12
+  state description = ""
+
+  let genres = ["All", "Outdoors", "Workshop", "Music"]
+  let hours = ["8:00 AM", "9:00 AM", "10:00 AM", "11:00 AM", "12:00 PM", "1:00 PM", "2:00 PM", "3:00 PM", "4:00 PM", "5:00 PM", "6:30 PM", "7:00 PM", "8:00 PM"]
+  let noEvents: Session[] = []
+  derive scheduled = hours.reduce((list, time) => events.filter(s => s.time == time).reduce((out, item) => out.append(item), list), noEvents)
+  derive slots = scheduled.map(s => slot(s, tickets))
+  derive agenda = slots.filter(s => genre == "All" || s.sessionInfo.kind == genre)
+  derive selected = slots.filter(s => s.id == active)
+  derive passes = tickets.filter(t => t.mine).map(t => pass(t, events)).reverse()
+  derive managing = slots.filter(s => s.id == desk)
+  derive term = query.toLowerCase().trim()
+  derive roster = tickets.filter(t => t.session == desk && (t.name + " " + t.email + " FD-" + toString(t.id)).toLowerCase().contains(term))
+  derive present = tickets.filter(t => t.inside).length
+  derive staff = page == "Desk" || page == "Create"
+
+  action go(target: String) {
+    if page == "Create" {
+      let saved: Session = { id:editing, title, time:hour, kind:category, place:venue, seats, open:false, detail:description }
+      sessionDrafts = sessionDrafts.filter(d => d.id != editing).append(saved)
+    }
+    if page == "Reserve" {
+      drafts = drafts.filter(d => d.id != active).append({id:active, name:registrant, email:address})
+      active = 0
+      registrant = ""
+      address = ""
+    }
+    notice = ""
+    pendingCancel = 0
+    query = ""
+    page = target
+  }
+  action filterGenre(value: String) { genre = value }
+  action choose(id: Int) {
+    let saved = drafts.filter(d => d.id == id).get(0)
+    active = id
+    registrant = saved?.name ?? ""
+    address = saved?.email ?? ""
+    page = "Reserve"
+    notice = ""
+  }
+  action book() -> Validation {
+    let current = selected.get(0)
+    if page != "Reserve" || current == null { return Err("Choose a session again.") }
+    if !selected.some(s => s.sessionInfo.open && s.left > 0) { return Err("Reservations are closed. Choose another session.") }
+    let email = address.trim().toLowerCase()
+    if tickets.some(t => t.session == active && t.email == email) {
+      return Err("This email already has a seat for this session. Check your tickets or enter a different email.")
+    }
+    tickets = tickets.append({ id:nextTicket, session:active, name:registrant.trim(), email:email, inside:false, mine:true })
+    notice = "Seat reserved. Your ticket is FD-" + toString(nextTicket) + "."
+    nextTicket += 1
+    drafts = drafts.filter(d => d.id != active)
+    address = ""
+    registrant = ""
+    pendingCancel = 0
+    active = 0
+    page = "Tickets"
+  }
+  action ask(id: Int) { pendingCancel = id }
+  action cancel(id: Int) {
+    if pendingCancel != id || !tickets.some(t => t.id == id && t.mine && !t.inside) { return }
+    tickets = tickets.filter(t => t.id != id)
+    notice = "Ticket FD-" + toString(id) + " cancelled. The seat is available again."
+    pendingCancel = 0
+  }
+  action manage(id: Int) {
+    desk = id
+    query = ""
+    notice = ""
+  }
+  action admission(id: Int, arriving: Bool) {
+    if !tickets.some(t => t.id == id && t.session == desk && t.inside != arriving) { return }
+    tickets = tickets.map(t => if t.id == id && t.session == desk { { ...t, inside:arriving } } else { t })
+    notice = "FD-" + toString(id) + if arriving { " checked in." } else { " check-in reversed." }
+  }
+  action doors(id: Int, wasOpen: Bool) {
+    if desk != id { return }
+    let allow = !wasOpen
+    events = events.map(s => if s.id == id { { ...s, open:allow } } else { s })
+    notice = if allow { "Reservations reopened." } else { "Reservations paused. Existing tickets still work." }
+  }
+  action editSession(id: Int) {
+    let initial: Session = {id:0, title:"", time:"3:00 PM", place:"", kind:"Workshop", seats:12, open:false, detail:""}
+    let original = events.filter(s => s.id == id).get(0) ?? initial
+    let s = sessionDrafts.filter(d => d.id == original.id).get(0) ?? original
+    editing = original.id
+    title = s.title
+    hour = s.time
+    venue = s.place
+    seats = s.seats
+    category = s.kind
+    description = s.detail
+    page = "Create"
+  }
+  action discardSession() {
+    sessionDrafts = sessionDrafts.filter(d => d.id != editing)
+    page = "Desk"
+    notice = "Draft discarded."
+  }
+  action publish() -> Validation {
+    if events.some(s => s.id != editing && s.title.toLowerCase() == title.trim().toLowerCase() && s.time == hour) {
+      return Err("A session with this title already starts at that time.")
+    }
+    if editing != 0 && seats < tickets.filter(t => t.session == editing).length {
+      return Err("Capacity cannot be less than the number of reservations.")
+    }
+    let isNew = editing == 0
+    let id = if isNew { nextEvent } else { editing }
+    let activeSales = isNew || events.some(s => s.id == id && s.open)
+    let updated: Session = { id, title:title.trim(), time:hour, kind:category, place:venue.trim(), seats, open:activeSales, detail:description.trim() }
+    if isNew {
+      events = events.append(updated)
+      nextEvent += 1
+    } else {
+      events = events.map(s => if s.id == id { updated } else { s })
+    }
+    sessionDrafts = sessionDrafts.filter(d => d.id != editing)
+    desk = id
+    editing = 0
+    title = ""
+    venue = ""
+    hour = "3:00 PM"
+    category = "Workshop"
+    seats = 12
+    description = ""
+    query = ""
+    genre = "All"
+    notice = if isNew { "Session added to the program." } else { "Session updated. Existing tickets reflect the changes." }
+    page = "Desk"
+  }
+<< script
+
+>> style [from="./styles/app.joss"]
+>> document:
+  > header [part="mast"]:
+    > button.ghost [part="brand" aria.label="Fieldday program" on.press=@go("Program")]: Fieldday <
+    > nav [aria.label="Festival"]:
+      > button.ghost [part="program" aria.pressed={&page == "Program" || &page == "Reserve"} on.press=@go("Program")]: Program <
+      > button.ghost [part="tickets" aria.pressed={&page == "Tickets"} on.press=@go("Tickets")]: My tickets /> span: &passes.length </ <
+    < nav
+    > button.ghost [part="organize" aria.pressed=&staff on.press=@go("Desk")]: Organizer <
+  < header
+  > main:
+    ~> if (&page == "Program"):
+      > section [part="poster"]:
+        > text [part="eyebrow"]: PORTLAND, OR   ·   JULY 17, 2027 <
+        > heading.1: Common Ground <
+        > text [part="intro"]: A day of music, art and discovery along the Willamette River. <
+        > flex [part="facts" dir=row wrap gap=md]:
+          > text [part="date"]: Sat, July 17 <
+          > text [part="location"]: Eastbank Park <
+          > text [part="cost"]: Free entry <
+        < flex
+      < section
+      > flex [part="bar" dir=row justify=between align=center wrap gap=sm]:
+        > heading.2: Festival program <
+        > flex [part="filters" dir=row gap=xs wrap aria.role=group aria.label="Filter sessions"]:
+          ~> for (&genres as $g):
+            > button.ghost [part="genre" size=sm key=$g aria.pressed={&genre == $g} on.press=@filterGenre($g)]: $g <
+          <~
+        < flex
+      < flex
+      > section [part="agenda"]:
+        ~> for (&agenda as $s):
+          > article [part="session" key=$s.id]:
+            ~> if ($s.sessionInfo.kind == "Outdoors"):
+              > text [part="walk"]: $s.sessionInfo.time <
+            ~> else if ($s.sessionInfo.kind == "Music"):
+              > text [part="sound"]: $s.sessionInfo.time <
+            ~> else:
+              > text [part="print"]: $s.sessionInfo.time <
+            <~
+            > flex [class="stack" part="info"]:
+              > text [part="kind"]: $s.sessionInfo.kind <
+              > heading.3: $s.sessionInfo.title <
+              > text [part="venue" class="secondary"]: $s.sessionInfo.place <
+            < flex
+            > flex [part="availability" gap=sm align=center]:
+              > text [part="spots"]: {if !$s.sessionInfo.open { "On hold" } else if $s.left == 0 { "Sold out" } else if $s.left == 1 { "1 spot left" } else { toString($s.left) + " spots left" }} <
+              > button.primary [part="reserve" disabled={!$s.sessionInfo.open || $s.left == 0} aria.label={"Reserve " + $s.sessionInfo.title} on.press=@choose($s.id)]: Reserve <
+            < flex
+          < article
+        <~
+      < section
+    ~> else if (&page == "Reserve"):
+      > button.ghost [part="back" on.press=@go("Program")]: All sessions <
+      ~> for (&selected as $s):
+        > section [part="booking" key=$s.id]:
+          > article [part="about" class="panel"]:
+            ~> if ($s.sessionInfo.kind == "Outdoors"):
+              > text [part="walk"]: $s.sessionInfo.kind <
+            ~> else if ($s.sessionInfo.kind == "Music"):
+              > text [part="sound"]: $s.sessionInfo.kind <
+            ~> else:
+              > text [part="print"]: $s.sessionInfo.kind <
+            <~
+            > heading.1: $s.sessionInfo.title <
+            > text [part="date"]: July 17 · $s.sessionInfo.time <
+            > text [part="venue"]: $s.sessionInfo.place <
+            > text [part="description"]: $s.sessionInfo.detail <
+          < article
+          > form [part="bookingForm" class="panel" on.submit=@book]:
+            > heading.2: Reserve a seat <
+            > text [class="secondary"]: One free ticket per email for this session. <
+            !> field [name="registrant" label="Full name" required validate=filled maxLength=80 bind=&registrant]
+            !> field [name="email" label="Email" type=email required maxLength=200 bind=&address]
+            > button.primary [part="confirm" on.press=@form.submit]: Confirm reservation <
+            > text [class="secondary"]: Local demo. Use sample details. Nothing is emailed. <
+          < form
+        < section
+      <~
+    ~> else if (&page == "Tickets"):
+      > heading.1: My tickets <
+      > text [part="message" aria.live=polite]: &notice <
+      ~> if (&passes.length == 0):
+        > section [part="empty" class="panel"]:
+          > heading.2: No tickets yet <
+          > text: Choose a session to reserve your first seat. <
+          > button.primary [on.press=@go("Program")]: Browse program <
+        < section
+      ~> else:
+        ~> for (&passes as $p):
+          > article [part="pass" class="panel" key=$p.id]:
+            > flex [gap=xs part="info"]:
+              > text [part="number"]: FD-$p.id <
+              > heading.2: $p.sessionInfo.title <
+              > text [class="secondary"]: July 17 · $p.sessionInfo.time · $p.sessionInfo.place <
+              > text [class="strong"]: $p.seat.name <
+              > text [class="secondary"]: $p.seat.email <
+            < flex
+            > flex [part="ticketAction" gap=sm]:
+              ~> if ($p.seat.inside):
+                > text [part="badge"]: Checked in <
+              ~> else if (&pendingCancel == $p.id):
+                > text [class="strong"]: Release this seat? <
+                > button [part="keep" on.press=@ask(0)]: Keep ticket <
+                > button [part="release" on.press=@cancel($p.id)]: Yes, cancel ticket <
+              ~> else:
+                > text [part="badge"]: Reserved <
+                > button.ghost [part="ask" on.press=@ask($p.id)]: Cancel ticket <
+              <~
+            < flex
+          < article
+        <~
+      <~
+    ~> else if (&page == "Create"):
+      > button.ghost [part="back" on.press=@go("Desk")]: Organizer <
+      > form [part="createForm" on.submit=@publish class="panel"]:
+        > heading.1: {if &editing == 0 { "New session" } else { "Edit session" }} <
+        > text [class="secondary"]: Common Ground · Saturday, July 17 <
+        !> field [name="title" label="Session title" required maxLength=64 validate=filled bind=&title]
+        !> field [name="venue" label="Location" required maxLength=60 validate=filled bind=&venue]
+        > flex [dir=col dir^tablet=row part="choices" gap=sm]:
+          !> field [name="start" label="Start time" type=select options=&hours bind=&hour]
+          !> field [name="kind" label="Category" type=select options="Workshop|Music|Outdoors" bind=&category]
+          !> field [name="capacity" label="Capacity" type=select options=&sizes bind=&seats]
+        < flex
+        !> field [name="description" type=textarea label="Description" rows=3 required maxLength=320 validate=filled bind=&description]
+        > button.primary [part="publish" on.press=@form.submit]: {if &editing == 0 { "Add to program" } else { "Save changes" }} <
+        > button.ghost [part="discard" on.press=@discardSession]: Discard draft <
+      < form
+    ~> else:
+      > flex [dir=row justify=between gap=sm align=center wrap part="toolbar"]:
+        > heading.1: Organizer <
+        > button.primary [part="create" on.press=@editSession(0)]: Add session <
+      < flex
+      > text [part="stats"]: &events.length sessions · &tickets.length reservations · &present checked in <
+      > text [part="message" aria.live=polite]: &notice <
+      > section [part="overview" class="panel"]:
+        > heading.2: Session overview <
+        > table [aria.label="Registration and attendance"]:
+          > headers:
+            - Session
+            - Booked
+            - Arrived
+            - Status
+          < headers
+          ~> for (&slots as $s):
+            > entry [key=$s.id]:
+              - $s.sessionInfo.title
+              - $s.taken / $s.sessionInfo.seats
+              - $s.arrived
+              - {if !$s.sessionInfo.open { "Paused" } else if $s.left == 0 { "Full" } else { "Open" }}
+            < entry
+          <~
+        < table
+      < section
+      > section [part="desk" class="panel"]:
+        > heading.2: Guest check-in <
+        > flex [part="sessionPicker" dir=row wrap gap=xs aria.role=group aria.label="Select session"]:
+          ~> for (&scheduled as $s):
+            > button.ghost [key=$s.id part="pick" size=sm on.press=@manage($s.id) aria.pressed={&desk == $s.id}]: $s.title <
+          <~
+        < flex
+        ~> for (&managing as $s):
+          > flex [dir=row justify=between align=center gap=sm wrap part="gate" key=$s.id]:
+            > text [class="secondary"]: $s.arrived of $s.taken checked in · {if $s.left == 1 { "1 seat available" } else { toString($s.left) + " seats available" }} <
+            > button.ghost [part="editSession" on.press=@editSession($s.id)]: Edit session <
+            > button.ghost [part="doors" on.press=@doors($s.id, $s.sessionInfo.open)]: {if $s.sessionInfo.open { "Pause reservations" } else { "Reopen reservations" }} <
+          < flex
+        <~
+        !> field [name="search" part="search" label="Find a guest" placeholder="Name, email or ticket number" bind=&query]
+        ~> if (&roster.length == 0):
+          > text [part="emptyRoster"]: {if &term == "" { "No reservations for this session yet." } else { "No matching guests. Try a different search." }} <
+        <~
+        ~> for (&roster as $t):
+          > flex [dir=row gap=md align=center part="guest" key=$t.id]:
+            > text [part="number"]: FD-$t.id <
+            > flex [grow=1 gap=xs]:
+              > text [class="strong"]: $t.name <
+              > text [class="secondary"]: $t.email <
+            < flex
+            ~> if ($t.inside):
+              > text [part="badge"]: Checked in <
+              > button.ghost [part="undo" size=sm aria.label={"Undo check-in FD-" + toString($t.id)} on.press=@admission($t.id, false)]: Undo <
+            ~> else:
+              > button [part="checkin" size=sm aria.label={"Check in FD-" + toString($t.id)} on.press=@admission($t.id, true)]: Check in <
+            <~
+          < flex
+        <~
+      < section
+    <~
+  < main
+  > footer [part="foot"]:
+    > text [class="secondary"]: Fieldday · Local demo <
+    > text [class="secondary"]: Sample data stays in this browser. <
+  < footer
+<< document

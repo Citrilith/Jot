@@ -72,5 +72,7 @@ jobs:
           jot test "$RUNNER_TEMP/test-counter" --offline
           jot check jotkit/tests/resources/edit.jot --ux --deny-warnings
           jot test jotkit/tests/resources/edit.jot --case jotkit/tests/scenarios/profile.test.jd --offline
+          jot check examples/fieldday/main.jot --ux --deny-warnings
+          jot test examples/fieldday --offline
 
           JOT_CLI=jot node --test --test-concurrency=1 jotkit/tests/group.mjs jotkit/tests/observations.mjs

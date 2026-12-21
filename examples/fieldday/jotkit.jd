@@ -1,0 +1,5 @@
+>> jotkit
+  edition: "0.6"
+  profile: local
+  strict: true
+  appId: "fieldday-local-01"
