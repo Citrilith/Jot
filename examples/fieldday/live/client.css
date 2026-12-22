@@ -112,6 +112,9 @@ body {font:16px/1.5 var(--sans)}
 #credentials label {font-weight:620;font-size:14px;margin:18px 0 6px;color:#234b41}
 #credentials input,#access button {font:inherit;min-width:0;min-height:48px;padding:10px 14px;border:1px solid #aebab0;border-radius:12px}
 #credentials input {color:#152f2a;background:#fffefa;width:100%;box-sizing:border-box}
+#credentials .remember {display:flex;align-items:center;gap:10px;min-height:44px;margin:8px 0 0;cursor:pointer}
+#credentials #remember {width:20px;min-height:20px;margin:0;padding:0;accent-color:#164534;cursor:pointer}
+#access #forget-session {background:none;border:none;color:#164534;margin:0}
 #access button {cursor:pointer;background:#164534;color:white;font-weight:650;border-color:#164534;margin:20px 0 16px}
 #access button:hover {background:#215e49}
 #access button:disabled {opacity:.65;cursor:wait}

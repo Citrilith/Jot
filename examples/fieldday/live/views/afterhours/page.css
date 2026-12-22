@@ -47,6 +47,8 @@ h3{font-size:clamp(1.55rem,2vw,2rem)}
 .stage,.signin,.summary,.panel,.options,.editor,.track,.stub{display:grid;align-content:start;gap:18px}
 .stage:has(.signin){align-content:center}
 .signin{width:min(100%,420px);margin:0 auto;gap:20px}
+.signin .remember{display:flex;align-items:center;gap:.6rem;min-height:44px;cursor:pointer}
+.remember input[type=checkbox]{width:1.15rem;min-height:0;height:1.15rem;margin:0;padding:0;flex:none;accent-color:currentColor}
 .signin h2{font-size:clamp(2.35rem,4vw,3.7rem)}
 .deck{border-bottom:1px solid var(--rule);gap:clamp(16px,3vw,32px);font-weight:550;color:var(--mist)}
 .deck a{padding:10px 0 14px;border-bottom:2px solid transparent;margin-bottom:-1px}

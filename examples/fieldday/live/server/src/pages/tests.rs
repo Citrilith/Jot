@@ -10,6 +10,7 @@ use std::fs;
 use tower::ServiceExt;
 
 mod native;
+mod session;
 mod updates;
 
 const HOST: &str = "127.0.0.1:12345";
@@ -42,8 +43,9 @@ impl Fixture {
     }
 
     fn configured(https: bool, confirm_layouts: bool) -> Self {
+        use std::os::unix::fs::DirBuilderExt;
         let root = std::env::temp_dir().join(format!("fieldday-pages-{}", random_id().unwrap()));
-        fs::create_dir(&root).unwrap();
+        fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
         let root = root.canonicalize().unwrap();
         let site = root.join("site");
         fs::create_dir(&site).unwrap();
@@ -53,18 +55,33 @@ impl Fixture {
         for file in ["page.jot", "page.css"] {
             fs::copy(source.join(file), views.join(file)).unwrap();
         }
-        let mut views = directory(views, &site).unwrap();
+        if https {
+            auth::provision(
+                &root.join("auth.json"),
+                br#"{"desk":"example test passphrase"}"#.as_slice(),
+                supported,
+            )
+            .unwrap();
+        }
+        let mut fixture = Self {
+            app: Router::new(),
+            root,
+            origin: String::new(),
+        };
+        fixture.restart(https, confirm_layouts, false);
+        fixture
+    }
+
+    fn restart(&mut self, https: bool, confirm_layouts: bool, remember: bool) {
+        self.app = Router::new();
+        let root = &self.root;
+        let site = root.join("site");
+        let mut views = directory(root.join("views"), &site).unwrap();
         views.confirm_layouts = confirm_layouts;
         let path = root.join("event.json");
         let addr = HOST.parse().unwrap();
         let (policy, store, passwords) = if https {
             let path_auth = root.join("auth.json");
-            auth::provision(
-                &path_auth,
-                br#"{"desk":"example test passphrase"}"#.as_slice(),
-                supported,
-            )
-            .unwrap();
             (
                 Policy::https(&format!("https://{HOST}"), 12345).unwrap(),
                 Store::protected(path).unwrap(),
@@ -77,10 +94,19 @@ impl Fixture {
                 None,
             )
         };
-        let origin = policy.origin().to_owned();
-        let app = router_with_views(policy, site, store, passwords, Some(views))
+        self.origin = policy.origin().to_owned();
+        let grants = remember.then(|| {
+            auth::Remembered::open(
+                &root.join("sessions"),
+                &site,
+                &self.origin,
+                &store.current.event,
+                passwords.as_ref().unwrap(),
+            )
+            .unwrap()
+        });
+        self.app = router_with_views(policy, site, store, passwords, grants, Some(views))
             .layer(Extension(ConnectInfo(addr)));
-        Self { app, origin, root }
     }
 
     async fn ask(&self, path: &str, cookie: &str, form: Option<&str>) -> (u16, HeaderMap, String) {

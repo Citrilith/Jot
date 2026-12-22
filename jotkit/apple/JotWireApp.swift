@@ -33,6 +33,7 @@ private struct BundledEvent: Decodable {
 
 private struct JotWireRoot: View {
     private static let lastEventKey = "JotWire.lastEvent"
+    @Environment(\.scenePhase) private var phase
     @State private var events: [BundledEvent] = []
     @State private var faces: [String:JotTypefaces] = [:]
     @State private var client: JotWireClient?
@@ -46,7 +47,7 @@ private struct JotWireRoot: View {
                 client = try JotWireClient(config: event.config)
                 navigation = event.navigation
             }
-            // Only remember a signed catalog key. Each sign-in starts with blank credentials.
+            // Only remember a signed catalog key. Sign-ins are scoped separately.
             if remember { UserDefaults.standard.set(event.config.storage, forKey: Self.lastEventKey) }
             failed = false
         } catch { failed = true; client = nil }
@@ -57,6 +58,11 @@ private struct JotWireRoot: View {
             if let client {
                 if let screen = client.screen {
                     JotWireWorkspace(client: client, screen: screen, navigation: navigation)
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            if client.rememberUnavailable {
+                                TemporarySignInNotice()
+                            }
+                        }
                         .environment(\.jotTypefaces, faces[client.config.storage] ?? JotTypefaces())
                         .id(ObjectIdentifier(screen))
                 } else {
@@ -83,6 +89,27 @@ private struct JotWireRoot: View {
                 let initial = catalog.first { $0.config.storage == preferred } ?? catalog[0]
                 select(initial, remember: false)
             } catch { failed = true }
+        }
+        .onChange(of: phase == .active ? client.map(ObjectIdentifier.init) : nil, initial: true) { _, active in
+            guard let active, let client, ObjectIdentifier(client) == active else { return }
+            Task { await client.restore() }
+        }
+    }
+}
+
+private struct TemporarySignInNotice: View {
+    @State private var dismissed = false
+
+    var body: some View {
+        if !dismissed {
+            HStack {
+                Text("This server can’t save your sign-in. You’ll need to sign in again next time.")
+                    .font(.footnote)
+                Spacer()
+                Button("Dismiss", systemImage: "xmark") { dismissed = true }
+                    .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+            }
+            .padding(.horizontal).padding(.vertical, 6).background(.bar)
         }
     }
 }
@@ -150,6 +177,7 @@ private struct JotWireProfiles: View {
     private enum Entry { case username, password }
     @State private var username = ""
     @State private var password = ""
+    @State private var remember = true
     @FocusState private var entry: Entry?
     @Environment(\.colorScheme) private var scheme
 
@@ -197,7 +225,7 @@ private struct JotWireProfiles: View {
         let submitted = password
         password = ""
         entry = nil
-        Task { await client.join(selected.id, password: submitted) }
+        Task { [remember] in await client.join(selected.id, password: submitted, remember: remember) }
     }
 
     var body: some View {
@@ -225,10 +253,24 @@ private struct JotWireProfiles: View {
                     }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
                         .foregroundStyle(.white).background(Color(red: 0.08, green: 0.23, blue: 0.19), in: .rect(cornerRadius: 22))
                 }
-                Text(selected?.name ?? (config.requiresPassword ? "Choose your profile" : "Choose your role"))
-                    .font(.title2.bold())
+                if !client.canRestore {
+                    Text(selected?.name ?? (config.requiresPassword ? "Choose your profile" : "Choose your role"))
+                        .font(.title2.bold())
+                }
                 if !client.notice.isEmpty { Text(client.notice).foregroundStyle(.red) }
-                if let account = selected {
+                if client.canRestore {
+                    if client.joining {
+                        ProgressView("Checking saved sign-in…")
+                    } else {
+                        Button {
+                            Task { await client.restore() }
+                        } label: {
+                            Text(client.notice.isEmpty ? "Continue" : "Retry").frame(maxWidth: .infinity)
+                        }.buttonStyle(.borderedProminent).controlSize(.large)
+                            .accessibilityIdentifier("jot.login.resume")
+                        Button("Forget saved sign-in", role: .destructive) { client.forget() }
+                    }
+                } else if let account = selected {
                     // Keep both native credential fields together for iOS AutoFill.
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 12) {
@@ -260,6 +302,8 @@ private struct JotWireProfiles: View {
                               systemImage: "person.crop.circle.badge.exclamationmark")
                             .font(.footnote).foregroundStyle(.orange)
                     }
+                    Toggle("Keep me signed in for 30 days", isOn: $remember)
+                        .accessibilityIdentifier("jot.login.remember")
                     Button(action: signIn) {
                         Text(client.joining ? "Signing in…" : "Sign in").frame(maxWidth: .infinity)
                     }.buttonStyle(.borderedProminent).controlSize(.large)

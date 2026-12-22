@@ -65,16 +65,23 @@ fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
     value[key].as_array().map_or(&[], Vec::as_slice)
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Access {
+    pub https: bool,
+    pub remember: bool,
+}
+
 fn project(
     page: &str,
     selected: u32,
     filter: &str,
     board: Option<&Value>,
-    https: bool,
+    access: Access,
     notice: &str,
 ) -> Result<Value> {
     let mut data = json!({
-        "notice": notice, "page": page, "https": https,
+        "notice": notice, "page": page, "https": access.https,
+        "remember": page == "login" && access.remember,
         "accounts": [
             {"value":"desk","label":"Organizer"}, {"value":"studio","label":"Studio"},
             {"value":"mira","label":"Mira"}, {"value":"rowan","label":"Rowan"}
@@ -252,10 +259,10 @@ impl Layout {
         selected: u32,
         filter: &str,
         board: Option<&Value>,
-        https: bool,
+        access: Access,
         notice: &str,
     ) -> Result<Page> {
-        let data = project(page, selected, filter, board, https, notice)?;
+        let data = project(page, selected, filter, board, access, notice)?;
         let document = jot_server_views::render(&self.source, &data).map_err(|_err| {
             #[cfg(debug_assertions)]
             eprintln!("Fieldday template: {_err:?}");

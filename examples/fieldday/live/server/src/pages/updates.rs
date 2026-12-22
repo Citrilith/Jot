@@ -65,7 +65,7 @@ impl Views {
         tokio::task::spawn_blocking(move || {
             let _permit = permit;
             let layout = server.catalog.latest()?;
-            document.preview(&layout, server.secure, true)?;
+            document.preview(&layout, server.access, true)?;
             server.catalog.remember(&layout)?;
             Ok(layout)
         })

@@ -75,7 +75,7 @@ def build(offline=False):
         (host/name).write_text(code)
         for group in re.findall(r"""(?:from\s*|import\s*\(?\s*)['"]\./([\w-]+\.mjs)['"]""",code):
             module(group)
-    for name in ('dom.mjs','wire.mjs','wasm.mjs','wire-queue.mjs'):
+    for name in ('dom.mjs','wire.mjs','wasm.mjs','wire-queue.mjs','wire-session.mjs'):
         module(name)
     font = base64.b64encode((kit/'citrilith/inter.woff2').read_bytes()).decode()
     license_text = (kit/'citrilith/inter-license.txt').read_text()

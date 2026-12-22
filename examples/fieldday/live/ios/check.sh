@@ -12,7 +12,7 @@ mkdir -p build/check
 common=(-target "$(uname -m)-apple-macosx14.0" -swift-version 6 -warnings-as-errors -parse-as-library
   -import-objc-header "$kit/host/jotkit.h" "$kit/apple/JotModel.swift" "$kit/apple/JotStorage.swift"
   "$CARGO_TARGET_DIR/debug/libjot_main.a")
-for test in nativeStore nativeBindings nativeClient nativeTLS nativeDrafts nativeViews; do
+for test in nativeStore nativeBindings nativeClient nativeSessions nativeTLS nativeDrafts nativeViews; do
   xcrun --sdk macosx swiftc "${common[@]}" "$kit"/apple/{JotWireConfiguration,JotWireStore,JotWireClient,JotAtlas,JotScene,JotBuilding,JotRemotePage,JotRemoteView}.swift \
     "$kit/tests/fieldday/$test.swift" -o "build/check/$test"
   if [[ "$test" == nativeTLS ]]; then

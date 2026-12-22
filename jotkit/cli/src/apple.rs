@@ -210,6 +210,30 @@ fn run(cmd: &mut Command, step: &str) -> Result<()> {
     Ok(())
 }
 
+// Xcode synthesizes an application identifier for the simulator. Direct
+// swiftc builds need one too, or SecItemAdd fails for a password service.
+// Only simulator builds use this synthetic prefix. The signed iOS project
+// receives its real identifier from the provisioning profile.
+fn simulated_entitlements(
+    domains: Option<&crate::associated_domains::Domains>,
+    remote: bool,
+    id: &str,
+) -> Option<String> {
+    if let Some(domains) = domains {
+        return Some(domains.simulator_entitlements());
+    }
+    remote.then(|| {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>application-identifier</key>
+  <string>JOTKITSIM0.{id}</string>
+</dict></plist>
+"#
+        )
+    })
+}
+
 fn compile(
     stage: &Path,
     project: &Project,
@@ -260,12 +284,16 @@ fn compile(
     if opts.persist {
         swift.args(["-D", "JOT_PERSIST", "-D", "JOT_SCOPED_SAVES"]);
     }
-    if let Some(domains) = &project.domains {
+    if let Some(entitlements) = simulated_entitlements(
+        project.domains.as_ref(),
+        project.wire.as_ref().is_some_and(|wire| wire.remote()),
+        &id,
+    ) {
         // Match Xcode's simulator pipeline. The host Mac signature is ad hoc.
         // Simulator capabilities live in the executable's simulated entitlements.
         let xml = stage.join("Simulated.xcent");
         let der = stage.join("Simulated.xcent.der");
-        fs::write(&xml, domains.simulator_entitlements())?;
+        fs::write(&xml, entitlements)?;
         run(
             Command::new("xcrun")
                 .args(["derq", "query", "-f", "xml", "-i"])
@@ -388,6 +416,19 @@ mod tests {
             }
             assert!(compile(file, "build").is_ok());
         }
+    }
+
+    #[test]
+    fn simulator_wire_keychain_identity_is_per_app_and_needs_no_domain() {
+        assert!(simulated_entitlements(None, false, "com.test.demo").is_none());
+        let xml = simulated_entitlements(None, true, "com.test.first").unwrap();
+        assert!(xml.contains("<key>application-identifier</key>"));
+        assert!(xml.contains("<string>JOTKITSIM0.com.test.first</string>"));
+        assert!(!xml.contains("associated-domains"));
+        assert_ne!(
+            xml,
+            simulated_entitlements(None, true, "com.test.second").unwrap()
+        );
     }
 
     #[test]

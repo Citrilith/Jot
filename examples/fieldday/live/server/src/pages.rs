@@ -17,6 +17,7 @@ use std::{io, path::PathBuf, sync::Arc, time::Instant};
 use tokio::sync::Semaphore;
 
 mod native;
+mod session;
 mod updates;
 pub(super) use updates::Layouts;
 use updates::{Choice, Pin};
@@ -60,7 +61,7 @@ struct Views {
     catalog: edition::Catalog,
     confirm_layouts: bool,
     origin: String,
-    secure: bool,
+    access: edition::Access,
     cookie: String,
     slots: Arc<Semaphore>,
 }
@@ -87,7 +88,7 @@ pub(super) fn directory(root: PathBuf, site: &std::path::Path) -> io::Result<Set
     })
 }
 
-pub(super) fn routes(policy: &Policy, settings: Settings) -> Router<App> {
+pub(super) fn routes(policy: &Policy, settings: Settings, remember_enabled: bool) -> Router<App> {
     let secure = policy.is_https();
     let prefix = if secure { "__Secure-" } else { "" };
     // Browser cookies do not distinguish ports. Stagger names for concurrent
@@ -102,7 +103,10 @@ pub(super) fn routes(policy: &Policy, settings: Settings) -> Router<App> {
         catalog: edition::Catalog::new(settings.root),
         confirm_layouts: settings.confirm_layouts,
         origin: policy.origin().to_owned(),
-        secure,
+        access: edition::Access {
+            https: secure,
+            remember: secure && remember_enabled,
+        },
         cookie: format!("{prefix}fieldday-desk-{port}"),
         slots: Arc::new(Semaphore::new(4)),
     };
@@ -130,41 +134,6 @@ pub(super) fn headers(mut response: Response) -> Response {
 
 fn key(text: &str) -> bool {
     text.len() == 48 && text.bytes().all(|b| b.is_ascii_hexdigit())
-}
-
-impl Views {
-    fn credential<'a>(&self, headers: &'a HeaderMap) -> Result<Option<&'a str>> {
-        let mut found = None;
-        for line in headers.get_all(header::COOKIE) {
-            for pair in line.to_str().map_err(|_| BAD)?.split(';') {
-                if let Some((name, value)) = pair.trim().split_once('=') {
-                    if name == self.cookie && (!key(value) || found.replace(value).is_some()) {
-                        return Err(BAD);
-                    }
-                }
-            }
-        }
-        Ok(found)
-    }
-
-    fn redirect(&self, credential: Option<&str>) -> Result<Response> {
-        let mut response = Redirect::to("/desk").into_response();
-        let secure = if self.secure { "; Secure" } else { "" };
-        let age = if credential.is_some() {
-            auth::LIFETIME.as_secs()
-        } else {
-            0
-        };
-        let value = format!(
-            "{}={}; Path=/desk; HttpOnly; SameSite=Strict; Max-Age={age}{secure}",
-            self.cookie,
-            credential.unwrap_or_default()
-        );
-        response
-            .headers_mut()
-            .insert(header::SET_COOKIE, value.parse().map_err(|_| BUSY)?);
-        Ok(response)
-    }
 }
 
 #[derive(Default, Deserialize)]
@@ -279,21 +248,30 @@ impl Document {
         self
     }
 
-    fn page(&self, layout: &Arc<edition::Layout>, secure: bool) -> Result<edition::Page> {
+    fn page(
+        &self,
+        layout: &Arc<edition::Layout>,
+        access: edition::Access,
+    ) -> Result<edition::Page> {
         layout.render(
             &self.selection.page,
             self.selection.id,
             &self.selection.filter,
             self.board.as_ref(),
-            secure,
+            access,
             self.notice,
         )
     }
 
     // Probe the actual destination with authorized data before offering a
     // different edition. Never retain the resulting HTML, IR or form tokens.
-    fn preview(&self, layout: &Arc<edition::Layout>, secure: bool, html: bool) -> Result<()> {
-        let page = self.page(layout, secure)?;
+    fn preview(
+        &self,
+        layout: &Arc<edition::Layout>,
+        access: edition::Access,
+        html: bool,
+    ) -> Result<()> {
+        let page = self.page(layout, access)?;
         if html {
             page.html("preview", None)?;
         }
@@ -311,7 +289,7 @@ impl Document {
             let html = matches!(format, Format::Html(..));
             let eligible = !html || (self.status.is_success() && self.selection.update_allowed());
             let (page, available) = if let Some(pin) = pin {
-                let page = self.page(pin, views.secure)?;
+                let page = self.page(pin, views.access)?;
                 // A broken or incomplete deployment must not interrupt a
                 // working session. Keep editing paths free of notices.
                 let next = if eligible {
@@ -320,7 +298,7 @@ impl Document {
                         .latest()
                         .ok()
                         .filter(|v| v.revision != pin.revision)
-                        .filter(|v| self.preview(v, views.secure, html).is_ok())
+                        .filter(|v| self.preview(v, views.access, html).is_ok())
                 } else {
                     None
                 };
@@ -330,7 +308,7 @@ impl Document {
                 (page, next.map(|v| v.revision.clone()))
             } else {
                 let layout = views.catalog.latest()?;
-                let page = self.page(&layout, views.secure)?;
+                let page = self.page(&layout, views.access)?;
                 views.catalog.remember(&layout)?;
                 (page, None)
             };
@@ -375,7 +353,14 @@ async fn show(
     RawQuery(query): RawQuery,
 ) -> Result<Response> {
     let mut selection = Selection::parse(query.as_deref())?;
-    let credential = views.credential(&headers)?;
+    let cookies = views.cookies(&headers)?;
+    // Renewal is restricted to a fresh page load. Never retry a POST with
+    // a new session or transfer the previous form's anti-forgery token.
+    let renewed = views.resume(&app, &cookies).await?;
+    let credential = renewed
+        .as_ref()
+        .map(|(token, _)| token.as_str())
+        .or(cookies.access.as_deref());
     let (document, format) = {
         let mut db = app.db.lock().map_err(|_| BUSY)?;
         match credential.and_then(|token| {
@@ -398,7 +383,11 @@ async fn show(
             _ => return Err(MISSING),
         }
     };
-    document.render(views, format).await
+    let mut response = document.render(views.clone(), format).await?;
+    if let Some((token, lifetime)) = renewed {
+        views.set_access(&mut response, &token, lifetime)?;
+    }
+    Ok(response)
 }
 
 #[derive(Default, Deserialize)]
@@ -407,6 +396,7 @@ struct Fields {
     search: String,
     account: String,
     password: Option<String>,
+    remember: Option<bool>,
     csrf: String,
     request: String,
     id: u32,
@@ -419,63 +409,6 @@ struct Fields {
     time: String,
     category: String,
     seats: u32,
-}
-
-async fn sign_in(
-    app: App,
-    views: Arc<Views>,
-    previous: Option<&str>,
-    peer: Peer,
-    fields: Fields,
-) -> Result<Response> {
-    let credentials = Login {
-        account: fields.account.trim().to_ascii_lowercase(),
-        password: fields.password,
-    };
-    let user = match authenticate(&app, peer, credentials).await {
-        Ok(user) => user,
-        Err(mut error) => {
-            if error.0 == 401 {
-                error.2 = "Check your account and password and try again.";
-            }
-            return Document::login()
-                .error(error)
-                .render(views, Format::Html(None, None))
-                .await;
-        }
-    };
-    let layout = if views.confirm_layouts {
-        let program = {
-            let db = app.db.lock().map_err(|_| BUSY)?;
-            Document::workspace(&db, user, Selection::parse(None)?)
-        };
-        Some(views.checked_layout(program).await?)
-    } else {
-        None
-    };
-    let csrf = random_id()
-        .map_err(|_| BUSY)?
-        .into_bytes()
-        .try_into()
-        .map_err(|_| BUSY)?;
-    let mut db = app.db.lock().map_err(|_| BUSY)?;
-    if let Some(previous) = previous {
-        if let Some(owner) = db
-            .pages
-            .account(previous, Instant::now(), auth::Activity::Poll)
-        {
-            db.layouts.remove(owner);
-        }
-        db.pages.remove(previous);
-    }
-    let token = db
-        .pages
-        .issue(Owner { user, csrf }, Instant::now())
-        .ok_or(BUSY)?;
-    if let Some(layout) = layout {
-        db.layouts.insert(csrf, layout);
-    }
-    views.redirect(Some(&token))
 }
 
 enum Outcome {
@@ -623,16 +556,17 @@ async fn submit(
         return Err(LOCAL);
     }
     let body = body.map_err(|_| BAD)?.0;
-    let credential = views.credential(&headers)?;
+    let cookies = views.cookies(&headers)?;
+    let credential = cookies.access.as_deref();
     if op == "layout" && views.confirm_layouts {
         let choice: Choice = serde_urlencoded::from_bytes(&body).map_err(|_| BAD)?;
         return choice.submit(app, views, credential.ok_or(LOGIN)?).await;
     }
     let fields: Fields = serde_urlencoded::from_bytes(&body).map_err(|_| BAD)?;
     if op == "login" {
-        return sign_in(app, views, credential, peer, fields).await;
+        return session::sign_in(app, views, cookies, peer, fields).await;
     }
-    if fields.password.is_some() || !fields.account.is_empty() {
+    if fields.password.is_some() || !fields.account.is_empty() || fields.remember.is_some() {
         return Err(BAD);
     }
     let token = credential.ok_or(LOGIN)?.to_owned();
@@ -649,8 +583,7 @@ async fn submit(
             return Err(LOCAL);
         }
         if op == "logout" {
-            db.layouts.remove(owner);
-            db.pages.remove(&token);
+            cookies.retire(&mut db, Some(owner))?;
             return Ok(BrowserAction::Logout);
         }
         let pin = db.layouts.get(owner, confirm_layouts)?;
@@ -677,7 +610,7 @@ async fn submit(
         Ok(BrowserAction::Display(document, owner, pin)) => {
             document.render(views, Format::Html(Some(owner), pin)).await
         }
-        Ok(BrowserAction::Logout) => views.redirect(None),
+        Ok(BrowserAction::Logout) => views.redirect(None, None),
         Ok(BrowserAction::Redirect(url)) => Ok(Redirect::to(&url).into_response()),
     }
 }

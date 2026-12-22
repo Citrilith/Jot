@@ -69,6 +69,14 @@ fn start_form(out: &mut String, n: &Value, csrf: &str) -> Result<()> {
 fn field(out: &mut String, n: &Value) -> Result<()> {
     let a = &n["attrs"];
     let name = a["name"].as_str().ok_or(BUSY)?;
+    if name == "remember" && a["type"] == "checkbox" {
+        out.push_str(&format!(
+            "<label{}><input type=checkbox name=remember value=true><span>{}</span></label>",
+            attrs(n),
+            esc(a["label"].as_str().ok_or(BUSY)?)
+        ));
+        return Ok(());
+    }
     let auto = match name {
         "account" => "username",
         "password" => "current-password",

@@ -1,4 +1,4 @@
-//! Local password verifier file and process-local, revocable bearer sessions.
+//! Password verifiers, process-local access tokens and optional remembered devices.
 //! Identity and authorization stay separate. Only the app maps IDs to roles.
 use ring::{
     pbkdf2::{self, PBKDF2_HMAC_SHA256},
@@ -20,12 +20,18 @@ use std::{
 use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
+mod device;
+pub use device::{is_native_session, DeviceRequest, NATIVE_SESSION};
+mod remembered;
+pub use remembered::{Grant, Remembered, REMEMBER_SECONDS};
+
 const ITERATIONS: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
 const ALGORITHM: &str = "pbkdf2-hmac-sha256-600000-v1";
 const MAX_BYTES: u64 = 64 * 1024;
 pub const LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
 pub const IDLE: Duration = Duration::from_secs(30 * 60);
 const WINDOW: Duration = Duration::from_secs(60);
+const MAX_LINKED: usize = 8;
 
 fn invalid() -> io::Error {
     io::Error::new(
@@ -258,8 +264,10 @@ impl Passwords {
 
 struct Session<A> {
     owner: A,
+    sequence: u64,
     expires: Instant,
     last: Instant,
+    grant: Option<[u8; 32]>,
 }
 
 pub enum Activity {
@@ -287,41 +295,115 @@ impl<A> Session<A> {
     }
 }
 
-/// Database operations use a digest as the key. Only the login response
-/// carries the random bearer itself. A process restart revokes all sessions.
+fn random_token() -> Option<String> {
+    let mut bytes = [0u8; 24];
+    SystemRandom::new().fill(&mut bytes).ok()?;
+    Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn token_valid(token: &str) -> bool {
+    token.len() == 48
+        && token
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Access tokens are indexed by digest. A restart revokes all access tokens.
 pub struct Sessions<A> {
     entries: HashMap<[u8; 32], Session<A>>,
     remote: bool,
+    sequence: u64,
 }
 impl<A: Copy> Sessions<A> {
     pub fn new(remote: bool) -> Self {
         Self {
             entries: HashMap::new(),
             remote,
+            sequence: 0,
         }
     }
     /// Return the bearer once, or None on RNG failure or session saturation.
     pub fn issue(&mut self, owner: A, now: Instant) -> Option<String> {
-        let mut bytes = [0u8; 24];
-        SystemRandom::new().fill(&mut bytes).ok()?;
-        let token: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-        self.insert(&token, owner, now).then_some(token)
+        self.insert(owner, now, None, LIFETIME)
     }
-    fn insert(&mut self, token: &str, owner: A, now: Instant) -> bool {
+    /// Issue only after authenticating the grant and resolving its owner.
+    /// Keep the most recent eight tokens for concurrent tabs on one device.
+    pub fn issue_linked(&mut self, owner: A, now: Instant, id: &str) -> Option<String> {
+        self.issue_linked_for(owner, now, id, LIFETIME.as_secs())
+    }
+    /// Cap a renewed token at the grant's remaining lifetime.
+    pub fn issue_linked_for(
+        &mut self,
+        owner: A,
+        now: Instant,
+        id: &str,
+        remaining_seconds: u64,
+    ) -> Option<String> {
+        if !self.remote || !token_valid(id) || remaining_seconds == 0 {
+            return None;
+        }
+        let lifetime = LIFETIME.min(Duration::from_secs(remaining_seconds));
+        self.insert(owner, now, Some(Sha256::digest(id).into()), lifetime)
+    }
+    /// Retire all access tokens issued for a device, including concurrent tabs.
+    pub fn remove_linked(&mut self, id: &str) {
+        let grant = Some(Sha256::digest(id).into());
+        self.entries.retain(|_, session| session.grant != grant);
+    }
+    /// Forget the device behind a valid access token, including when the
+    /// client has lost the persistent credential. Check request CSRF first.
+    pub fn revoke_linked(
+        &mut self,
+        token: &str,
+        now: Instant,
+        store: &mut Remembered,
+    ) -> io::Result<bool> {
+        let key: [u8; 32] = Sha256::digest(token).into();
+        let Some(grant) = self
+            .entries
+            .get(&key)
+            .filter(|session| session.valid(now, self.remote))
+            .and_then(|session| session.grant)
+        else {
+            return Ok(false);
+        };
+        let removed = store.remove(grant)?;
+        self.entries
+            .retain(|_, session| session.grant != Some(grant));
+        Ok(removed)
+    }
+    fn insert(
+        &mut self,
+        owner: A,
+        now: Instant,
+        grant: Option<[u8; 32]>,
+        lifetime: Duration,
+    ) -> Option<String> {
         self.entries
             .retain(|_, session| session.valid(now, self.remote));
-        if self.entries.len() >= 256 {
-            return false;
+        let token = random_token()?;
+        if grant.is_some() {
+            let linked = self.entries.iter().filter(|(_, s)| s.grant == grant);
+            if linked.clone().count() >= MAX_LINKED {
+                let (&oldest, _) = linked.min_by_key(|(_, s)| s.sequence)?;
+                self.entries.remove(&oldest);
+            }
         }
+        if self.entries.len() >= 256 {
+            return None;
+        }
+        self.sequence += 1;
         self.entries.insert(
-            Sha256::digest(token).into(),
+            Sha256::digest(&token).into(),
             Session {
                 owner,
-                expires: now + LIFETIME,
+                sequence: self.sequence,
+                expires: now + lifetime,
                 last: now,
+                grant,
             },
         );
-        true
+        Some(token)
     }
     pub fn account(&mut self, token: &str, now: Instant, activity: Activity) -> Option<A> {
         let key: [u8; 32] = Sha256::digest(token).into();
@@ -344,6 +426,39 @@ impl<A: Copy> Sessions<A> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frequent_resumes_and_logout_only_retire_the_right_device() {
+        let now = Instant::now();
+        let id = random_token().unwrap();
+        let mut sessions = Sessions::new(true);
+        assert!(Sessions::new(false).issue_linked(1, now, &id).is_none());
+        assert!(sessions.issue_linked(1, now, "invalid").is_none());
+        let other = sessions
+            .issue_linked(1, now, &random_token().unwrap())
+            .unwrap();
+        let plain = sessions.issue(1, now).unwrap();
+        let tokens: Vec<_> = (0..9)
+            .map(|_| sessions.issue_linked(1, now, &id).unwrap())
+            .collect();
+        assert_eq!(sessions.account(&tokens[0], now, Activity::Request), None);
+        for token in &tokens[1..] {
+            assert_eq!(sessions.account(token, now, Activity::Request), Some(1));
+        }
+        sessions.remove_linked(&id);
+        for token in &tokens {
+            assert_eq!(sessions.account(token, now, Activity::Request), None);
+        }
+        assert_eq!(sessions.account(&other, now, Activity::Request), Some(1));
+        assert_eq!(sessions.account(&plain, now, Activity::Request), Some(1));
+        assert!(sessions.issue_linked_for(1, now, &id, 0).is_none());
+        let last = sessions.issue_linked_for(1, now, &id, 1).unwrap();
+        assert_eq!(sessions.account(&last, now, Activity::Request), Some(1));
+        assert_eq!(
+            sessions.account(&last, now + Duration::from_secs(1), Activity::Request),
+            None
+        );
+    }
 
     #[test]
     fn bearer_sessions_are_independent_revocable_and_reject_duplicate_headers() {
@@ -424,23 +539,23 @@ mod tests {
     fn remote_sessions_expire_on_idle_or_absolute_deadline() {
         let start = Instant::now();
         let mut sessions = Sessions::new(true);
-        assert!(sessions.insert("active", 1, start));
-        assert!(sessions.insert("idle", 2, start));
+        let active = sessions.issue(1, start).unwrap();
+        let idle = sessions.issue(2, start).unwrap();
         assert_eq!(
-            sessions.account("idle", start + IDLE / 2, Activity::Poll),
+            sessions.account(&idle, start + IDLE / 2, Activity::Poll),
             Some(2)
         );
-        assert_eq!(sessions.account("idle", start + IDLE, Activity::Poll), None);
+        assert_eq!(sessions.account(&idle, start + IDLE, Activity::Poll), None);
         let mut step = IDLE / 2;
         while step < LIFETIME {
             assert_eq!(
-                sessions.account("active", start + step, Activity::Request),
+                sessions.account(&active, start + step, Activity::Request),
                 Some(1)
             );
             step += IDLE / 2;
         }
         assert_eq!(
-            sessions.account("active", start + LIFETIME, Activity::Request),
+            sessions.account(&active, start + LIFETIME, Activity::Request),
             None
         );
         assert!(sessions.entries.is_empty());

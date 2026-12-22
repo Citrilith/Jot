@@ -5,6 +5,7 @@ mod edition;
 mod festival;
 #[cfg(feature = "server-ui")]
 mod pages;
+mod remembered;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -67,6 +68,7 @@ fn random_id() -> io::Result<String> {
 }
 
 struct StateData {
+    session_cookie: String,
     site: PathBuf,
     #[cfg(feature = "server-ui")]
     server_views: bool,
@@ -74,6 +76,7 @@ struct StateData {
     db: Mutex<Database>,
 }
 struct Database {
+    remembered: Option<auth::Remembered>,
     sessions: auth::Sessions<Account>,
     #[cfg(feature = "server-ui")]
     pages: auth::Sessions<pages::Owner>,
@@ -137,28 +140,6 @@ async fn authenticate(app: &App, peer: Peer, login: Login) -> Result<Account> {
         return Err(BAD);
     }
     account(&login.account).ok_or(BAD)
-}
-
-async fn login(State(app): State<App>, peer: Peer, body: Body<Login>) -> Result<Response> {
-    let account = authenticate(&app, peer, body.map_err(|_| BAD)?.0).await?;
-    let mut db = app.db.lock().map_err(|_| BUSY)?;
-    let token = db.sessions.issue(account, Instant::now()).ok_or(BUSY)?;
-    let mut reply = json!({
-        "id": account,
-        "name": account.name(),
-        "organizer": account.organizer(),
-        "token": token,
-        "event": db.store.current.event,
-    });
-    if app.passwords.is_some() {
-        reply["expiresInSeconds"] = json!(auth::LIFETIME.as_secs());
-        reply["idleSeconds"] = json!(auth::IDLE.as_secs());
-    }
-    #[cfg(feature = "server-ui")]
-    if app.server_views {
-        reply["serverViews"] = json!(1);
-    }
-    Ok(Json(reply).into_response())
 }
 
 async fn logout(State(app): State<App>, headers: HeaderMap) -> Result<StatusCode> {
@@ -294,6 +275,7 @@ fn router(
         site,
         store,
         passwords,
+        None,
         #[cfg(feature = "server-ui")]
         None,
     )
@@ -304,18 +286,30 @@ fn router_with_views(
     site: PathBuf,
     store: Store,
     passwords: Option<auth::Passwords>,
+    remembered: Option<auth::Remembered>,
     #[cfg(feature = "server-ui")] views: Option<pages::Settings>,
 ) -> Router {
     let remote = passwords.is_some();
     assert_eq!(policy.is_https(), remote);
     assert_eq!(store.is_protected(), remote);
 
+    assert!(remote || remembered.is_none());
+    let port = policy
+        .origin()
+        .parse::<Uri>()
+        .unwrap()
+        .port_u16()
+        .unwrap_or(443);
+    #[cfg(feature = "server-ui")]
+    let remember_enabled = remembered.is_some();
     let app = Arc::new(StateData {
+        session_cookie: format!("__Secure-jotwire-{port}"),
         site,
         #[cfg(feature = "server-ui")]
         server_views: views.is_some(),
         passwords: passwords.map(Arc::new),
         db: Mutex::new(Database {
+            remembered,
             sessions: auth::Sessions::new(remote),
             #[cfg(feature = "server-ui")]
             pages: auth::Sessions::new(remote),
@@ -328,14 +322,16 @@ fn router_with_views(
     });
     let api = Router::new()
         .route("/auth-mode", get(auth_mode))
-        .route("/login", post(login))
+        .route("/login", post(remembered::login))
+        .route("/session/resume", post(remembered::resume))
+        .route("/session/forget", post(remembered::forget))
         .route("/logout", post(logout))
         .route("/snapshot", get(snapshot))
         .route("/commit", post(commit))
         .route("/receipt", post(receipt));
     #[cfg(feature = "server-ui")]
     let api = if let Some(root) = views {
-        api.merge(pages::routes(&policy, root))
+        api.merge(pages::routes(&policy, root, remember_enabled))
     } else {
         api
     };
@@ -361,12 +357,13 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         auth::provision(&path, io::stdin().lock(), supported)?;
         return Ok(());
     }
+    let mut session_file = None;
     let (mut port, mut site, mut data) = (None, None, None);
     #[cfg(feature = "server-ui")]
     let (mut views, mut confirm_layouts) = (None, false);
     let (mut listen, mut origin, mut cert, mut key, mut credentials) =
         (None, None, None, None, None);
-    let usage = "Usage: fieldday-server --site PUBLIC_DIRECTORY --data STATE_FILE [--port DEMO_PORT | --listen IP:PORT --origin https://HOST:PORT --tls-cert CERT --tls-key KEY --auth-file PRIVATE_FILE]";
+    let usage = "Usage: fieldday-server --site PUBLIC_DIRECTORY --data STATE_FILE [--port DEMO_PORT | --listen IP:PORT --origin https://HOST:PORT --tls-cert CERT --tls-key KEY --auth-file PRIVATE_FILE [--session-file PRIVATE_FILE]]";
     #[cfg(feature = "server-ui")]
     let usage = &*format!("{usage} [--views TEMPLATE_DIRECTORY [--confirm-layouts]]");
     while let Some(name) = args.next() {
@@ -386,6 +383,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             "--origin" if origin.is_none() => origin = Some(value),
             "--tls-cert" if cert.is_none() => cert = Some(PathBuf::from(value)),
             "--tls-key" if key.is_none() => key = Some(PathBuf::from(value)),
+            "--session-file" if session_file.is_none() => session_file = Some(PathBuf::from(value)),
             "--auth-file" if credentials.is_none() => credentials = Some(PathBuf::from(value)),
             _ => return Err(usage.into()),
         }
@@ -411,13 +409,14 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         return Err("Choose a regular state file outside the public site.".into());
     }
     match (listen, origin, cert, key, credentials) {
-        (None, None, None, None, None) => {
+        (None, None, None, None, None) if session_file.is_none() => {
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", port.unwrap_or(0))).await?;
             let policy = Policy::demo(listener.local_addr()?)?;
             let app = router_with_views(
                 policy.clone(),
                 site,
                 Store::open(data)?,
+                None,
                 None,
                 #[cfg(feature = "server-ui")]
                 views,
@@ -432,11 +431,24 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             let policy = Policy::https(&origin, address.port())?;
             let passwords = auth::Passwords::load(&credentials, &site, supported)?;
             let tls = tls::load(&cert, &key, &site)?;
+            let store = Store::protected(data)?;
+            let remembered = session_file
+                .map(|path| {
+                    auth::Remembered::open(
+                        &env::current_dir()?.join(path),
+                        &site,
+                        policy.origin(),
+                        &store.current.event,
+                        &passwords,
+                    )
+                })
+                .transpose()?;
             let app = router_with_views(
                 policy.clone(),
                 site,
-                Store::protected(data)?,
+                store,
                 Some(passwords),
+                remembered,
                 #[cfg(feature = "server-ui")]
                 views,
             );

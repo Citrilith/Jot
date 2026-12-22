@@ -1,0 +1,212 @@
+//! Exchange a device credential for a short-lived JotWire access token.
+//! The browser holds its secret only in the transport, never in a JSON reply.
+use super::*;
+use std::time::SystemTime;
+
+const HEADER: &str = "x-jotwire-session";
+const BROWSER: &str = "browser-v1";
+use auth::{DeviceRequest as Device, NATIVE_SESSION as NATIVE};
+
+fn kind(headers: &HeaderMap) -> Result<&'static str> {
+    if headers.get_all(HEADER).iter().count() != 1 {
+        return Err(BAD);
+    }
+    // The origin guard already requires any supplied Origin to match exactly.
+    match headers[HEADER].to_str().map_err(|_| BAD)? {
+        BROWSER if !headers.contains_key(header::ORIGIN) => Err(LOCAL),
+        BROWSER if !headers.contains_key(header::AUTHORIZATION) => Ok(BROWSER),
+        NATIVE if auth::is_native_session(headers) => Ok(NATIVE),
+        _ => Err(BAD),
+    }
+}
+
+fn cookie(app: &App, response: &mut Response, value: &str, seconds: u64) {
+    let raw = format!(
+        "{}={value}; Path=/session; Max-Age={seconds}; HttpOnly; Secure; SameSite=Strict",
+        app.session_cookie
+    );
+    response
+        .headers_mut()
+        .insert(header::SET_COOKIE, raw.parse().unwrap());
+}
+
+fn browser_secret<'a>(app: &App, headers: &'a HeaderMap) -> Result<&'a str> {
+    let mut secret = None;
+    for line in headers.get_all(header::COOKIE) {
+        for pair in line.to_str().map_err(|_| LOGIN)?.split(';') {
+            if let Some((name, value)) = pair.trim().split_once('=') {
+                if name == app.session_cookie && secret.replace(value).is_some() {
+                    return Err(LOGIN);
+                }
+            }
+        }
+    }
+    secret.ok_or(LOGIN)
+}
+
+fn access(
+    app: &App,
+    db: &mut Database,
+    user: Account,
+    grant: Option<(&str, u64)>,
+) -> Result<serde_json::Value> {
+    let now = Instant::now();
+    let token = match grant {
+        Some((id, left)) => db.sessions.issue_linked_for(user, now, id, left),
+        None => db.sessions.issue(user, now),
+    }
+    .ok_or(BUSY)?;
+    let mut reply = json!({
+        "id": user, "name": user.name(), "organizer": user.organizer(),
+        "token": token, "event": db.store.current.event,
+    });
+    if let Some((id, seconds)) = grant {
+        reply["sessionId"] = json!(id);
+        reply["resumeSeconds"] = json!(seconds);
+    }
+    if app.passwords.is_some() {
+        let limit = grant.map_or(auth::LIFETIME.as_secs(), |(_, left)| {
+            left.min(auth::LIFETIME.as_secs())
+        });
+        reply["expiresInSeconds"] = json!(limit);
+        reply["idleSeconds"] = json!(auth::IDLE.as_secs().min(limit));
+    }
+    #[cfg(feature = "server-ui")]
+    if app.server_views {
+        reply["serverViews"] = json!(1);
+    }
+    Ok(reply)
+}
+
+pub(super) async fn login(
+    State(app): State<App>,
+    peer: Peer,
+    headers: HeaderMap,
+    body: Body<Login>,
+) -> Result<Response> {
+    let request = headers
+        .contains_key(HEADER)
+        .then(|| kind(&headers))
+        .transpose()?;
+    if request.is_some() && headers.contains_key(header::AUTHORIZATION) {
+        return Err(BAD);
+    }
+    let login = body.map_err(|_| BAD)?.0;
+    let name = login.account.clone();
+    let user = authenticate(&app, peer, login).await?;
+    tokio::task::spawn_blocking(move || {
+        let mut db = app.db.lock().map_err(|_| BUSY)?;
+        let (Some(kind), Some(store)) = (request, db.remembered.as_mut()) else {
+            return Ok(Json(access(&app, &mut db, user, None)?).into_response());
+        };
+        let grant = store
+            .issue(&name, kind, SystemTime::now())
+            .map_err(|_| BUSY)?;
+        let mut reply = match access(
+            &app,
+            &mut db,
+            user,
+            Some((&grant.id, auth::REMEMBER_SECONDS)),
+        ) {
+            Ok(reply) => reply,
+            Err(error) => {
+                let _ = db
+                    .remembered
+                    .as_mut()
+                    .unwrap()
+                    .revoke(&grant.id, &grant.token, kind);
+                return Err(error);
+            }
+        };
+        if kind == NATIVE {
+            reply["resumeToken"] = json!(grant.token);
+        }
+        let mut response = Json(reply).into_response();
+        if kind == BROWSER {
+            cookie(&app, &mut response, &grant.token, auth::REMEMBER_SECONDS);
+        }
+        Ok(response)
+    })
+    .await
+    .map_err(|_| BUSY)?
+}
+
+fn verify<'a>(
+    device: &Device,
+    app: &App,
+    db: &Database,
+    headers: &'a HeaderMap,
+    now: SystemTime,
+) -> Result<(Account, &'static str, &'a str)> {
+    let kind = kind(headers)?;
+    let secret = if kind == NATIVE {
+        token(headers)?
+    } else {
+        browser_secret(app, headers)?
+    };
+    let id = device
+        .verify(
+            db.remembered.as_ref().ok_or(LOGIN)?,
+            &db.store.current.event,
+            secret,
+            kind,
+            now,
+        )
+        .ok_or(LOGIN)?;
+    Ok((account(id).ok_or(LOGIN)?, kind, secret))
+}
+
+pub(super) async fn resume(
+    State(app): State<App>,
+    headers: HeaderMap,
+    body: Body<Device>,
+) -> Result<Response> {
+    let device = body.map_err(|_| BAD)?.0;
+    let mut db = app.db.lock().map_err(|_| BUSY)?;
+    let now = SystemTime::now();
+    let (user, _, _) = verify(&device, &app, &db, &headers, now)?;
+    let left = db
+        .remembered
+        .as_ref()
+        .ok_or(LOGIN)?
+        .remaining(&device.session_id, now);
+    if left == 0 {
+        return Err(LOGIN);
+    }
+    Ok(Json(access(
+        &app,
+        &mut db,
+        user,
+        Some((&device.session_id, left)),
+    )?)
+    .into_response())
+}
+
+pub(super) async fn forget(
+    State(app): State<App>,
+    headers: HeaderMap,
+    body: Body<Device>,
+) -> Result<Response> {
+    let device = body.map_err(|_| BAD)?.0;
+    tokio::task::spawn_blocking(move || {
+        let mut db = app.db.lock().map_err(|_| BUSY)?;
+        let (_, kind, secret) = verify(&device, &app, &db, &headers, SystemTime::now())?;
+        if !db
+            .remembered
+            .as_mut()
+            .ok_or(LOGIN)?
+            .revoke(&device.session_id, secret, kind)
+            .map_err(|_| BUSY)?
+        {
+            return Err(LOGIN);
+        }
+        db.sessions.remove_linked(&device.session_id);
+        let mut response = StatusCode::NO_CONTENT.into_response();
+        if kind == BROWSER {
+            cookie(&app, &mut response, "", 0);
+        }
+        Ok(response)
+    })
+    .await
+    .map_err(|_| BUSY)?
+}

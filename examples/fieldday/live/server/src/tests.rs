@@ -1016,3 +1016,5 @@ fn stale_edits_surface_a_conflict_before_revalidating_against_a_changed_program(
     assert_eq!(db.commit(Desk, invalid).unwrap_err().1, "invalid");
     assert_eq!(db.current.cursor, 2);
 }
+
+mod sessions;

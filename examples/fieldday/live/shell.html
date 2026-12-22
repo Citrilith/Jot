@@ -36,6 +36,11 @@
     </section>
     <div id="access">
       <template id="login-template">
+        <section id="saved-sign-in" hidden>
+          <h2>Welcome back</h2>
+          <button id="resume-session" type="button"></button>
+          <button id="forget-session" type="button">Forget saved sign-in</button>
+        </section>
         <form id="credentials" method="post" action="/login" aria-labelledby="login-title">
           <h2 id="login-title">Welcome back</h2>
           <p class="lead">Sign in with the account your event organizer gave you.</p>
@@ -43,8 +48,9 @@
           <input id="account" name="account" autocomplete="username" autocapitalize="none" spellcheck="false" required>
           <label for="password">Password</label>
           <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <label class="remember"><input id="remember" type="checkbox">Keep me signed in for 30 days</label>
           <button id="sign-in" type="submit">Sign in</button>
-          <p class="hint">Reloading requires sign-in. Sign out on shared devices to remove local drafts.</p>
+          <p class="hint">Use this option only on a personal device. Sign out to remove local drafts.</p>
         </form>
       </template>
       <p id="error" role="alert"></p>

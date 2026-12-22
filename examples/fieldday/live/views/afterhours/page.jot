@@ -38,6 +38,9 @@
           !> field [type=select label="Profile" name="account" options=&accounts required]
           ~> if (&https):
             !> field [type=password label="Password" name="password" required]
+            ~> if (&remember):
+              !> field [type=checkbox name="remember" part="remember" label="Keep me signed in for 30 days"]
+            <~
           <~
           > button [part="primary" on.press=@form.submit]: Sign in ↗ <
         < form

@@ -61,7 +61,18 @@ The Expo tab switches between the two floor plans. The list icon opens a searcha
 1. Generate the [Fieldday project](../fieldday/live/README.md) with this checkout’s Jot CLI. Use the HTTPS project for a phone or a loopback build for an isolated simulator.
 2. Run `python3 ios/attach.py ../fieldday/live/build/ios-project/JotHost` **before signing**. For a staged simulator bundle pass the path to its unsigned `.app` instead. Rerun this step after every export, host or certificate change. Use a clean output directory for a single-event build. The extra configuration is a signed resource and inherits Fieldday’s connection policy, with separate CitrusCon storage and guest accounts.
 3. For a phone, run the server with `--phone /private/path/service.json` in addition to the same `--port` and `--data` arguments. The file contains `listen` (private IP and port), `origin` (matching HTTPS URL), `cert`, `key` and `credentials` (absolute paths to the TLS chain, private key and existing Fieldday demo accounts file). Keep these outside the project. The host and trust chain must match Fieldday’s. The default CitrusCon port is 48444. Override with `ios/attach.py … --port NUMBER` before signing. The phone endpoint accepts Mira and Rowan only. Browser sessions and the password-free demo login stay on loopback. Both listeners share the reservation file.
-4. Select the **CitrusCon** card at sign-in and choose Mira or Rowan. On the private phone service, the form pre-fills the username (`mira` or `rowan`) and focuses the secure password field. The username must match the chosen profile. If your password manager fills a different account, choose that profile before signing in. The next launch preselects the last event you chose and asks you to sign in again. To change events from a live session, use the top-right menu to sign out. Use the same profile in the web demo to compare bookings. Refresh the browser after a change on iOS. For the simulator, use the loopback server on port 4389 or set `CITRUSCON_PORT` at launch.
+4. Select the **CitrusCon** card at sign-in and choose Mira or Rowan. On the private phone service, the form pre-fills the username (`mira` or `rowan`) and focuses the secure password field. The username must match the chosen profile. If your password manager fills a different account, choose that profile before signing in. The next launch preselects the last event you chose. With a saved sign-in, it reconnects to the event if the server is reachable. To change events from a live session, use the top-right menu to sign out. Use the same profile in the web demo to compare bookings. Refresh the browser after a change on iOS. For the simulator, use the loopback server on port 4389 or set `CITRUSCON_PORT` at launch.
+
+### Remember a CitrusCon guest
+
+Add `"sessionFile": "/private/path/citruscon-sessions.json"` to the phone configuration for the optional JotWire [remembered device flow](../../jotkit/runtime/OBSERVATIONS.md#remembered-devices). Put that file in a directory with permissions `0700`. Use a different session file for each service even if they share the same password file. Omit this field to keep temporary logins.
+
+| Entry in the Fieldday app | Phone port in the example | Who can sign in | Saved session |
+| --- | --- | --- | --- |
+| Fieldday (Common Ground) | 48443 | Guests and organizers | Fieldday server with `--session-file` |
+| CitrusCon | 48444 | Mira or Rowan | CitrusCon server with `sessionFile` |
+
+Both phone services must run to test both events. A working Fieldday server says nothing about CitrusCon availability. If a saved guest sees **Retry**, check that event's server and the network before changing credentials. The loopback browser preview uses its existing demo profile switcher and has no password prompt.
 
 The iPhone app turns the Jot navigation links into five native tabs for Schedule, My plan, Tickets, Map and Expo. The book in the toolbar opens Guide. Selecting a tab starts at its root. Session details use system Back. Room, floor and booth changes stay on the same screen. The browser keeps all six navigation links.
 
@@ -70,6 +81,10 @@ This guest preview needs the server online. Organizer tools and offline synchron
 Reservations use the existing book and cancel operations. Resource IDs from 1 to 999 refer to seats, and 1000 plus the session ID refers to a personal plan entry. A cancellation includes the ticket serial so an old confirmation cannot release a replacement ticket. The server uses a single local writer with a locked file, atomic writes and up to 10,000 stored request receipts. Keep the catalog fixed for each data file. Search on the native host is transient and changing the day or track clears the search phrase.
 
 ## Verify
+
+Run `python3 tests/sessions.py` with `CITRUSCON_SERVER` and `FIELDDAY_SERVER` pointing to the two executables. It provisions disposable guests and runs a temporary loopback HTTPS service. It checks resume across restarts, ticket privacy, logout, revocation and older clients. It never needs a connected phone or existing login.
+
+For the iOS guest journey, use [Fieldday’s isolated simulator setup](../fieldday/live/README.md) and run `python3 ../../jotkit/tests/fieldday/sessionSimulator.py --citruscon`. The test selects CitrusCon inside Fieldday, verifies Rowan returns to the schedule, then checks server restart, offline retry, sign-out and the one-time login option.
 
 ```sh
 python3 tests/attach.py

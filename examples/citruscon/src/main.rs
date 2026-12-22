@@ -1,10 +1,12 @@
 //! Browser demo on loopback, optional authenticated native endpoint on a private network.
 mod expo;
+mod signin;
 use jotwire_server::{
     auth::{self, Activity},
     guard::Policy,
     tls,
 };
+use signin::{login, Phones};
 use std::{net::SocketAddr, time::Instant};
 mod html;
 mod model;
@@ -108,7 +110,7 @@ struct Service {
     events: Vec<Session>,
     db: Arc<Mutex<Database>>,
     browsers: Mutex<HashMap<String, Browser>>,
-    phones: Mutex<auth::Sessions<&'static str>>,
+    phones: Mutex<Phones>,
     passwords: Option<Arc<auth::Passwords>>,
 }
 type App = Arc<Service>;
@@ -261,45 +263,6 @@ async fn submit(
 
 // The installed demo host accepts a deliberately small set of JotWire operations.
 // Guest tickets remain separate from the Fieldday inventory.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Login {
-    account: String,
-    password: Option<String>,
-}
-type Peer = Option<axum::Extension<axum::extract::ConnectInfo<SocketAddr>>>;
-async fn login(State(app): State<App>, peer: Peer, Json(l): Json<Login>) -> Result<Json<Value>> {
-    let account = match l.account.as_str() {
-        "mira" => "mira",
-        "rowan" => "rowan",
-        _ => return Err(EXPIRED),
-    };
-    if let Some(passwords) = &app.passwords {
-        let axum::Extension(axum::extract::ConnectInfo(peer)) = peer.ok_or(BUSY)?;
-        passwords
-            .verify(peer.ip(), account, l.password.ok_or(EXPIRED)?)
-            .await
-            .map_err(|e| match e {
-                auth::Denied::Throttled => StatusCode::TOO_MANY_REQUESTS,
-                auth::Denied::Invalid => EXPIRED,
-                auth::Denied::Unavailable => BUSY,
-            })?;
-    } else if l.password.is_some() {
-        return Err(BAD);
-    }
-    let token = app
-        .phones
-        .lock()
-        .map_err(|_| BUSY)?
-        .issue(account, Instant::now())
-        .ok_or(BUSY)?;
-    let mut reply = json!({"id":account,"organizer":false,"token":token,"event":"c17c17c17c17c17c17c17c17c17c17c17c17c17c17c17c17","serverViews":1});
-    if app.passwords.is_some() {
-        reply["expiresInSeconds"] = json!(auth::LIFETIME.as_secs());
-        reply["idleSeconds"] = json!(auth::IDLE.as_secs());
-    }
-    Ok(Json(reply))
-}
 fn guest(app: &App, h: &HeaderMap, conditional: bool) -> Result<&'static str> {
     let activity = if conditional || header_text(h, "jotwire-poll") == Some("1") {
         Activity::Poll
@@ -309,6 +272,7 @@ fn guest(app: &App, h: &HeaderMap, conditional: bool) -> Result<&'static str> {
     app.phones
         .lock()
         .map_err(|_| BUSY)?
+        .access
         .account(auth::bearer(h).ok_or(EXPIRED)?, Instant::now(), activity)
         .ok_or(EXPIRED)
 }
@@ -317,6 +281,7 @@ async fn logout(State(app): State<App>, h: HeaderMap) -> Result<StatusCode> {
         .phones
         .lock()
         .map_err(|_| BUSY)?
+        .access
         .remove(auth::bearer(&h).ok_or(EXPIRED)?)
     {
         return Err(EXPIRED);
@@ -466,6 +431,8 @@ fn native_routes() -> Router<App> {
     Router::new()
         .route("/login", post(login))
         .route("/logout", post(logout))
+        .route("/session/resume", post(signin::resume))
+        .route("/session/forget", post(signin::forget))
         .route("/snapshot", get(snapshot))
         .route("/view", get(native).post(native))
         .route("/artwork/{id}", get(artwork))
@@ -480,6 +447,8 @@ struct Phone {
     cert: PathBuf,
     key: PathBuf,
     credentials: PathBuf,
+    #[serde(rename = "sessionFile")]
+    session_file: Option<PathBuf>,
 }
 async fn paired(state: App, settings: PathBuf) -> std::io::Result<()> {
     let cfg: Phone = serde_json::from_slice(&std::fs::read(&settings)?)?;
@@ -492,6 +461,12 @@ async fn paired(state: App, settings: PathBuf) -> std::io::Result<()> {
         matches!(s, "mira" | "rowan" | "desk" | "studio")
     })?;
     let tls = tls::load(&cfg.cert, &cfg.key, &site)?;
+    let remembered = cfg
+        .session_file
+        .map(|path| {
+            auth::Remembered::open(&path, &site, policy.origin(), signin::EVENT, &passwords)
+        })
+        .transpose()?;
     let listener = tokio::net::TcpListener::bind(cfg.listen).await?;
     // A separate token store prevents replaying a loopback token over HTTPS.
     let endpoint = Arc::new(Service {
@@ -500,7 +475,10 @@ async fn paired(state: App, settings: PathBuf) -> std::io::Result<()> {
         events: state.events.clone(),
         db: state.db.clone(),
         browsers: Mutex::default(),
-        phones: Mutex::new(auth::Sessions::new(true)),
+        phones: Mutex::new(Phones {
+            access: auth::Sessions::new(true),
+            remembered,
+        }),
         passwords: Some(Arc::new(passwords)),
     });
     let routes = native_routes()
@@ -571,7 +549,10 @@ async fn main() -> std::io::Result<()> {
         events,
         db: Arc::new(Mutex::new(db)),
         browsers: Mutex::default(),
-        phones: Mutex::new(auth::Sessions::new(false)),
+        phones: Mutex::new(Phones {
+            access: auth::Sessions::new(false),
+            remembered: None,
+        }),
         passwords: None,
     });
     let router = native_routes();

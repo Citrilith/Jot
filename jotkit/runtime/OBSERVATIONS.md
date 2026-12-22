@@ -186,6 +186,18 @@ Fieldday's same-origin browser checks `GET /auth-mode` for `password-v1` on HTTP
 
 Only full connections, writes and receipt requests renew the idle deadline. Conditional snapshot polls never do. A 401, identity mismatch or expiry retires the workspace. Reauthenticate at the same origin, account and event to continue an offline draft. Explicit sign-out removes local work for the current owner and attempts `POST /logout`. When the network is unavailable, server revocation can only be guaranteed by expiry or server-side intervention.
 
+### Remembered devices
+
+This optional HTTPS extension keeps the existing login shape for callers that omit the session header. A password is used only at login. A remembered device may obtain fresh short access tokens for a fixed 30 days. [The Rust store](../wire-server/README.md#remember-a-device) scopes each grant to the origin, event, password file generation, account and transport. Each service owns its routes and role mapping. See [Fieldday’s handlers](../../examples/fieldday/live/server/src/remembered.rs).
+
+- Request a saved sign-in on `POST /login` using `X-JotWire-Session` with either `native-v1` or `browser-v1`. When enabled, the reply adds a nonauthorizing `sessionId` and positive `resumeSeconds` of at most 2,592,000. A legacy reply with no extension fields gives temporary access. Reject partial replies.
+- A native host receives a separate `resumeToken` only at login. Store it in device-only Keychain storage. For future exchanges send it as a bearer with the same session header, without browser cookies or an Origin header. Never use the resume token as an access token.
+- [The browser adapter](../host/wire-session.mjs) sends same-origin JSON requests with the session header and an exact Origin. It uses a host-only `Secure`, `HttpOnly`, `SameSite=Strict` cookie scoped to `/session`. No Authorization header or JSON resume secret is used. Browser storage contains only the expected account, event and grant ID. Use a dedicated trusted host. Cookie paths and port-specific names do not isolate other services on the same hostname.
+- On launch, foreground reentry after expiry, or explicit continuation, send `POST /session/resume` with exactly `{sessionId, account, event}` plus the matching credential. Verify the new bearer, profile, role, event, grant ID and deadlines before opening any private state. A network error keeps that state locked and retryable. A rejected grant requires a new login. Ignore results for retired sessions. Polls never silently renew an idle workspace.
+- `POST /session/forget` uses the same proof and body. Success returns 204, revokes the grant and retires every access token linked to it. A mismatched request cannot clear another device’s cookie. Clear the local opt-in immediately on sign-out even if offline. `POST /logout` alone retires one short bearer, so an idle lock can preserve a saved sign-in.
+
+The script-free desk uses a separate cookie pair scoped to `/desk` and the `desk-v1` transport. Only a GET can restore a workspace. It issues a fresh form token and rechecks the active layout. A stale form submission must never be replayed automatically.
+
 ## Shared Rust outbox
 
 The [outbox module](src/outbox.rs) ships with `observe-preview`. Implement `jotkit::outbox::Policy` once to define the allowed command projection, request payload, snapshot checks, merge and confirmation rules. See the [Fieldday policy](../../examples/fieldday/live/policy.rs) and its [endpoint](../../examples/fieldday/live/group.rs). A second, minimal policy in the [runtime tests](tests/outbox.rs) works without any festival data.

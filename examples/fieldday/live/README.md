@@ -100,7 +100,7 @@ mkdir -m 700 -p "$private"
 python3 provision.py "$private/accounts.json" desk studio rowan mira
 ~~~
 
-Reuse this same private `accounts.json` with `--auth-file` across builds and restarts. Provisioning is a one-time step. Restarting ends existing sessions, so users sign in again with the same passwords. Store the passwords separately from the verifier file and keep both outside the site, app bundle and repository.
+Reuse this same private `accounts.json` with `--auth-file` across builds and restarts. Provisioning is a one-time step. The optional session file below lets a remembered device reconnect after a server restart. Store the passwords separately from the verifier file and keep both outside the site, app bundle and repository.
 
 Place the certificate chain and key in the private directory as `chain.pem` and `key.pem`. The key, account file and event must be regular private files. Use a fresh event file. The server refuses to read protected events in demo mode and treats legacy events as demo data.
 
@@ -109,7 +109,8 @@ chmod 600 "$private/key.pem"
 origin=https://events.example.org:8443
 build/fieldday-server --listen 192.168.1.25:8443 --origin "$origin" \
   --tls-cert "$private/chain.pem" --tls-key "$private/key.pem" \
-  --auth-file "$private/accounts.json" --data "$private/event.json" --site build/public
+  --auth-file "$private/accounts.json" --session-file "$private/sessions.json" \
+  --data "$private/event.json" --site build/public
 ~~~
 
 Open that origin in the browser and sign in as `desk`. In a second terminal on the Mac, generate the iOS project from this directory.
@@ -121,6 +122,19 @@ jot build . -t ios-project --release --wire-policy policy.rs \
 ~~~
 
 Use Xcode to sign and run `build/ios-project/JotApp.xcodeproj`. Choose **Studio**, enter its password and allow local networking if iOS asks. The phone and browser must reach the exact same origin. Keep the server running. To use a private test CA, pass `--wire-ca /path/to/public-root.pem` to the build and arrange trust separately for the test browser. Do not put a password or private key in a build. With a publicly trusted certificate omit the CA flag.
+
+### Keep a device signed in
+
+Use the same private session file across launches. The server creates it in the private directory (mode `0700`) and keeps it separate from accounts and event data. Omit `--session-file` for temporary logins only. The option requires the HTTPS password service.
+
+1. On iPhone, sign in with **Keep me signed in for 30 days** enabled. This is the default. Turn it off on shared devices.
+2. On the web, check the same option on a private browser profile. The interactive app at `/` and the script-free desk at `/desk` have separate sign-ins. Each defaults to off.
+3. Close the app or browser. Start it again with the server reachable. The server confirms the saved sign-in before the app opens the account. On an offline start, reconnect and select **Retry** on iOS or **Continue** on the web. The phone stores the resume credential in Keychain. Web clients use secure HTTP-only cookies. Neither stores the password.
+4. Choose **Sign out** to clear the current client's saved sign-in and its local work. Online, this also revokes other tabs sharing that sign-in. Other devices remain signed in. **Forget saved sign-in** on the locked screen preserves drafts for the next verified login. If the service is unreachable, local sign-out still takes effect but server revocation is unconfirmed.
+
+If your app also lists [CitrusCon](../../citruscon/README.md#remember-a-citruscon-guest), it needs its own running server and session file. Fieldday and CitrusCon have separate sign-ins.
+
+The 30 days start at password sign-in. Relaunches never extend that deadline. A replacement event, changed origin or regenerated password file invalidates saved sign-ins. Start the service with a fresh session file to retire all devices and never restore the old one. [JotWire session details](../../../jotkit/runtime/OBSERVATIONS.md#remembered-devices) cover client integration.
 
 ### Enable iPhone Password AutoFill
 
@@ -140,8 +154,8 @@ Try **Organizer → Edit session → Work offline** on the phone. Change the loc
 
 ### Session and deployment limits
 
-- Remote clients require online sign-in after a reload, app restart or expiry. While signed in, organizers can work offline. Reauthentication recovers saved changes only for the same origin, account and event. Explicit sign-out removes local work. The demo's **Open offline** option is disabled over HTTPS.
-- The server expires sessions after 30 minutes without a full connection, write or receipt request, or after 12 hours total. Background polls cannot extend the deadline. Login attempts and concurrent password checks are limited. For password changes or account removal, provision a new verifier file with the desired accounts and restart the server using that file. Restarting revokes every session.
+- Remote clients require online verification after a reload, app restart or expiry. Without a remembered sign-in this requires a password. While signed in, organizers can work offline. Reauthentication recovers saved changes only for the same origin, account and event. Explicit sign-out removes local work. The demo's **Open offline** option is disabled over HTTPS.
+- The server expires short access tokens after 30 minutes without a full connection, write or receipt request, or after 12 hours total. Background polls cannot extend the deadline. Login attempts and concurrent password checks are limited. For password changes or account removal, provision a new verifier file with the desired accounts and restart the server using that file. Restarting always revokes short access tokens. A new verifier file also invalidates remembered devices.
 - This is a single-process reference deployment for four predefined identities. The [server crate](../../../jotkit/wire-server) supplies password verification, TLS and session management. There is no enrollment, self-service recovery, MFA, SSO or distributed revocation. Event files and device drafts have no application-level encryption. Protect the host, browser profile and backups. Before handling real attendee data, review access policy, retention, backups, monitoring, credential lifecycle and certificate renewal for your deployment.
 
 ## Run the native iPhone simulator app
@@ -178,7 +192,7 @@ Open [Fieldday on the web](http://127.0.0.1:4388/). Use **Organizer** on both cl
 
 For another server port, set `SIMCTL_CHILD_FIELDDAY_PORT=4390` before the launch command and use that port on the web too. Use `ios/build.sh --offline` with cached dependencies or `ios/build.sh --reuse` after a web build with unchanged Jot sources. The simulator links the generated Rust static library directly. The build checks its dependencies for embedded web runtimes.
 
-The [iOS client](../../../jotkit/apple/JotWireClient.swift) owns login, polling and receipt checks. Its [local store](../../../jotkit/apple/JotWireStore.swift) keeps public program fields, organizer drafts and pending commands in a file per event and account. Login credentials stay in memory. After terminating the app, select the same profile online or choose **Open offline** and later **Reconnect**. An unexpected outage retries automatically while the app runs. **Work offline** waits for an explicit reconnect. Only **Save offline** schedules automatic delivery. Sign-out removes the selected account's local work for this event.
+The [iOS client](../../../jotkit/apple/JotWireClient.swift) owns login, polling and receipt checks. Its [local store](../../../jotkit/apple/JotWireStore.swift) keeps public program fields, organizer drafts and pending commands in a file per event and account. In the loopback demo, login credentials stay in memory. After terminating the demo, select the same profile online or choose **Open offline** and later **Reconnect**. An unexpected outage retries automatically while the app runs. **Work offline** waits for an explicit reconnect. Only **Save offline** schedules automatic delivery. Sign-out removes the selected account's local work for this event.
 
 ## Try a last-seat race
 
@@ -224,7 +238,7 @@ Both clients apply the same [Rust policy](policy.rs). The [browser](client.mjs) 
 
 - [main.jot](main.jot), [helpers.jots](helpers.jots) and [live.jots](live.jots) implement both workflows, draft handling, validation, a session resource and a typed write. [api.json](api.json) is the service contract registered in [jotkit.jd](jotkit.jd). The browser never computes availability from a private guest list.
 - [group.rs](group.rs) opts the compiled screen into JotKit's experimental [observation protocol](../../../jotkit/runtime/OBSERVATIONS.md). The [browser host](client.mjs) handles the profile chooser and HTTP. The [adapter](../../../jotkit/host/wire.mjs) observes a scoped snapshot and polls for a newer revision every 500 ms while connected. Quiet responses are empty. It never forwards arbitrary wire messages to the runtime.
-- [The server](server/src/main.rs) serves only the local site and five endpoints. A guest cannot supply their role, owner ID or authoritative totals. Capacity, paused sessions, duplicate emails, ticket ownership, organizer actions and edit versions are checked on every relevant write. State and request receipts are saved together to a replacement file before an update becomes visible. One server can own a data file at a time.
+- [The server](server/src/main.rs) serves the local site, authentication and sync endpoints, and optional server views. A guest cannot supply their role, owner ID or authoritative totals. Capacity, paused sessions, duplicate emails, ticket ownership, organizer actions and edit versions are checked on every relevant write. State and request receipts are saved together to a replacement file before an update becomes visible. One server can own a data file at a time.
 - The server assigns a durable event ID when opening a new or legacy data file. Each login returns that ID. Changing event files on the same port cannot transfer the previous event's queue to a new festival.
 - [draft.mjs](draft.mjs) stores an allowlist of editable session fields, the original version, drafts and a pending manual receipt. The tab retains its login separately. In the loopback demo the [service worker](offline-worker.js) installs an integrity-checked application shell. It never caches API responses, credentials, tickets or the roster.
 - The [JotWire outbox](../../../jotkit/runtime/src/outbox.rs) and [Fieldday policy](policy.rs) compile to both native Rust and WebAssembly. They validate saved commands, select the next item, construct the write body, decide whether to merge, retry or pause, and check confirmations. The [web adapter](../../../jotkit/host/wire-queue.mjs) and [iOS store](../../../jotkit/apple/JotWireStore.swift) retain existing v1 queue files and browser entries, including request IDs. Each host owns its local storage and connection. The build links the Rust runtime from the same JotKit checkout as those adapters.
@@ -257,6 +271,8 @@ Run `node tests/devices.cjs` for one organizer with two independent Chromium pro
 ### Native regression checks
 
 On macOS, `ios/build.sh` followed by `ios/check.sh` runs the native adapter and certificate tests. Then run `python3 ../../../jotkit/tests/fieldday/remoteRoundTrip.py`. This creates temporary accounts, a private CA and a protected loopback event. It runs the HTTPS browser tests, then pairs Chromium with the Apple client linked against the compiled Rust group. It checks that one offline location edit and one title edit produce exactly two receipts. No simulator or phone is needed.
+
+For saved sign-ins, run `node tests/sessions.cjs` after the web build. On macOS, set `IPHONE` to the UDID of an already booted, disposable simulator named `Fieldday isolated …`, set `AXE` and `JOT` to the tools, and run `python3 ../../../jotkit/tests/fieldday/sessionSimulator.py`. Both checks create a temporary HTTPS service with disposable credentials. The simulator check installs a separate test app. To cover the script-free desk and server-driven native layouts, point `FIELDDAY_SERVER` at a binary built with `--features server-ui` and append `--views` to each command. Add `--guest` after `--views` on the simulator to test Rowan instead of Organizer.
 
 For secure simulator sign-in, build the `ios-sim-app` target with the HTTPS settings above and point `JOT_APP` to the generated bundle. Supply `FIELDDAY_URL` and a disposable alphanumeric desk password in `FIELDDAY_PASSWORD` through the test environment. Run `node tests/auth.cjs` with the isolated simulator settings below. Remove both variables before running the loopback tests.
 

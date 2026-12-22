@@ -10,7 +10,9 @@ const os = require('node:os')
 const path = require('node:path')
 const {setTimeout: sleep} = require('node:timers/promises')
 const {IPHONE: id, EVENT_QA: output} = process.env
-const bundle = 'com.citrilith.fieldday'
+const persistent = process.argv.includes('--sessions')
+const citrus = persistent && process.argv.includes('--citruscon')
+const bundle = citrus ? 'dev.jotkit.citruscon.sessions' : persistent ? 'dev.jotkit.fieldday.sessions' : 'com.citrilith.fieldday'
 const build = process.env.FIELDDAY_BUILD || path.resolve(__dirname, '../build')
 const app = process.env.JOT_APP || path.join(build,'ios-sim-app/JotApp.app')
 const run = (cmd, args, env = {}) => execFileSync(cmd, args, {
@@ -99,20 +101,66 @@ async function signedOut() {
 
 async function remote() {
   const {origin,protocol} = new URL(process.env.FIELDDAY_URL)
-  const settings = JSON.parse(fs.readFileSync(path.join(app, 'JotWire.json'), 'utf8'))
+  const settings = citrus
+    ? JSON.parse(fs.readFileSync(path.join(app, 'JotEvents.json'), 'utf8'))[0].config
+    : JSON.parse(fs.readFileSync(path.join(app, 'JotWire.json'), 'utf8'))
   assert.ok(protocol === 'https:' && settings.transport === 'https-v1' && settings.origin === origin,
     'Build a password-required simulator app for this origin first')
   const password = process.env.FIELDDAY_PASSWORD
   assert.ok(password && /^[a-zA-Z0-9]{15,128}$/.test(password), 'Use an alphanumeric test password for AXe')
   delete process.env.FIELDDAY_PASSWORD
+  // The private harness runs only with our disposable loopback app ID and CA.
+  const views = persistent && process.argv.includes('--views')
+  const guest = citrus || (views && process.argv.includes('--guest'))
+  const profile = guest ? 'Rowan, Guest' : 'Organizer, Event desk'
+  const active = citrus ? 'Inside AetherVale' : views ? 'Riverfront photo walk' : 'Work offline'
+  let service
+  const start = async () => {
+    const folder = process.env.FIELDDAY_SESSION_FIXTURE
+    assert.equal(new URL(origin).hostname, '127.0.0.1')
+    const file = name => path.join(folder, name)
+    service = spawn(process.env.FIELDDAY_SERVER, citrus ? [
+      '--port','0','--data',file('con.json'),'--phone',file('service.json')
+    ] : [
+      '--site', file('public'), '--data', file('event.json'), '--listen', new URL(origin).host,
+      '--origin', origin, '--tls-cert', file('leaf.crt'), '--tls-key', file('leaf.key'),
+      '--auth-file', file('accounts.json'), '--session-file', file('sessions.json'),
+      ...(views ? ['--views',path.resolve(__dirname,'../views'),'--confirm-layouts'] : []),
+    ], {stdio:['ignore','pipe','inherit']})
+    await new Promise((resolve,reject) => {
+      const expected = citrus ? 'CitrusCon guest service listening on '+origin : origin+'/'
+      let output = ''
+      const timeout = setTimeout(()=>reject(Error('No HTTPS service')),10000)
+      timeout.unref()
+      service.stdout.on('data', data => {
+        output += data
+        if (output.split('\n').includes(expected)) {
+          clearTimeout(timeout)
+          resolve()
+        }
+      })
+      service.once('exit', () => reject(Error('Server stopped')))
+      service.once('error', reject)
+    })
+  }
+  const stop = async () => {
+    if (service?.pid && service.exitCode === null && service.kill()) await once(service,'exit')
+    service = null
+  }
+  const launch = () => run('xcrun', ['simctl','launch','--terminate-running-process',id,bundle])
   sim('install', app)
-  run('xcrun', ['simctl','launch','--terminate-running-process',id,bundle])
   try {
+    if (persistent) await start()
+    launch()
+    if (citrus) {
+      await tap('CitrusCon')
+      await see('SEATTLE   /   AUG 21–22, 2027')
+    }
     await signedOut()
-    await tap('Organizer, Event desk')
+    await tap(profile)
     await see('Password')
     const form = controls()
-    assert.ok(form.some(n => n.AXUniqueId === 'jot.login.username' && n.AXValue === 'desk'))
+    assert.ok(form.some(n => n.AXUniqueId === 'jot.login.username' && n.AXValue === (guest ? 'rowan' : 'desk')))
     assert.ok(form.some(n => n.AXUniqueId === 'jot.login.password' && n.AXLabel === 'Password'))
     console.log('PASS paired profile and password controls')
     async function submit(secret) {
@@ -124,13 +172,61 @@ async function remote() {
     await submit('IncorrectFixturePassword')
     await see('Sign-in failed. Check your profile and password.')
     await submit(password)
-    await see('Work offline')
+    await see(active)
+    if (persistent) {
+      sim('terminate',bundle)
+      await stop()
+      launch()
+      await see('Retry')
+      assert.ok(!controls().some(n => n.AXLabel === active))
+      await start()
+      await tap('Retry')
+      await see(active)
+      sim('terminate',bundle)
+      launch()
+      await see(active)
+      if (citrus) {
+        await see('My plan')
+        assert.ok(!controls().some(n => ['Choose event','Password'].includes(n.AXLabel)))
+        console.log('PASS  The event picker restored CitrusCon directly to the signed-in schedule.')
+      }
+      if (guest) {
+        assert.ok(!controls().some(n => n.AXLabel === 'Organizer'))
+        console.log('PASS  The Rowan guest session resumed without organizer controls.')
+      }
+      console.log('PASS  Offline restart kept private data locked. Retry and a second cold launch restored the Keychain session.')
+    }
     await tap('Navigation menu')
     await tap('Sign out')
     await signedOut()
     assert.ok(!controls().some(n => n.AXLabel?.startsWith('Open offline')))
+    if (persistent) {
+      const grants = () => JSON.parse(fs.readFileSync(path.join(process.env.FIELDDAY_SESSION_FIXTURE,'sessions.json'))).rows.length
+      await until(() => grants() === 0,'server to revoke the saved grant')
+      sim('terminate',bundle)
+      launch()
+      await signedOut()
+      await tap(profile)
+      await see('Password')
+      // AXe's accessibility tap sends real down/up events for a native switch.
+      const toggled = value => controls().some(n =>
+        n.AXUniqueId === 'jot.login.remember' && n.AXValue === value)
+      await until(() => toggled('1'),'remember enabled by default')
+      axe('tap','--id','jot.login.remember')
+      await until(() => toggled('0'),'remember disabled')
+      await submit(password)
+      await see(active)
+      assert.equal(grants(),0)
+      sim('terminate',bundle)
+      launch()
+      await signedOut()
+      console.log('PASS  Explicit sign-out and a one-time login both stayed signed out on relaunch.')
+    }
     console.log('PASS  iOS rejected an incorrect password, signed in over HTTPS and returned to locked profiles.')
-  } finally { sim('terminate', bundle) }
+  } finally {
+    await stop()
+    sim('terminate', bundle)
+  }
 }
 
 async function main() {
@@ -139,6 +235,7 @@ async function main() {
   assert.ok(Object.values(devices).flat().some(d => d.udid === id && d.state === 'Booted' &&
     d.name.startsWith('Fieldday isolated ')), 'Use a booted, isolated Fieldday simulator')
   assert.equal(run('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', path.join(app,'Info.plist')]).trim(), bundle)
+  if (persistent) assert.ok(process.env.FIELDDAY_URL && process.env.FIELDDAY_SESSION_FIXTURE)
   if (process.env.FIELDDAY_URL) return remote()
   if (output) fs.mkdirSync(output, {recursive:true})
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fieldday-auth-'))

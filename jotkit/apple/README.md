@@ -67,6 +67,14 @@ jot build . --target ios-sim-app --release --wire-policy policy.rs
 
 The server and web build are described in the [Fieldday guide](../../examples/fieldday/live/README.md). The native build produces `build/ios-sim-app/JotApp.app`. The same command with `--target ios-project` generates a device project. The loopback transport shares the Mac server only in Simulator. A physical iPhone would address itself.
 
+### Saved sign-ins
+
+Build the HTTPS app and run its password server with `--session-file <private-path>`. Keep that file outside the public site and reuse it across server restarts. Sign in once with **Keep me signed in for 30 days** enabled. Turn this off for a shared device. Demo mode and servers without session support keep the previous temporary sign-in.
+
+The native host stores a separate resume credential in the unlocked device’s Keychain, scoped to the app, storage name, HTTPS origin and trust settings. Only its public identifier goes in preferences. Passwords and short-lived access tokens stay out of saved state. Each resume verifies the configured profile, role, event and session with the server before opening the workspace. No app-specific Swift or Keychain sharing entitlement is required.
+
+Relaunching or returning to the foreground resumes an expired sign-in automatically while the grant is valid. If access expires while the app stays open, tap **Continue**. Idle polling never renews access. An offline start keeps drafts locked and offers **Retry** or **Forget saved sign-in**. Forgetting removes automatic access but keeps drafts for a later sign-in. Revocation or a changed identity requires a fresh login. **Sign out** also removes the current profile’s local work. Both actions disable local resume immediately and attempt server revocation, which needs a network connection.
+
 ### Live layouts
 
 [Native server views](SERVER-VIEWS.md) let an authenticated JotWire workspace use data-only Jot 0.6 screens. Fieldday has two layouts and an end-to-end switch test. The bundled app still handles offline work.

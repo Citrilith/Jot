@@ -176,6 +176,8 @@ button:disabled { cursor: default; opacity: .6 }
 .entry > div p { margin-top: 12px; color: var(--muted) }
 .entry form, .stack, .editor, .summary, .ticket > div, .options { display: grid; gap: 16px; min-width: 0 }
 .entry button, .editor .primary { justify-self: start }
+.entry .remember{display:flex;align-items:center;gap:.6rem;min-height:44px;cursor:pointer}
+.remember input[type=checkbox]{width:1.15rem;min-height:0;height:1.15rem;margin:0;padding:0;flex:none;accent-color:currentColor}
 .summary { background: var(--sage); border-radius: 18px }
 .summary .spots { background: var(--surface); justify-self: start }
 .ticket { overflow: hidden; grid-template-columns: 2fr 1fr; align-items: stretch; gap: 0 }
