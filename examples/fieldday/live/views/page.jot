@@ -14,14 +14,14 @@
         <~
         ~> if (&staff):
           ~> if (&page != "program"):
-            > link [url="/desk?page=organizer" aria.current=page]: Organizer <
+            > link [part="organize" url="/desk?page=organizer" aria.current=page]: Organizer <
           ~> else:
-            > link [url="/desk?page=organizer"]: Organizer <
+            > link [part="organize" url="/desk?page=organizer"]: Organizer <
           <~
         ~> else if (&page == "tickets"):
-          > link [url="/desk?page=tickets" aria.current=page]: My tickets <
+          > link [part="tickets" url="/desk?page=tickets" aria.current=page]: My tickets <
         ~> else:
-          > link [url="/desk?page=tickets"]: My tickets <
+          > link [part="tickets" url="/desk?page=tickets"]: My tickets <
         <~
       < nav
       > form [part="account" on.submit=@post("/desk/logout", 0, 0)]:
@@ -64,7 +64,7 @@
     ~> else if (&page == "program"):
       > section [part="menu"]:
         > heading.2: The lineup <
-        > nav [aria.label="Filter sessions"]:
+        > nav [part="categories" aria.label="Filter sessions"]:
           ~> for (&filters as $f):
             ~> if ($f.active):
               > link [url=$f.url part="active" aria.current=page]: $f.id <

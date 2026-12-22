@@ -16,9 +16,19 @@ Add a capability declaration inside the app's existing `# wire` block. [Fieldday
 
 The root is a single local path segment. The compiler limits input and action names to simple identifiers. The local sign-in UI, configured origin, TLS policy, session, credential storage, sign-out confirmation and fallback controls remain under app control. Only enable views for a trusted first-party service. Labels and requests for information still depend on that service.
 
+## Drive native navigation from the document
+
+The local and server-driven paths share a SwiftUI navigation stack. The app's `navigation.menu` declares titles, symbols and shortcuts. A server view exposes a command by rendering exactly one validated link with the corresponding `part`. For example, Fieldday's `organize` link gives organizers a calendar shortcut. After Hours also supplies an `add` link, which makes the plus button appear. The server must still check access on every request.
+
+- List a header or navigation part in `navigation.replace` to let the host replace it with the toolbar when its destinations are represented there. Unknown actions and ambiguous matches stay inline. A nested `back` link can give way to the system Back button.
+- A named navigation group in `replace` with distinct links, an accessible label and exactly one `aria.current=page` can become a native picker. Short lists use a segmented control. Longer labels and accessibility sizes use a menu. Changing the selection replaces that level instead of pushing another screen.
+- The host restores the requested path with the current release and a fresh authorized request after Back or a completed edge swipe. Unsaved edits require confirmation before leaving. An unconfirmed write must be resolved before going back.
+
+See [Fieldday's navigation settings](../../examples/fieldday/live/jotkit.jd) and [both server editions](../../examples/fieldday/live/views/).
+
 ## Let people choose when to update
 
-Use `updates: notify` to keep the signed-in workspace on its current release. **Update available** offers **Update** and a close button. Closing the toast or waiting ten seconds leaves **Update** in the **Live view** menu. The timer is off with VoiceOver. The host holds the toast during edits, private search results and unconfirmed submissions. Updating from the menu with a dirty form requires confirming that the draft can be discarded. The next sign-in opens the latest release. Omit the setting or use `updates: automatic` to keep the existing immediate behavior.
+Use `updates: notify` to keep the signed-in workspace on its current release. **Update available** offers **Update** and a close button. Closing the toast or waiting ten seconds leaves **Update** in the **Navigation menu** menu. The timer is off with VoiceOver. The host holds the toast during edits, private search results and unconfirmed submissions. Updating from the menu with a dirty form requires confirming that the draft can be discarded. The next sign-in opens the latest release. Omit the setting or use `updates: automatic` to keep the existing immediate behavior.
 
 The server owns the release identifier. Give a release a new revision even when only the content or configuration changed if people should be notified. Keep ordinary records, bookings and availability out of this identifier. This option controls server views only. It cannot postpone changes to live server code or install a new app binary.
 
@@ -63,4 +73,6 @@ A minimal response looks like this.
 
 The optional `native.json` file maps part names to style objects. The `page` entry sets the canvas. Colors use `#RRGGBB` for `background` and `foreground`. Integer `padding`, `gap` and `radius` range from 0 to 40. Type supports `size` from 10 to 54, `design` of default, serif, rounded or monospaced, and `weight` of regular, medium, bold or heavy. Set `axis` to column or row. Rows wrap to fit.
 
-The active app polls about every three seconds. Service implementations should treat `JotWire-Poll: 1` as passive traffic so it cannot extend idle sessions. A failed or unsupported response keeps the previous valid screen in memory. Navigation and edits supersede outstanding polls. Retry repeats an uncertain submission with the same request ID while the session remains alive. Live forms require connectivity and do not have a durable outbox. Switch to the built-in workspace for offline editing. In [Fieldday](../../examples/fieldday/live/server/src/pages/native.rs), the same permissions and version checks apply to the HTML forms and the phone.
+The active app polls about every three seconds. Service implementations should treat `JotWire-Poll: 1` as passive traffic so it cannot extend idle sessions. A failed or unsupported response keeps the previous valid screen in memory. Navigation and edits supersede outstanding polls. Retry repeats an uncertain submission with the same request ID while the session remains alive. Live forms require connectivity and do not have a durable outbox. In [Fieldday](../../examples/fieldday/live/server/src/pages/native.rs), the same permissions and version checks apply to the HTML forms and the phone.
+
+While signed in to a service with server views, the native host keeps the server document mounted as the main screen. **Work offline** opens the organizer's bundled editor in a sheet. Pending drafts also open this sheet during recovery. Polling for releases pauses until the organizer reconnects, clears any pending changes and chooses **Done**. A service without server views still uses the bundled workspace directly.

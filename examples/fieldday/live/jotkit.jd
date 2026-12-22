@@ -7,7 +7,7 @@
     title: Fieldday
     root: Program
     menuTitle: Festival
-    > replace | mast | back
+    > replace | mast | back | tabs | deck | categories | schedule
     > routes
       # [id: Desk title: Organizer back: program]
       # [id: Tickets title: "My tickets" back: program]
@@ -18,6 +18,7 @@
       # [part: brand title: Program icon: "sun.horizon"]
       # [part: organize title: Organizer icon: calendar shortcut: true]
       # [part: tickets title: "My tickets" icon: ticket shortcut: true]
+      # [part: add title: "New session" icon: plus shortcut: true]
   # services
     "app/api": "./api.json"
   # wire

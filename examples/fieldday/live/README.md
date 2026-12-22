@@ -50,7 +50,11 @@ printf 'afterhours\n' > edition.next
 mv edition.next edition.txt
 ~~~
 
-The [Fieldday manifest](jotkit.jd) sets `updates: notify`. The active iPhone checks every three seconds. The current screen stays in place until you choose **Update**. Close **Update available** or let it time out and find **Update** again in the **Live view** menu. The same menu offers **Use built-in app** for offline work.
+The [Fieldday manifest](jotkit.jd) sets `updates: notify`. The active iPhone checks every three seconds. The current screen stays in place until you choose **Update**. Close **Update available** or let it time out and find **Update** again in the **Navigation menu** menu (•••).
+
+Fieldday renders the server's Jot document as native controls. Organizers can choose **Work offline** from **Navigation menu** to edit cached sessions in a sheet. Choose **Reconnect**, resolve any pending changes, then tap **Done** to return to the same screen. A brief network outage keeps the last valid screen visible. Sign-in and offline editing ship with the app.
+
+For a navigation check, change the category, open the calendar shortcut, then choose **New session**. Use system Back to return to Event desk and swipe from the left edge to return to the program. After Hours adds a plus shortcut in the navigation bar. In either edition an update accepted inside Event desk keeps the same Back destination. The [native interaction test](tests/ios-views.cjs) covers this alongside the [bundled screen checks](tests/navigation.cjs).
 
 For the script-free browser desk, add `--confirm-layouts` alongside `--views views` when starting the server, including over HTTPS. Reload or navigate to Program or My tickets to see the toast. After **Dismiss**, use **Update** at the bottom of the page. Decisions apply to the current browser session. Other sessions can update independently. Omitting the flag retains immediate web updates. A fresh sign-in starts on the latest release.
 
@@ -78,6 +82,8 @@ private="$HOME/.fieldday"
 mkdir -m 700 -p "$private"
 python3 provision.py "$private/accounts.json" desk studio rowan mira
 ~~~
+
+Reuse this same private `accounts.json` with `--auth-file` across builds and restarts. Provisioning is a one-time step. Restarting ends existing sessions, so users sign in again with the same passwords. Store the passwords separately from the verifier file and keep both outside the site, app bundle and repository.
 
 Place the certificate chain and key in the private directory as `chain.pem` and `key.pem`. The key, account file and event must be regular private files. Use a fresh event file. The server refuses to read protected events in demo mode and treats legacy events as demo data.
 

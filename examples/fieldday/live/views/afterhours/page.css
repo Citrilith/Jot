@@ -19,14 +19,14 @@ h1,h2,h3,.brand{font:400 1.1em/1.08 var(--serif);letter-spacing:-.035em}
 h1{font-size:clamp(2.35rem,5vw,4.6rem)}
 h2{font-size:clamp(2rem,3vw,2.7rem)}
 h3{font-size:clamp(1.55rem,2vw,2rem)}
-.mast,.brand,.account,.bar,.deck,.filters,.admission,.actions,.guest,.find,.credits{display:flex;align-items:center;flex-wrap:wrap;gap:14px}
+.mast,.brand,.account,.bar,.deck,.categories,.admission,.actions,.guest,.find,.credits{display:flex;align-items:center;flex-wrap:wrap;gap:14px}
 .mast,.credits,.bar,.guest{justify-content:space-between}
 .mast{padding:20px 0;border-bottom:1px solid var(--rule);margin-bottom:clamp(22px,3vw,44px)}
 .brand{font-size:1.95rem;gap:10px;flex-wrap:nowrap}
 .brand::before{content:"";width:29px;height:29px;border-radius:50%;background:linear-gradient(transparent 48%,var(--night) 48% 54%,transparent 54% 65%,var(--night) 65% 71%,transparent 71% 80%,var(--night) 80% 86%,transparent 86%),linear-gradient(var(--peach) 48%,var(--mint) 48%)}
 .account{font-size:.91rem;gap:22px}
 .account p::before{display:inline-block;content:"";width:7px;height:7px;margin-right:9px;vertical-align:2px;border-radius:50%;background:var(--mint)}
-.minor{color:var(--mist);text-decoration:underline;text-underline-offset:4px;font-size:.9rem}
+.minor,.back{color:var(--mist);text-decoration:underline;text-underline-offset:4px;font-size:.9rem}
 .eyebrow,.time,.workshop,.outdoors,.credits{font:600 .76rem/1.4 var(--mono);text-transform:uppercase;letter-spacing:.105em;color:var(--peach)}
 .floor{display:grid;gap:24px clamp(30px,4.5vw,70px)}
 .floor:has(.jacket){grid-template-columns:minmax(0,3fr) minmax(0,5fr)}
@@ -50,12 +50,12 @@ h3{font-size:clamp(1.55rem,2vw,2rem)}
 .signin h2{font-size:clamp(2.35rem,4vw,3.7rem)}
 .deck{border-bottom:1px solid var(--rule);gap:clamp(16px,3vw,32px);font-weight:550;color:var(--mist)}
 .deck a{padding:10px 0 14px;border-bottom:2px solid transparent;margin-bottom:-1px}
-.deck .current{color:var(--mint);border-color:var(--mint)}
+.deck [aria-current="page"]{color:var(--mint);border-color:var(--mint)}
 .add{margin-left:auto;color:var(--peach)}
 .bar{gap:12px;margin:6px 0}
-.filters{gap:4px;color:var(--mist)}
-.filters a{padding:8px 13px;font-size:.89rem;font-weight:550;border-radius:8px}
-.filters .active{color:var(--night);background:var(--ink)}
+.categories{gap:4px;color:var(--mist)}
+.categories a{padding:8px 13px;font-size:.89rem;font-weight:550;border-radius:8px}
+.categories .active{color:var(--night);background:var(--ink)}
 .headline,.session,.summary,.panel,.pass,.editor{border:1px solid var(--rule);background:var(--panel);border-radius:16px}
 .headline,.session{padding:22px 25px;position:relative}
 .headline{
@@ -94,7 +94,7 @@ textarea{resize:vertical}
 .panel,.summary,.editor{padding:clamp(20px,3vw,40px)}
 .summary{background:radial-gradient(ellipse 85% 140% at 100% 110%,#623350,transparent),#22233f;border-color:#3d3e5b}
 .summary h1,.summary h2{font-size:clamp(2.3rem,3.7vw,3.75rem);color:#ffe1bb}
-.summary .minor,.editor .minor{justify-self:start}
+.summary .back,.editor .back{justify-self:start}
 .stage>.primary{justify-self:start}
 .pass{grid-template-columns:minmax(132px,1fr) 3fr auto;overflow:hidden;align-items:stretch;gap:0}
 .stub,.pass .track,.options{align-content:center;gap:10px;padding:clamp(20px,3vw,40px)}
@@ -117,7 +117,7 @@ textarea{resize:vertical}
 @media(max-width:1060px){
   .floor:has(.jacket){grid-template-columns:4fr 7fr}
   .session,.headline{padding:18px}
-  .filters a{padding:8px 10px;font-size:.83rem}
+  .categories a{padding:8px 10px;font-size:.83rem}
   .deck{font-size:.94rem}
   .jacket{padding:24px}
 }
@@ -146,7 +146,7 @@ textarea{resize:vertical}
   .brand{font-size:1.52rem;gap:7px}
   .brand::before{width:22px;height:22px}
   .account{font-size:.83rem;gap:14px}
-  .minor{font-size:.84rem}
+  .minor,.back{font-size:.84rem}
   .jacket{padding:20px 18px;border-radius:14px}
   .jacket::after{background-size:66% auto;background-position:right bottom;mask-image:linear-gradient(90deg,transparent 37%,#000 70%)}
   .jacket .location{font-size:.76rem;max-width:14ch;line-height:1.4}
@@ -155,8 +155,8 @@ textarea{resize:vertical}
   .deck a{padding:7px 0 12px}
   .stage{gap:14px}
   .floor{gap:14px}
-  .filters{gap:0}
-  .filters a{padding:9px}
+  .categories{gap:0}
+  .categories a{padding:9px}
   .session{grid-template-columns:1fr;gap:18px}
   .session .admission{flex-direction:row;gap:18px}
   .headline .title{max-width:96%;font-size:1.8rem}

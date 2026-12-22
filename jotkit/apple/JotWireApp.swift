@@ -120,22 +120,39 @@ private struct JotWireWorkspace: View {
     let screen: JotSession
     let navigation: JotNavigation?
     @State private var confirmRemoval = false
-    @State private var builtIn = false
+    @State private var editingOffline = false
 
+    // A signed-in workspace has one root. Keep its navigation, release pin
+    // and field state mounted while the organizer works on local drafts.
+    private var needsEditor: Bool { client.paused || client.hasWork }
+    private var canFinish: Bool { !needsEditor && client.connected && !client.sending }
     var body: some View {
-        Group {
-            if let remote = client.remote, !builtIn, !client.paused, !client.hasWork {
-                JotRemoteWorkspace(session: remote, fallback: {
-                    remote.dirty = false
-                    builtIn = true
-                }, signOut: {
-                    if client.screen === screen { client.signOut() }
-                })
-            } else {
-                bundled
+        if let remote = client.remote {
+            let editing = editingOffline || needsEditor
+            JotRemoteWorkspace(session: remote, navigation: navigation, account: client.name, editingOffline: editing,
+                               workOffline: client.organizer && !client.sending ? {
+                if client.screen === screen { client.pause() }
+            } : nil, signOut: {
+                if client.screen === screen { client.signOut() }
+            })
+            .sheet(isPresented: Binding(get: { editing }, set: { value in
+                if value || canFinish { editingOffline = value }
+            })) {
+                VStack(spacing: 0) {
+                    HStack {
+                        Label("Offline editor", systemImage: "externaldrive").font(.headline)
+                        Spacer()
+                        Button("Done") { editingOffline = false }.disabled(!canFinish)
+                    }.padding()
+                    Divider()
+                    bundled
+                }
+                .onAppear { editingOffline = true }
+                .interactiveDismissDisabled(!canFinish)
             }
+        } else {
+            bundled
         }
-        .onAppear { if client.hasWork || client.paused { builtIn = true } }
     }
 
     private var bundled: some View {
@@ -160,12 +177,6 @@ private struct JotWireWorkspace: View {
                 Text(client.notice).font(.callout).foregroundStyle(.orange).padding(8)
             }
             HStack(spacing: 12) {
-                if let session = client.remote, !client.paused, !client.hasWork {
-                    Button("Live view", systemImage: "globe") {
-                        builtIn = false
-                        if session.page != nil { Task { await session.load() } }
-                    }.labelStyle(.iconOnly).disabled(client.sending)
-                }
                 Label(client.name, systemImage: "person.crop.circle").font(.subheadline.bold())
                 Spacer(minLength: 1)
                 HStack(spacing: 5) {

@@ -50,21 +50,21 @@
           <~
           ~> if (&staff):
             ~> if (&page == "program"):
-              > link [url="/desk?page=organizer"]: Organizer <
+              > link [part="organize" url="/desk?page=organizer"]: Organizer <
             ~> else:
-              > link [part="current" url="/desk?page=organizer" aria.current=page]: Organizer <
+              > link [part="organize" url="/desk?page=organizer" aria.current=page]: Organizer <
             <~
             > link [part="add" url="/desk?page=create"]: + New session <
           ~> else if (&page == "tickets"):
-            > link [part="current" url="/desk?page=tickets" aria.current=page]: My tickets <
+            > link [part="tickets" url="/desk?page=tickets" aria.current=page]: My tickets <
           ~> else:
-            > link [url="/desk?page=tickets"]: My tickets <
+            > link [part="tickets" url="/desk?page=tickets"]: My tickets <
           <~
         < nav
         ~> if (&page == "program"):
           > flex [part="bar"]:
             > heading.2: Sessions <
-            > nav [part="filters" aria.label="Filter sessions"]:
+            > nav [part="categories" aria.label="Filter sessions"]:
               ~> for (&filters as $f):
                 ~> if ($f.active):
                   > link [part="active" url=$f.url aria.current=page]: $f.id <
@@ -130,7 +130,7 @@
               > text [part="location"]: &item.place <
               > text: &item.detail <
               > text [part="count"]: &item.status <
-              > link [part="minor" url="/desk"]: ← Back to program <
+              > link [part="back" url="/desk"]: ← Back to program <
             < article
             ~> if (&item.canBook):
               > form [part="panel" on.submit=@post("/desk/book", &item.id, 0)]:
@@ -267,7 +267,7 @@
             ~> else:
               > button [part="primary" on.press=@form.submit]: Save changes ↗ <
             <~
-            > link [part="minor" url="/desk?page=organizer"]: ← Back to organizer <
+            > link [part="back" url="/desk?page=organizer"]: ← Back to organizer <
           < form
         <~
       <~

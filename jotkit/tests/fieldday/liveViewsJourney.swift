@@ -9,7 +9,7 @@ import UIKit
 @MainActor
 enum LiveViewsJourney {
     private enum Step: Error {
-        case fixture, login, fetch, heading, layout, program, roster, editor, action, update, restore
+        case fixture, login, fetch, heading, layout, program, roster, editor, action, toast, dismissal, update, restore
     }
 
     private static func run(_ id: UUID) async throws -> String {
@@ -51,17 +51,33 @@ enum LiveViewsJourney {
             #endif
             return page.revision
         }
-        func poll(until revision: String, equal: Bool, step: Step) async throws {
+        func acceptUpdate(from revision: String, title: String, dismissFirst: Bool) async throws {
             let end = ContinuousClock.now + .seconds(7)
-            let currentRevision = session.page?.revision
             repeat {
-                try await Task.sleep(for: .milliseconds(300))
+                guard session.page?.revision == revision else { throw Step.toast }
                 await session.load(poll: true)
-                guard session.page?.revision == currentRevision else { throw step }
-                if let offer = session.toast { await session.applyUpdate(offer) }
-                if session.issue.isEmpty, (session.page?.revision == revision) == equal { return }
+                guard session.page?.revision == revision else { throw Step.toast }
+                if let toast = session.toast {
+                    guard case .version(let target) = toast, target != revision,
+                          try display(title, .toast) == revision else { throw Step.toast }
+                    if dismissFirst {
+                        session.dismiss(toast)
+                        await session.load(poll: true)
+                        guard session.toast == nil, session.update == toast,
+                              try display(title, .dismissal) == revision else { throw Step.dismissal }
+                    }
+                    // The menu retains the dismissed offer. The second release
+                    // is accepted directly from its toast.
+                    guard let offer = dismissFirst ? session.update : session.toast,
+                          offer == toast else { throw Step.toast }
+                    await session.applyUpdate(offer)
+                    guard session.page?.revision == target, session.issue.isEmpty,
+                          session.update == nil, session.toast == nil else { throw Step.update }
+                    return
+                }
+                try await Task.sleep(for: .milliseconds(200))
             } while ContinuousClock.now < end
-            throw step
+            throw Step.toast
         }
         func guestAction(_ op: String) async throws {
             let roster = try current(.roster)
@@ -88,7 +104,7 @@ enum LiveViewsJourney {
         await session.back()
         try await guestAction("checkin")
         await session.load("/desk")
-        try await poll(until: day, equal: false, step: .update)
+        try await acceptUpdate(from: day, title: "Common Ground", dismissFirst: true)
         let night = try display("After Hours", .update)
         let changed = try current(.update)
         guard let next = changed.first({ $0.tag == "link" && $0.remoteText.contains("Manage") }),
@@ -96,9 +112,9 @@ enum LiveViewsJourney {
         await session.load(rosterPath)
         try await guestAction("undo")
         await session.load("/desk")
-        try await poll(until: day, equal: true, step: .restore)
+        try await acceptUpdate(from: night, title: "After Hours", dismissFirst: false)
         guard try display("Common Ground", .restore) == day else { throw Step.restore }
-        return "PASS \(day.prefix(12)) → \(night.prefix(12)) → \(day.prefix(12)) in one session, check-in and undo"
+        return "PASS \(day.prefix(12)) → \(night.prefix(12)) → \(day.prefix(12)) in one session, toast dismissed, pin retained, menu update, toast update, check-in and undo"
     }
 
     static func result(_ id: UUID) async -> String {

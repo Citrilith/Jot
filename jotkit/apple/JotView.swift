@@ -20,6 +20,23 @@ struct JotDestination {
     let back: String
 }
 
+/// Both renderer paths use the system path and pop gesture. A binding
+/// callback can arrive after another navigation completed.
+struct JotNativeStack<Screen: View>: View {
+    let path: [String]
+    let pop: ([String], [String]) -> Void
+    @ViewBuilder let screen: (String?) -> Screen
+
+    var body: some View {
+        NavigationStack(path: Binding(get: { path }, set: { target in
+            guard target.count < path.count, path.starts(with: target) else { return }
+            pop(path, target)
+        })) {
+            screen(nil).navigationDestination(for: String.self) { screen($0) }
+        }
+    }
+}
+
 struct JotNavigationStack<Controls: View>: View {
     let session: JotSession
     let title: String
@@ -32,7 +49,6 @@ struct JotNavigationStack<Controls: View>: View {
     // A completed native Back, swipe, or long-press jump must go through
     // every Jot action in order. Ignore a callback from an obsolete path.
     private func pop(from path: [String], to target: [String]) {
-        guard target.count < path.count, path.starts(with: target) else { return }
         for count in (target.count + 1 ... path.count).reversed() {
             let current = steps
             guard current.map(\.id).elementsEqual(path.prefix(count)),
@@ -59,9 +75,7 @@ struct JotNavigationStack<Controls: View>: View {
 
     var body: some View {
         let path = steps.map(\.id)
-        NavigationStack(path: Binding(get: { path }, set: { pop(from: path, to: $0) })) {
-            page(nil).navigationDestination(for: String.self) { id in page(id) }
-        }
+        JotNativeStack(path: path, pop: pop, screen: page)
         .environment(\.jotNativeParts, replacing)
         .id(ObjectIdentifier(session))
     }

@@ -99,6 +99,8 @@ struct JotRemoteView: View {
     let navigate: (String) -> Void
     let submit: (String, Int, Int, [String: String]) -> Void
     let dirty: (Bool) -> Void
+    var replacing: Set<String> = []
+    var pickers: Set<String> = []
     @State private var drafts = JotRemoteDrafts()
     @State private var errors: [String: String] = [:]
     @FocusState private var focus: String?
@@ -110,7 +112,7 @@ struct JotRemoteView: View {
         let style = RemoteStyle(page.styles["page"])
         ScrollViewReader { proxy in
             ScrollView {
-                let context = RemoteContext(styles: page.styles, focus: $focus, errors: errors,
+                let context = RemoteContext(styles: page.styles, replacing: replacing, pickers: pickers, focus: $focus, errors: errors,
                     value: value, navigate: navigate, send: { send($0, proxy: proxy) })
                 RemoteGroup(node: root, style: style, context: context, form: nil)
                     .padding(.horizontal, style.padding ?? 16)
@@ -154,6 +156,8 @@ struct JotRemoteView: View {
 
 private struct RemoteContext {
     let styles: JotValue
+    let replacing: Set<String>
+    let pickers: Set<String>
     let focus: FocusState<String?>.Binding
     let errors: [String: String]
     let value: (JotNode) -> Binding<String>
@@ -225,7 +229,7 @@ private struct RemoteGroup: View {
             ? AnyLayout(JotFlow(gap: gap, align: "center"))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: gap))
         layout {
-            ForEach(node.children) { child in
+            ForEach(node.children.filter { !context.replacing.contains($0.id) }) { child in
                 let part = child.attrs["part"].text
                 RemoteElement(node: child, style: RemoteStyle(context.styles[part], parent: style),
                               context: context, form: node.tag == "form" ? node : form)
@@ -240,6 +244,7 @@ private struct RemoteElement: View {
     let context: RemoteContext
     let form: JotNode?
     @Environment(\.jotPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     var body: some View {
@@ -284,6 +289,21 @@ private struct RemoteElement: View {
 
     @ViewBuilder private var block: some View {
         switch node.tag {
+        case "nav" where context.pickers.contains(node.id):
+            let active = node.children.first { $0.aria["current"].text == "page" }?.attrs["url"].text ?? ""
+            let picker = Picker(selection: Binding(get: { active }, set: { path in
+                if path != active { context.navigate(path) }
+            })) {
+                ForEach(node.children) { item in
+                    Text(verbatim: item.remoteLabel).tag(item.attrs["url"].text)
+                }
+            } label: { Text(verbatim: node.aria["label"].text) }
+            if !typeSize.isAccessibilitySize && node.children.count <= 4 &&
+                node.children.allSatisfy({ $0.remoteLabel.count <= 9 }) {
+                picker.pickerStyle(.segmented)
+            } else {
+                picker.pickerStyle(.menu).tint(.primary)
+            }
         case "text", "heading", "span", "":
             Text(verbatim: node.remoteText)
                 .fixedSize(horizontal: false, vertical: true)

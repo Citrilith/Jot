@@ -143,6 +143,10 @@ final class JotRemoteSession {
     private let fetch: Fetch
     private(set) var page: JotRemotePage?
     private(set) var history: [String] = []
+    var navigationPath: [String] {
+        guard let page, !history.isEmpty else { return [] }
+        return Array(history.dropFirst()) + [page.path]
+    }
     private(set) var busy = false
     private(set) var issue = ""
     private(set) var epoch = 0
@@ -202,13 +206,14 @@ final class JotRemoteSession {
         await load(body: retryBody)
     }
 
-    func back() async {
-        guard let previous = history.last else { return }
-        await load(previous, back: true)
+    func back(to depth: Int? = nil) async {
+        let index = depth ?? history.count - 1
+        guard history.indices.contains(index) else { return }
+        await load(history[index], returningTo: index)
     }
 
-    func load(_ path: String? = nil, poll: Bool = false, back: Bool = false, body: JotValue? = nil,
-              applying: Bool = false) async {
+    func load(_ path: String? = nil, poll: Bool = false, returningTo: Int? = nil, body: JotValue? = nil,
+              applying: Bool = false, replace: Bool = false) async {
         guard !stopped, !busy, !poll || (!dirty && !hold && page != nil),
               retryBody == nil || retryBody == body else { return }
         let pinned = policy.updates == .notify && !applying ? page?.revision : nil
@@ -223,6 +228,7 @@ final class JotRemoteSession {
             guard attempt == generation, !stopped, !Task.isCancelled else { return }
             let fresh = try JotRemotePage(raw, policy: policy)
             if (poll || applying) && page?.path != fresh.path { throw JotFailure.invalidResponse }
+            if returningTo != nil && fresh.path != path { throw JotFailure.invalidResponse }
             if let pinned, fresh.revision != pinned {
                 // A previous server may ignore the request header. Never
                 // install a different revision without an explicit choice.
@@ -244,10 +250,16 @@ final class JotRemoteSession {
             issue = ""
             retryBody = nil
             if poll && page == fresh { return }
-            if back {
-                _ = history.popLast()
-            } else if let old = page?.path, old != fresh.path {
-                history = Array((history + [old]).suffix(32))
+            if let old = page?.path, old != fresh.path {
+                // Returning to an ancestor, including after a form POST,
+                // must not make Back reopen a submitted editor.
+                if let index = history.firstIndex(of: fresh.path) {
+                    history.removeSubrange(index...)
+                } else if fresh.path == policy.root {
+                    history.removeAll()
+                } else if !replace {
+                    history = Array((history + [old]).suffix(32))
+                }
             }
             // Don't let a background refresh erase returned draft values
             // or the result of a private search that cannot be replayed by GET.
@@ -267,7 +279,7 @@ final class JotRemoteSession {
                 retryBody = body
                 issue = "Couldn’t confirm the submission. Retry to check the same request."
             } else {
-                issue = "Couldn’t refresh this screen. Try again or use the built-in app."
+                issue = "Couldn’t refresh this screen. Check your connection and try again."
             }
         }
     }

@@ -17,37 +17,57 @@ const sleep = ms => new Promise(resolve=>setTimeout(resolve,ms))
 function controls() {
   const tree = JSON.parse(axe('describe-ui'))
   if (tree[0]?.AXLabel !== 'Fieldday') return []
-  function flatten(n) { return [n,...(n.children||[]).flatMap(flatten)] }
+  function flatten(n,bar=false) {
+    bar = bar || n.type==='NavigationBar'
+    return [{...n,bar},...(n.children||[]).flatMap(child=>flatten(child,bar))]
+  }
   return flatten(tree[0])
 }
-async function wait(type,label) {
+const mid = n=>n.frame.y+n.frame.height/2
+// AXe sometimes flattens the navigation bar into the app root.
+const inBar = n=>n.bar || (mid(n)>44 && mid(n)<158)
+const shortcut = label=>n=>['Button','PopUpButton'].includes(n.type) && n.AXLabel===label && inBar(n)
+const back = n=>n.type==='Button' && inBar(n) && n.frame.x<50 &&
+  (/backbutton/i.test(n.AXUniqueId) || /\bback\b/i.test(n.AXLabel) ||
+    ['Fieldday','Program','Event desk','Organizer','After Hours','Common Ground'].includes(n.AXLabel))
+async function find(match,label) {
   const deadline = Date.now() + 15000
   do {
-    const n = controls().find(n=> n.type===type && n.AXLabel===label)
+    const n = controls().find(match)
     if (n) return n
     await sleep(240)
   } while(Date.now()<deadline)
-  throw Error('Missing '+type+' '+label)
+  throw Error('Missing '+label)
 }
-async function tap(type,label) {
-  const {frame,enabled} = await wait(type,label)
+const wait = (type,label)=>find(n=>n.type===type && n.AXLabel===label,type+' '+label)
+const titleBar = title=>find(n=>inBar(n) && n.AXLabel===title &&
+  ['Heading','NavigationBar','StaticText'].includes(n.type),'title '+title)
+async function press({frame,enabled},label) {
   assert.notEqual(enabled,false)
   const {x,y,width,height} = frame
   assert.ok(y > 0 && y + height/2 < 880, 'Expected visible '+label)
   axe('tap','-x',String(Math.round(x+width/2)),'-y',String(Math.round(y+height/2)))
+  await sleep(550)
+}
+const tap = async (type,label)=>press(await wait(type,label),label)
+const toolbar = async label=>press(await find(shortcut(label),'toolbar '+label),label)
+const goBack = async ()=>press(await find(back,'system Back'),'Back')
+function shot(name) {
+  if(process.env.FIELDDAY_SHOTS) sim('io',id,'screenshot',path.join(process.env.FIELDDAY_SHOTS,'native-'+name+'.png'))
 }
 async function capture(title,first,name) {
   await wait('Heading', title)
+  await find(shortcut('Organizer'),'Organizer shortcut')
   const nodes = controls()
   const events = nodes.filter(n=>n.type==='Heading' && ['Riverfront photo walk','Sunset acoustic set'].includes(n.AXLabel))
   assert.equal(events[0]?.AXLabel,first)
-  assert.ok(nodes.some(n=>n.type==='Link' && n.AXLabel==='Organizer'))
-  // A snapped row width used to wrap Sign out into the following section.
-  const mid = n=>n.frame.y+n.frame.height/2
-  const profile = nodes.find(n=>n.type==='StaticText' && n.AXLabel==='Studio')
-  const logout = nodes.find(n=>n.type==='Button' && n.AXLabel==='Sign out')
-  assert.ok(Math.abs(mid(profile)-mid(logout)) < 4, 'The profile and Sign out should share a row')
-  if(process.env.FIELDDAY_SHOTS) sim('io',id,'screenshot',path.join(process.env.FIELDDAY_SHOTS,'native-'+name+'.png'))
+  assert.ok(nodes.some(shortcut('Navigation menu')))
+  assert.equal(nodes.some(shortcut('New session')),title==='After Hours')
+  assert.ok(!nodes.some(n=>n.type==='Link' && ['Fieldday','Program','Organizer','+ New session'].includes(n.AXLabel)),
+    'Native shortcuts must replace inline site navigation')
+  assert.ok(!nodes.some(n=>['Sign out','Live view','More options','Back','Reload'].includes(n.AXLabel)),
+    'Root should have no duplicate account actions or bottom controls')
+  shot(name)
 }
 async function runTest() {
   const devices = JSON.parse(sim('list','devices','--json')).devices
@@ -75,6 +95,39 @@ async function runTest() {
     await sleep(1300)
     await tap('Button','Studio, Event desk')
     await capture('Common Ground','Riverfront photo walk','day')
+    await tap('RadioButton','Music')
+    await wait('Heading','Sunset acoustic set')
+    await sleep(300)
+    assert.ok(!controls().some(back),'A filter selection should stay at the same navigation depth')
+    assert.ok(!controls().some(n=>n.AXLabel==='Riverfront photo walk'))
+    await tap('RadioButton','All')
+    await wait('Heading','Riverfront photo walk')
+    await toolbar('Organizer')
+    await titleBar('Event desk')
+    await tap('Link','+ New session')
+    await titleBar('New session')
+    await find(back,'system Back in the nested editor')
+    assert.ok(!controls().some(n=>n.type==='Link' && /Back to organizer/.test(n.AXLabel)))
+    shot('editor')
+    await goBack()
+    await titleBar('Event desk')
+    await find(back,'system Back on the organizer screen')
+    shot('organizer')
+    const {width,height} = controls()[0].frame
+    const y = String(Math.round(height*0.42))
+    axe('swipe','--start-x','1','--start-y',y,'--end-x',String(Math.round(width*0.9)),'--end-y',y,'--duration','0.5')
+    await sleep(750)
+    await wait('Heading','Common Ground')
+    await toolbar('Navigation menu')
+    await wait('Button','Work offline')
+    assert.ok(!controls().some(n=>n.AXLabel==='Use built-in app'))
+    await tap('Button','Work offline')
+    await wait('StaticText','Offline editor')
+    assert.equal((await wait('Button','Done')).enabled,false)
+    await tap('Button','Reconnect')
+    await wait('StaticText','Live')
+    await tap('Button','Done')
+    await wait('Heading','Common Ground')
     // A bad operator deployment must leave the last valid UI on screen.
     fs.writeFileSync(selector,'unavailable')
     await sleep(3600)
@@ -87,32 +140,39 @@ async function runTest() {
     await sleep(3500)
     assert.ok(!controls().some(n=>n.AXLabel==='Update available'), 'Repeated notice after dismissal')
     await capture('Common Ground','Riverfront photo walk','later')
-    await tap('PopUpButton','Live view')
+    await toolbar('Navigation menu')
     await tap('Button','Update')
     await capture('After Hours','Sunset acoustic set','night')
-    await tap('Link','+ New session')
-    await wait('Heading','New session')
-    await tap('Button','Back')
+    await toolbar('New session')
+    await titleBar('New session')
+    await goBack()
     await wait('Heading','After Hours')
     fs.unlinkSync(selector)
     await wait('StaticText','Update available')
     await capture('After Hours','Sunset acoustic set','night-available')
     await tap('Button','Update')
     await capture('Common Ground','Riverfront photo walk','restored')
-    // The release can change without a new template. Let the toast expire,
-    // then accept the same offer from the menu.
+    // Release changes should preserve the current route and its native Back target.
+    await toolbar('Organizer')
+    await titleBar('Event desk')
     fs.writeFileSync(path.join(views,'release.txt'),'new-release')
     await wait('StaticText','Update available')
-    await capture('Common Ground','Riverfront photo walk','release')
+    await titleBar('Event desk')
+    shot('release')
     await sleep(11000)
     assert.ok(!controls().some(n=>n.AXLabel==='Update available'))
-    await tap('PopUpButton','Live view')
+    await toolbar('Navigation menu')
     await tap('Button','Update')
-    await wait('Heading','Common Ground')
+    await titleBar('Event desk')
     await sleep(3500)
     assert.ok(!controls().some(n=>n.AXLabel==='Update available'))
+    await goBack()
+    await wait('Heading','Common Ground')
     assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'event.json'))).cursor,1)
-    console.log('PASS SwiftUI preserved the page, dismissed an update, applied it from the menu and restored the program from the toast in one launch.')
+    console.log('PASS Native toolbar, nested Back, edge swipe, offline sheet and in-place releases via menu and toast in one launch.')
+  } catch(error) {
+    if (launched) shot('error')
+    throw error
   } finally {
     if(launched) sim('terminate',id,bundle)
     if(server.exitCode===null && server.kill()) await once(server,'exit')
