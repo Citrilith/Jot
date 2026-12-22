@@ -1,5 +1,6 @@
 """Add the CitrusCon option to an unsigned generated Fieldday simulator or device project."""
 import argparse
+from copy import deepcopy
 import json
 import os
 import shutil
@@ -9,8 +10,15 @@ from urllib.parse import urlsplit
 parser = argparse.ArgumentParser()
 parser.add_argument('host', type=Path, help="JotHost directory or staging simulator .app")
 parser.add_argument('--port', type=int)
+parser.add_argument('--shared-sign-in', action='store_true',
+                    help="Pair the two private HTTPS services for fresh guest sign-ins")
 args = parser.parse_args()
-cfg = json.loads((args.host/'JotWire.json').read_text())
+primary_file = args.host/'JotWire.json'
+if primary_file.is_symlink() or primary_file.stat().st_nlink != 1:
+    parser.error("Use an unlinked JotWire.json in a clean staging directory")
+primary = json.loads(primary_file.read_text())
+original_partner = primary.get('signInPartner')
+cfg = deepcopy(primary)
 nav = json.loads((args.host/'JotNavigation.json').read_text())
 assert cfg['screen'] == 'fieldday' and cfg['serverViews']['root']=='/desk'
 if cfg['transport']=='https-v1':
@@ -25,6 +33,14 @@ cfg.update(appearance='lagoon',storage='citruscon',title='CitrusCon',symbol='gam
     detail='Build your weekend, reserve seats and explore five floors of games and art.',
     accounts=[a for a in cfg['accounts'] if a['id'] in ('rowan','mira') and not a['organizer']])
 assert len(cfg['accounts'])==2
+if args.shared_sign_in:
+    if cfg['transport'] != 'https-v1' or primary['storage'] != 'fieldday' or cfg['origin'] == primary['origin']:
+        parser.error("Shared sign-in requires separate Fieldday and CitrusCon HTTPS ports")
+    primary['signInPartner'] = cfg['storage']
+    cfg['signInPartner'] = primary['storage']
+else:
+    primary.pop('signInPartner', None)
+    cfg.pop('signInPartner', None)
 cfg['serverViews'].update(actions=['book','cancel','find'], inputs=['search'],
     selectionParts=['zones','schedule','halls'],
     tabBar=dict(part='tabs', sectionParts=['halls'], icons={
@@ -65,4 +81,6 @@ if folder:
     }
 
 nav.update(title='Schedule',root='Schedule',menuTitle='Convention',replace=['back','schedule','deck','categories','halls'],menu=[])
+if primary.get('signInPartner') != original_partner:
+    primary_file.write_text(json.dumps(primary,indent=2)+'\n')
 (args.host/'JotEvents.json').write_text(json.dumps([dict(config=cfg,navigation=nav)],indent=2)+'\n')

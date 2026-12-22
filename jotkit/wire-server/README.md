@@ -78,3 +78,38 @@ devices signed in. The ordinary access-token limit remains 256.
 The crate does not implement distributed session storage, MFA or account recovery.
 Run `cargo test --locked` here and in `examples/fieldday/live/server` for the
 crate and application integration checks.
+
+## Paired native guest sign-in
+
+Two trusted HTTPS services on one Unix host can optionally accept a single
+fresh password login for a shared guest. Both must use the same account
+verifier and independently allow that guest. Keep access tokens, saved
+device credentials, roles and logout handling local to each service.
+See the [Fieldday and CitrusCon setup](../../examples/citruscon/README.md#sign-in-once-for-both-events).
+
+Configure each `Passwords` instance with `with_partner(directory, site, local, peer)`
+using reciprocal service IDs. Use a dedicated owner-only directory (0700)
+on a local filesystem with file locking, outside the public roots. Treat
+both processes and anyone able to write that directory as trusted to
+participate in authentication. Use one directory per service pair.
+
+1. A native password login may send `X-JotWire-Partner` with the configured
+   peer ID. Require `requested_partner`, authenticate the password and
+   check the guest allowlist before calling `issue_partner`. Only include
+   the resulting `partnerTicket` in that response. A missing ticket leaves
+   the original sign-in usable.
+2. The app sends the ticket once as a bearer on the peer’s
+   `POST /session/exchange`, with `X-JotWire-Session: native-v1` and a JSON
+   body containing `account` and `remember`. Reject cookies, browser origins,
+   nested handoffs and non-guest accounts. Call `redeem_partner` before
+   issuing that service’s own login response. Never forward passwords or
+   reuse existing access or resume credentials for this exchange.
+3. A ticket expires after 60 seconds. Redemption checks the service pair,
+   account, verifier and persistence choice and consumes the ticket under
+   a lock. Issuance removes expired records and limits the directory to
+   128 outstanding tickets. Use a blocking worker for both operations.
+   Keep tickets out of URLs, logs and device storage.
+
+Resuming a session cannot sign the user back in to a peer they left.
+This local preview assumes a common trust boundary and offers no
+cross-machine identity provider or global logout.

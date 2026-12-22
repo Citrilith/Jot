@@ -41,6 +41,7 @@ private final class Authority: URLProtocol, @unchecked Sendable {
     static let secret = String(repeating: "d", count: 48)
     static let fresh = String(repeating: "e", count: 48)
     static let studio = String(repeating: "f", count: 48)
+    static let handoff = String(repeating: "7", count: 48)
     static let password = "fixture only"
     static let owner = JotValue.object(["sessionId": .string(session), "account": .string("desk"), "event": .string(event)])
     struct Plan: Sendable {
@@ -55,6 +56,8 @@ private final class Authority: URLProtocol, @unchecked Sendable {
         var delayed = false
         var offlineLogout = false
         var holdPoll = false
+        var paired = false
+        var exchanges = 0
         var logins = 0, snapshots = 0, polls = 0, stoppedPolls = 0, commits = 0
         var views = 0
         var resumes = 0, logouts = 0, forgets = 0
@@ -89,11 +92,13 @@ private final class Authority: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let url = request.url!, path = url.path
         let studio = url.host == "studio.test"
-        let id = studio ? "studio" : "desk"
+        let plan = Self.state
+        let id = plan.paired ? "rowan" : studio ? "studio" : "desk"
         precondition(url.scheme == "https" && (studio || url.host == "fieldday.test"))
         precondition(request.value(forHTTPHeaderField: "Cookie") == nil)
         let auth = request.value(forHTTPHeaderField: "Authorization")
-        let plan = Self.state
+        let partner = request.value(forHTTPHeaderField: "X-JotWire-Partner")
+        precondition(partner == (plan.paired && path == "/login" ? "citruscon" : nil))
         let wantsHeader = path.hasPrefix("/session/") || (path == "/login" && plan.remember)
         precondition(request.value(forHTTPHeaderField: "X-JotWire-Session") == (wantsHeader ? "native-v1" : nil))
         let read = path == "/snapshot" || (path == "/view" && request.httpBody == nil && request.httpBodyStream == nil)
@@ -103,6 +108,11 @@ private final class Authority: URLProtocol, @unchecked Sendable {
         case "/login":
             precondition(auth == nil && body() == .object(["account": .string(id), "password": .string(Self.password)]))
             Self.plan.withLock { $0.logins += 1 }
+        case "/session/exchange":
+            precondition(plan.paired && url.port == 48444 && auth == "Bearer " + Self.handoff)
+            precondition(body() == .object(["account": .string("rowan"), "remember": .bool(false)]))
+            Self.plan.withLock { $0.exchanges += 1 }
+            return send(503)
         case "/session/resume", "/session/forget":
             precondition(auth == "Bearer " + Self.secret && body() == Self.owner)
             if path == "/session/forget" {
@@ -147,7 +157,7 @@ private final class Authority: URLProtocol, @unchecked Sendable {
             }
             Self.plan.withLock { $0.snapshots += 1 }
             return send(200, .object(["cursor": .int(1), "value": .object([
-                "id": .string(id), "name": .string("Organizer"), "organizer": .bool(true), "tickets": .array([]),
+                "id": .string(id), "name": .string("Organizer"), "organizer": .bool(!plan.paired), "tickets": .array([]),
                 "events": .array([.object([
                     "id": .int(1), "title": .string("Event"), "kind": .string("Outdoors"), "place": .string("Park"),
                     "seats": .int(12), "open": .bool(true), "version": .int(1), "taken": .int(0),
@@ -165,7 +175,7 @@ private final class Authority: URLProtocol, @unchecked Sendable {
         if status != 200 { return send(status, .object(["message": .string(Self.secret)])) }
         var reply: [String: JotValue] = [
             "token": .string(studio ? Self.studio : login ? Self.access : Self.fresh), "id": .string(id),
-            "event": .string(Self.event), "organizer": .bool(true),
+            "event": .string(Self.event), "organizer": .bool(!plan.paired),
             "expiresInSeconds": .int(43200), "idleSeconds": .int(login ? plan.idle : 1800)
         ]
         if wantsHeader && !plan.legacy {
@@ -211,7 +221,8 @@ private enum NativeSessions {
             defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: directory)
         }
-        func client(host: String = "fieldday.test", storage: String = "fieldday") throws -> JotWireClient {
+        func client(host: String = "fieldday.test", storage: String = "fieldday",
+                    partner: String? = nil) throws -> JotWireClient {
             var fields = fixture.object
             fields["title"] = .string("CitrusCon")
             fields["serverViews"] = .object(["root": .string("/desk"), "actions": .array([.string("book")]),
@@ -219,10 +230,38 @@ private enum NativeSessions {
             fields["origin"] = .string("https://" + host)
             fields["transport"] = .string("https-v1")
             fields["storage"] = .string(storage)
+            if let partner { fields["signInPartner"] = .string(partner) }
             let config = try JSONDecoder().decode(JotWireConfiguration.self, from: JSONEncoder().encode(fields))
             return try JotWireClient(config: config, directory: directory, defaults: defaults,
                                      protocolClass: Authority.self, vault: vault)
         }
+        let paired = try client(partner: "citruscon")
+        let recipient = try client(host: "fieldday.test:48444", storage: "citruscon", partner: "fieldday")
+        let unpaired = try client(host: "fieldday.test:48444", storage: "citruscon")
+        let foreign = try client(host: "another.test:48444", storage: "citruscon", partner: "fieldday")
+        let same = try client(storage: "citruscon", partner: "fieldday")
+        precondition(paired.canShareSignIn("rowan", with: recipient))
+        precondition(!paired.canShareSignIn("desk", with: recipient))
+        for invalid in [foreign, unpaired, same] {
+            precondition(!paired.canShareSignIn("rowan", with: invalid))
+        }
+        // No fallback password forwarding, including when the companion is offline
+        // or a malformed login response puts an access token in the ticket field.
+        for handoff in [nil, Authority.access, Authority.handoff] {
+            let fields: [String: JotValue] = handoff.map { ["partnerTicket": .string($0)] } ?? [:]
+            Authority.reset(.init(remember: false, loginFields: fields, paired: true))
+            await paired.join("rowan", password: Authority.password, partner: recipient)
+            try await settle { paired.connected }
+            precondition(paired.account == "rowan" && paired.partnerNotice != nil && recipient.screen == nil)
+            precondition(Authority.state.logins == 1 && Authority.state.exchanges == (handoff == Authority.handoff ? 1 : 0))
+            precondition(paired.suspendForEventSwitch() && paired.partnerNotice == nil)
+            await paired.activateEvent()
+            paired.signOut()
+            try await settle { Authority.state.logouts == 1 }
+            await vault.check(saved: false)
+        }
+        print("PASS  Only paired guest services exchange tickets. Missing, invalid or offline handoff preserves the first sign-in.")
+
         func signIn(remember: Bool = true) async throws -> JotWireClient {
             let app = try client()
             await app.join("desk", password: Authority.password, remember: remember)

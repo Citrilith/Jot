@@ -323,6 +323,7 @@ fn router_with_views(
     let api = Router::new()
         .route("/auth-mode", get(auth_mode))
         .route("/login", post(remembered::login))
+        .route("/session/exchange", post(remembered::exchange))
         .route("/session/resume", post(remembered::resume))
         .route("/session/forget", post(remembered::forget))
         .route("/logout", post(logout))
@@ -358,12 +359,13 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let mut session_file = None;
+    let mut partner_dir = None;
     let (mut port, mut site, mut data) = (None, None, None);
     #[cfg(feature = "server-ui")]
     let (mut views, mut confirm_layouts) = (None, false);
     let (mut listen, mut origin, mut cert, mut key, mut credentials) =
         (None, None, None, None, None);
-    let usage = "Usage: fieldday-server --site PUBLIC_DIRECTORY --data STATE_FILE [--port DEMO_PORT | --listen IP:PORT --origin https://HOST:PORT --tls-cert CERT --tls-key KEY --auth-file PRIVATE_FILE [--session-file PRIVATE_FILE]]";
+    let usage = "Usage: fieldday-server --site PUBLIC_DIRECTORY --data STATE_FILE [--port DEMO_PORT | --listen IP:PORT --origin https://HOST:PORT --tls-cert CERT --tls-key KEY --auth-file PRIVATE_FILE [--session-file PRIVATE_FILE] [--partner-dir PRIVATE_DIRECTORY]]";
     #[cfg(feature = "server-ui")]
     let usage = &*format!("{usage} [--views TEMPLATE_DIRECTORY [--confirm-layouts]]");
     while let Some(name) = args.next() {
@@ -384,6 +386,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             "--tls-cert" if cert.is_none() => cert = Some(PathBuf::from(value)),
             "--tls-key" if key.is_none() => key = Some(PathBuf::from(value)),
             "--session-file" if session_file.is_none() => session_file = Some(PathBuf::from(value)),
+            "--partner-dir" if partner_dir.is_none() => partner_dir = Some(PathBuf::from(value)),
             "--auth-file" if credentials.is_none() => credentials = Some(PathBuf::from(value)),
             _ => return Err(usage.into()),
         }
@@ -409,7 +412,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         return Err("Choose a regular state file outside the public site.".into());
     }
     match (listen, origin, cert, key, credentials) {
-        (None, None, None, None, None) if session_file.is_none() => {
+        (None, None, None, None, None) if session_file.is_none() && partner_dir.is_none() => {
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", port.unwrap_or(0))).await?;
             let policy = Policy::demo(listener.local_addr()?)?;
             let app = router_with_views(
@@ -429,7 +432,10 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             if port.is_none() =>
         {
             let policy = Policy::https(&origin, address.port())?;
-            let passwords = auth::Passwords::load(&credentials, &site, supported)?;
+            let mut passwords = auth::Passwords::load(&credentials, &site, supported)?;
+            if let Some(dir) = partner_dir {
+                passwords = passwords.with_partner(&dir, &site, "fieldday", remembered::PARTNER)?;
+            }
             let tls = tls::load(&cert, &key, &site)?;
             let store = Store::protected(data)?;
             let remembered = session_file

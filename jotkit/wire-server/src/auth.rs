@@ -22,6 +22,8 @@ use zeroize::Zeroizing;
 
 mod device;
 pub use device::{is_native_session, DeviceRequest, NATIVE_SESSION};
+mod partner;
+pub use partner::{requested_partner, PartnerRequest};
 mod remembered;
 pub use remembered::{Grant, Remembered, REMEMBER_SECONDS};
 
@@ -163,6 +165,7 @@ pub(crate) fn private_file(path: &Path, site: &Path) -> io::Result<File> {
 
 pub struct Passwords {
     data: Verifiers,
+    partner: Option<partner::Partner>,
     attempts: Mutex<Attempts>,
     workers: Arc<Semaphore>,
 }
@@ -207,6 +210,7 @@ impl Passwords {
         }
         Ok(Self {
             data,
+            partner: None,
             attempts: Mutex::new(Attempts::default()),
             workers: Arc::new(Semaphore::new(4)),
         })
@@ -481,6 +485,7 @@ mod tests {
     #[tokio::test]
     async fn unknown_accounts_obey_the_same_concurrency_and_attempt_limits() {
         let passwords = Arc::new(Passwords {
+            partner: None,
             data: Verifiers {
                 algorithm: ALGORITHM.into(),
                 accounts: BTreeMap::new(),

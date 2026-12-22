@@ -9,6 +9,10 @@ const WEB: &str = "browser-v1";
 
 impl Fixture {
     fn protected(&self, enabled: bool) -> Router {
+        self.protected_with_partner(enabled, None)
+    }
+
+    fn protected_with_partner(&self, enabled: bool, partner: Option<&Path>) -> Router {
         let site = self.0.join("site");
         fs::create_dir_all(&site).unwrap();
         fs::set_permissions(&self.0, fs::Permissions::from_mode(0o700)).unwrap();
@@ -21,7 +25,12 @@ impl Fixture {
             )
             .unwrap();
         }
-        let passwords = auth::Passwords::load(&auth, &site, supported).unwrap();
+        let mut passwords = auth::Passwords::load(&auth, &site, supported).unwrap();
+        if let Some(dir) = partner {
+            passwords = passwords
+                .with_partner(dir, &site, "fieldday", "citruscon")
+                .unwrap();
+        }
         let store = Store::protected(self.path()).unwrap();
         let persistent = enabled.then(|| {
             auth::Remembered::open(
@@ -46,6 +55,99 @@ impl Fixture {
             HOST.parse::<SocketAddr>().unwrap(),
         )))
     }
+}
+
+#[tokio::test]
+async fn partner_login_is_native_guest_only_and_cannot_be_chained() {
+    use std::time::SystemTime;
+    let root = Fixture::new();
+    let dir = root.0.join("partner");
+    fs::create_dir(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+    let credentials = root.0.join("accounts.json");
+    auth::provision(
+        &credentials,
+        br#"{"desk":"example test password","mira":"guest test passphrase"}"#.as_slice(),
+        supported,
+    )
+    .unwrap();
+    let app = root.protected_with_partner(true, Some(&dir));
+    let site = root.0.join("site");
+    let peer = auth::Passwords::load(&credentials, &site, supported)
+        .unwrap()
+        .with_partner(&dir, &site, "citruscon", "fieldday")
+        .unwrap();
+    let partner = ("x-jotwire-partner", "citruscon");
+    let guest = json!({"account":"mira","password":"guest test passphrase"});
+    for (headers, body) in [
+        (vec![partner], login_body()),
+        (vec![partner, partner], guest.clone()),
+        (
+            vec![partner, ("origin", ORIGIN), (KIND, WEB)],
+            guest.clone(),
+        ),
+        (vec![partner, ("cookie", "client=web")], guest.clone()),
+    ] {
+        let (reply, _) = post_json(&app, "/login", &headers, &body, 200).await;
+        assert!(reply.get("partnerTicket").is_none());
+    }
+    let (reply, _) = post_json(&app, "/login", &[partner], &guest, 200).await;
+    assert!(reply.get("resumeToken").is_none());
+    let ticket = reply["partnerTicket"].as_str().unwrap();
+    assert!(peer.redeem_partner("mira", ticket, false, SystemTime::now()));
+
+    let exchange = "/session/exchange";
+    let claim = json!({"account":"mira","remember":true});
+    let request = |account| {
+        let ticket = peer
+            .issue_partner(account, "fieldday", true, SystemTime::now())
+            .unwrap();
+        format!("Bearer {ticket}")
+    };
+    let auth = request("mira");
+    let bearer = ("authorization", auth.as_str());
+    let native = [(KIND, CLIENT), bearer];
+    for headers in [
+        vec![bearer],
+        vec![(KIND, WEB), bearer, ("origin", ORIGIN)],
+        vec![(KIND, CLIENT), bearer, ("cookie", "client=web")],
+        vec![(KIND, CLIENT), bearer, partner],
+    ] {
+        post_json(&app, exchange, &headers, &claim, 400).await;
+    }
+    post_json(
+        &app,
+        exchange,
+        &native,
+        &json!({"account":"mira","remember":true,"organizer":true}),
+        400,
+    )
+    .await;
+    post_json(
+        &app,
+        exchange,
+        &[(KIND, CLIENT), ("authorization", &request("desk"))],
+        &json!({"account":"desk","remember":true}),
+        401,
+    )
+    .await;
+    let (issued, cookie) = post_json(&app, exchange, &native, &claim, 200).await;
+    assert_eq!(issued["id"], "mira");
+    assert_eq!(issued["organizer"], false);
+    assert!(cookie.is_none() && issued.get("partnerTicket").is_none());
+    assert_ne!(issued["token"], reply["token"]);
+    post_json(&app, exchange, &native, &claim, 401).await;
+    let proof = format!("Bearer {}", issued["resumeToken"].as_str().unwrap());
+    let (resumed, _) = post_json(
+        &app,
+        "/session/resume",
+        &[(KIND, CLIENT), ("authorization", &proof), partner],
+        &marker(&issued),
+        200,
+    )
+    .await;
+    assert_eq!(resumed["id"], "mira");
+    assert!(resumed.get("partnerTicket").is_none());
 }
 
 async fn post_json(

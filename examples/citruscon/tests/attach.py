@@ -9,12 +9,12 @@ from tempfile import TemporaryDirectory
 attach = Path(__file__).resolve().parents[1] / "ios" / "attach.py"
 
 
-def stage(folder=None, expect_error=None):
+def stage(folder=None, expect_error=None, *options):
     env = os.environ.copy()
     env.pop("CITRUSCON_FONTS", None)
     if folder:
         env["CITRUSCON_FONTS"] = str(folder)
-    result = subprocess.run([sys.executable, attach, host], env=env, capture_output=True, text=True)
+    result = subprocess.run([sys.executable, attach, host, *options], env=env, capture_output=True, text=True)
     if expect_error:
         assert result.returncode and expect_error in result.stderr, result.stderr
     else:
@@ -35,6 +35,19 @@ with TemporaryDirectory() as root:
     (host / "JotWire.json").write_text(json.dumps(config))
     (host / "JotNavigation.json").write_text("{}")
     assert "typefaces" not in stage()
+    stage(None, "separate Fieldday", "--shared-sign-in")
+    config.update(transport="https-v1", origin="https://preview.test:48443", storage="fieldday")
+    primary = host / "JotWire.json"
+    primary.write_text(json.dumps(config))
+    stage(None, "separate Fieldday", "--shared-sign-in", "--port", "48443")
+    assert "signInPartner" not in stage()
+    paired = stage(None, None, "--shared-sign-in")
+    assert paired["signInPartner"] == "fieldday"
+    assert json.loads(primary.read_text()) == dict(config, signInPartner="citruscon")
+    assert paired == stage(None, None, "--shared-sign-in")
+    assert "signInPartner" not in stage()
+    assert json.loads(primary.read_text()) == config
+    print("PASS Shared guest sign-in is reciprocal, opt-in, HTTPS-only and reversible.")
     files = [f"Citrilith{family}Alpha12-Roman.ttf"
              for family in ("Text", "Orbit", "Sprint", "ValeDisplay")]
     for name in files[:-1]:

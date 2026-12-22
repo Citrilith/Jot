@@ -77,7 +77,9 @@ Relaunching or returning to the foreground resumes an expired sign-in automatica
 
 ### Switch events on iPhone
 
-With multiple services in the signed event catalog, **Navigation menu → Switch event** lists the events and marks the current one. Sign in once per event. Switching preserves each valid workspace in memory, including its unsent form and offline mode. Background events stop polling. Finish or retry an unconfirmed submission before switching. Normal session timeouts still apply.
+With multiple services in the signed event catalog, **Navigation menu → Switch event** lists the events and marks the current one. Switching preserves each valid workspace in memory, including its unsent form and offline mode. Background events stop polling. Finish or retry an unconfirmed submission before switching. Normal session timeouts still apply.
+
+By default each event requires its own sign-in. To enable **Sign in to both events**, configure [paired services](../wire-server/README.md#paired-native-guest-sign-in) and set each signed configuration’s `signInPartner` to its peer’s `storage` name. The native host requires the same HTTPS host and trust settings, different ports and matching guest IDs. It never replaces an existing sign-in. [Fieldday and CitrusCon](../../examples/citruscon/README.md#sign-in-once-for-both-events) show both directions.
 
 The last selected event opens first on relaunch. Enable **Keep me signed in** separately for each service to resume after quitting. In-memory form text is lost on quit or expiration. Persisted organizer drafts follow the existing offline storage rules. Signing out of one event leaves the others signed in. A single-event app has no switcher.
 

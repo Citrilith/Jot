@@ -40,6 +40,21 @@ struct JotWireConfiguration: Decodable, Sendable {
     let serverViews: ServerViews?
     var appearance: String?
     var typefaces: [String:String]?
+    var signInPartner: String?
+
+    // Only a reciprocal pair in the signed catalog can exchange a ticket.
+    // Sharing a hostname, password verifier or display name is insufficient.
+    func sharesGuestSignIn(with peer: Self, account: String) -> Bool {
+        guard signInPartner == peer.storage, peer.signInPartner == storage, storage != peer.storage,
+              requiresPassword, peer.requiresPassword, caCertificate == peer.caCertificate,
+              let local = try? connection().origin, let remote = try? peer.connection().origin,
+              local.host() == remote.host(), (local.port ?? 443) != (remote.port ?? 443) else { return false }
+        return [self, peer].allSatisfy { service in
+            (1...64).contains(service.storage.utf8.count) &&
+            service.storage.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 45 } &&
+            service.accounts.contains { $0.id == account && !$0.organizer }
+        }
+    }
 
     static func load() throws -> Self {
         #if os(macOS)

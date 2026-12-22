@@ -5,6 +5,7 @@ use std::time::SystemTime;
 
 const HEADER: &str = "x-jotwire-session";
 const BROWSER: &str = "browser-v1";
+pub(super) const PARTNER: &str = "citruscon";
 use auth::{DeviceRequest as Device, NATIVE_SESSION as NATIVE};
 
 fn kind(headers: &HeaderMap) -> Result<&'static str> {
@@ -94,16 +95,62 @@ pub(super) async fn login(
     let login = body.map_err(|_| BAD)?.0;
     let name = login.account.clone();
     let user = authenticate(&app, peer, login).await?;
+    let partner = matches!(user, Account::Mira | Account::Rowan)
+        && auth::requested_partner(&headers, PARTNER);
+    tokio::task::spawn_blocking(move || signed_in(&app, user, &name, request, partner))
+        .await
+        .map_err(|_| BUSY)?
+}
+
+pub(super) async fn exchange(
+    State(app): State<App>,
+    headers: HeaderMap,
+    body: Body<auth::PartnerRequest>,
+) -> Result<Response> {
+    if !auth::is_native_session(&headers) || headers.contains_key("x-jotwire-partner") {
+        return Err(BAD);
+    }
+    let claim = body.map_err(|_| BAD)?.0;
+    let user = account(&claim.account)
+        .filter(|user| matches!(user, Account::Mira | Account::Rowan))
+        .ok_or(LOGIN)?;
     tokio::task::spawn_blocking(move || {
-        let mut db = app.db.lock().map_err(|_| BUSY)?;
-        let (Some(kind), Some(store)) = (request, db.remembered.as_mut()) else {
-            return Ok(Json(access(&app, &mut db, user, None)?).into_response());
-        };
+        let passwords = app.passwords.as_ref().ok_or(LOGIN)?;
+        if !passwords.redeem_partner(
+            &claim.account,
+            token(&headers)?,
+            claim.remember,
+            SystemTime::now(),
+        ) {
+            return Err(LOGIN);
+        }
+        signed_in(
+            &app,
+            user,
+            &claim.account,
+            claim.remember.then_some(NATIVE),
+            false,
+        )
+    })
+    .await
+    .map_err(|_| BUSY)?
+}
+
+fn signed_in(
+    app: &App,
+    user: Account,
+    name: &str,
+    request: Option<&str>,
+    partner: bool,
+) -> Result<Response> {
+    let mut db = app.db.lock().map_err(|_| BUSY)?;
+    let (mut reply, browser) = if let (Some(kind), Some(store)) = (request, db.remembered.as_mut())
+    {
         let grant = store
-            .issue(&name, kind, SystemTime::now())
+            .issue(name, kind, SystemTime::now())
             .map_err(|_| BUSY)?;
         let mut reply = match access(
-            &app,
+            app,
             &mut db,
             user,
             Some((&grant.id, auth::REMEMBER_SECONDS)),
@@ -120,15 +167,27 @@ pub(super) async fn login(
         };
         if kind == NATIVE {
             reply["resumeToken"] = json!(grant.token);
+            (reply, None)
+        } else {
+            (reply, Some(grant.token))
         }
-        let mut response = Json(reply).into_response();
-        if kind == BROWSER {
-            cookie(&app, &mut response, &grant.token, auth::REMEMBER_SECONDS);
+    } else {
+        (access(app, &mut db, user, None)?, None)
+    };
+    drop(db);
+    // Partner availability must never prevent the original login.
+    if partner {
+        if let Some(ticket) = app.passwords.as_ref().and_then(|passwords| {
+            passwords.issue_partner(name, PARTNER, request == Some(NATIVE), SystemTime::now())
+        }) {
+            reply["partnerTicket"] = json!(ticket);
         }
-        Ok(response)
-    })
-    .await
-    .map_err(|_| BUSY)?
+    }
+    let mut response = Json(reply).into_response();
+    if let Some(secret) = browser {
+        cookie(app, &mut response, &secret, auth::REMEMBER_SECONDS);
+    }
+    Ok(response)
 }
 
 fn verify<'a>(

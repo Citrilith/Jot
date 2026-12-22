@@ -51,6 +51,10 @@ private struct JotWireRoot: View {
             guard source?.suspendForEventSwitch() != false else { return }
             next.prepareForDisplay()
             clients[key] = next
+            if let peer = next.config.signInPartner, clients[peer] == nil,
+               let partner = events.first(where: { $0.config.storage == peer && $0.config.signInPartner == key }) {
+                clients[peer] = try? JotWireClient(config: partner.config)
+            }
             navigation = event.navigation
             client = next
             // Only remember a signed catalog key. Sign-ins are scoped separately.
@@ -70,14 +74,18 @@ private struct JotWireRoot: View {
                         if client.screen === screen { select(event, from: client) }
                     }
                         .safeAreaInset(edge: .bottom, spacing: 0) {
+                            if let message = client.partnerNotice {
+                                SignInNotice(message: message).id(message)
+                            }
                             if client.rememberUnavailable {
-                                TemporarySignInNotice()
+                                SignInNotice(message: "This server can’t save your sign-in. You’ll need to sign in again next time.")
                             }
                         }
                         .environment(\.jotTypefaces, faces[client.config.storage] ?? JotTypefaces())
                         .id(ObjectIdentifier(screen))
                 } else {
-                    JotWireProfiles(client: client, events: events, faces: faces) { event in
+                    JotWireProfiles(client: client, partner: client.config.signInPartner.flatMap { clients[$0] },
+                                    events: events, faces: faces) { event in
                         if client.screen == nil { select(event, from: client) }
                     }.id(client.config.storage)
                 }
@@ -116,13 +124,14 @@ private struct JotWireRoot: View {
     }
 }
 
-private struct TemporarySignInNotice: View {
+private struct SignInNotice: View {
+    let message: String
     @State private var dismissed = false
 
     var body: some View {
         if !dismissed {
             HStack {
-                Text("This server can’t save your sign-in. You’ll need to sign in again next time.")
+                Text(message)
                     .font(.footnote)
                 Spacer()
                 Button("Dismiss", systemImage: "xmark") { dismissed = true }
@@ -188,6 +197,7 @@ private struct EventChooser: View {
 
 private struct JotWireProfiles: View {
     let client: JotWireClient
+    let partner: JotWireClient?
     let events: [BundledEvent]
     let faces: [String:JotTypefaces]
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
@@ -197,6 +207,7 @@ private struct JotWireProfiles: View {
     @State private var username = ""
     @State private var password = ""
     @State private var remember = true
+    @State private var shareSignIn = true
     @FocusState private var entry: Entry?
     @Environment(\.colorScheme) private var scheme
 
@@ -244,7 +255,10 @@ private struct JotWireProfiles: View {
         let submitted = password
         password = ""
         entry = nil
-        Task { [remember] in await client.join(selected.id, password: submitted, remember: remember) }
+        let peer = shareSignIn ? partner : nil
+        Task { [remember] in
+            await client.join(selected.id, password: submitted, remember: remember, partner: peer)
+        }
     }
 
     var body: some View {
@@ -323,6 +337,11 @@ private struct JotWireProfiles: View {
                     }
                     Toggle("Keep me signed in for 30 days", isOn: $remember)
                         .accessibilityIdentifier("jot.login.remember")
+                    if let partner, client.canShareSignIn(account.id, with: partner) {
+                        Toggle("Sign in to both events", isOn: $shareSignIn)
+                            .accessibilityIdentifier("jot.login.shared")
+                            .accessibilityHint("Also sign in to \(partner.config.title) with this guest account.")
+                    }
                     Button(action: signIn) {
                         Text(client.joining ? "Signing in…" : "Sign in").frame(maxWidth: .infinity)
                     }.buttonStyle(.borderedProminent).controlSize(.large)

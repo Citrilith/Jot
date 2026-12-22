@@ -4,7 +4,11 @@ use super::*;
 use auth::{DeviceRequest, NATIVE_SESSION};
 use std::time::SystemTime;
 
+#[cfg(test)]
+mod tests;
+
 pub(super) const EVENT: &str = "c17c17c17c17c17c17c17c17c17c17c17c17c17c17c17c17";
+pub(super) const PARTNER: &str = "fieldday";
 
 pub(super) struct Phones {
     pub access: auth::Sessions<&'static str>,
@@ -68,26 +72,58 @@ pub(super) async fn login(
         return Err(BAD);
     }
     tokio::task::spawn_blocking(move || {
-        let Phones { access, remembered } = &mut *app.phones.lock().map_err(|_| BUSY)?;
-        if let (true, Some(store)) = (remember, remembered) {
-            let grant = store
-                .issue(account, NATIVE_SESSION, SystemTime::now())
-                .map_err(|_| BUSY)?;
-            let Some(token) = access.issue_linked(account, Instant::now(), &grant.id) else {
-                let _ = store.revoke(&grant.id, &grant.token, NATIVE_SESSION);
-                return Err(BUSY);
-            };
-            let mut value = reply(
-                account,
-                token,
-                true,
-                Some((&grant.id, auth::REMEMBER_SECONDS)),
-            );
-            value["resumeToken"] = json!(grant.token);
-            return Ok(Json(value));
+        let mut value = signed_in(&app, account, remember)?;
+        if auth::requested_partner(&h, PARTNER) {
+            if let Some(ticket) = app.passwords.as_ref().and_then(|passwords| {
+                passwords.issue_partner(account, PARTNER, remember, SystemTime::now())
+            }) {
+                value["partnerTicket"] = json!(ticket);
+            }
         }
-        let token = access.issue(account, Instant::now()).ok_or(BUSY)?;
-        Ok(Json(reply(account, token, app.passwords.is_some(), None)))
+        Ok(Json(value))
+    })
+    .await
+    .map_err(|_| BUSY)?
+}
+
+fn signed_in(app: &App, account: &'static str, remember: bool) -> Result<Value> {
+    let Phones { access, remembered } = &mut *app.phones.lock().map_err(|_| BUSY)?;
+    if let (true, Some(store)) = (remember, remembered) {
+        let grant = store
+            .issue(account, NATIVE_SESSION, SystemTime::now())
+            .map_err(|_| BUSY)?;
+        let Some(token) = access.issue_linked(account, Instant::now(), &grant.id) else {
+            let _ = store.revoke(&grant.id, &grant.token, NATIVE_SESSION);
+            return Err(BUSY);
+        };
+        let mut value = reply(
+            account,
+            token,
+            true,
+            Some((&grant.id, auth::REMEMBER_SECONDS)),
+        );
+        value["resumeToken"] = json!(grant.token);
+        return Ok(value);
+    }
+    let token = access.issue(account, Instant::now()).ok_or(BUSY)?;
+    Ok(reply(account, token, app.passwords.is_some(), None))
+}
+
+pub(super) async fn exchange(
+    State(app): State<App>,
+    h: HeaderMap,
+    Json(claim): Json<auth::PartnerRequest>,
+) -> Result<Json<Value>> {
+    if h.contains_key("x-jotwire-partner") {
+        return Err(BAD);
+    }
+    let account = guest_id(&claim.account)?;
+    tokio::task::spawn_blocking(move || {
+        let passwords = app.passwords.as_ref().ok_or(EXPIRED)?;
+        if !passwords.redeem_partner(account, proof(&h)?, claim.remember, SystemTime::now()) {
+            return Err(EXPIRED);
+        }
+        signed_in(&app, account, claim.remember).map(Json)
     })
     .await
     .map_err(|_| BUSY)?

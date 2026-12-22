@@ -63,6 +63,20 @@ The Expo tab switches between the two floor plans. The list icon opens a searcha
 3. For a phone, run the server with `--phone /private/path/service.json` in addition to the same `--port` and `--data` arguments. The file contains `listen` (private IP and port), `origin` (matching HTTPS URL), `cert`, `key` and `credentials` (absolute paths to the TLS chain, private key and existing Fieldday demo accounts file). Keep these outside the project. The host and trust chain must match Fieldday’s. The default CitrusCon port is 48444. Override with `ios/attach.py … --port NUMBER` before signing. The phone endpoint accepts Mira and Rowan only. Browser sessions and the password-free demo login stay on loopback. Both listeners share the reservation file.
 4. Select the **CitrusCon** card at sign-in and choose Mira or Rowan. On the private phone service, the form pre-fills the username (`mira` or `rowan`) and focuses the secure password field. The username must match the chosen profile. If your password manager fills a different account, choose that profile before signing in. The next launch preselects the last event you chose. With a saved sign-in, it reconnects to the event if the server is reachable. To switch without signing out, open the top-right **…** menu and choose **Fieldday** or **CitrusCon** under **Switch event**. Use the same profile in the web demo to compare bookings. Refresh the browser after a change on iOS. For the simulator, use the loopback server on port 4389 or set `CITRUSCON_PORT` at launch.
 
+### Sign in once for both events
+
+On an iPhone build with shared sign-in enabled, choose **Rowan** or **Mira** in either event. Leave **Sign in to both events** on and enter your password once. Use the **…** menu to switch. **Keep me signed in for 30 days** applies to both events when both services support saved sessions. Turn it off for a one-time visit.
+
+The switch appears on a fresh guest login when the other event has no active or saved sign-in. An existing sign-in stays intact. Choosing **Sign out** in one event leaves the other open. If one server is unavailable, the first sign-in still works and the app identifies the event that needs a separate sign-in.
+
+To enable this in the private preview, run both HTTPS services on the same Mac with the same account verifier file and separate session files.
+
+1. Create an empty directory with `mkdir -m 700 /private/path/event-tickets` outside both public directories. Only the account running the two services should have access.
+2. Add `--partner-dir /private/path/event-tickets` to Fieldday’s HTTPS command. Set `"partnerDir": "/private/path/event-tickets"` in CitrusCon’s private phone configuration.
+3. Pass `--shared-sign-in` to `ios/attach.py` when staging the unsigned app. The two signed event configurations must use the same HTTPS host and trust settings on distinct ports. Omitting the flag keeps sign-ins independent.
+
+The [one-use exchange](../../jotkit/wire-server/README.md#paired-native-guest-sign-in) is limited to guest profiles. Organizer, browser and loopback demo sign-ins stay separate. Run the two-event simulator test with `python3 ../../jotkit/tests/fieldday/sessionSimulator.py --shared` using the same environment as `--switch`.
+
 ### Remember a CitrusCon guest
 
 Add `"sessionFile": "/private/path/citruscon-sessions.json"` to the phone configuration for the optional JotWire [remembered device flow](../../jotkit/runtime/OBSERVATIONS.md#remembered-devices). Put that file in a directory with permissions `0700`. Use a different session file for each service even if they share the same password file. Omit this field to keep temporary logins.

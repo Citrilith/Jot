@@ -3,6 +3,7 @@
 Set IPHONE (UDID), AXE, JOT and optionally FIELDDAY_SERVER. No personal
 identity, system trust change or simulator UI is needed.
 Use --switch with CITRUSCON_SERVER to exercise two independent HTTPS logins.
+Use --shared with the same servers to exercise paired guest sign-in.
 """
 import json
 import os
@@ -23,9 +24,10 @@ jot = shutil.which(os.environ.get("JOT", "jot"))
 if not jot or jot == "/usr/bin/jot" or not os.getenv("IPHONE") or not server.is_file():
     raise SystemExit("Set JOT, IPHONE and FIELDDAY_SERVER for the isolated simulator test.")
 flags = sys.argv[1:]
-if flags not in ([], ["--views"], ["--views", "--guest"], ["--citruscon"], ["--switch"]):
-    raise SystemExit("Expected [--views [--guest] | --citruscon | --switch]")
-switch = "--switch" in flags
+if flags not in ([], ["--views"], ["--views", "--guest"], ["--citruscon"], ["--switch"], ["--shared"]):
+    raise SystemExit("Expected [--views [--guest] | --citruscon | --switch | --shared]")
+shared = "--shared" in flags
+switch = shared or "--switch" in flags
 citrus = switch or "--citruscon" in flags
 con = live.parents[1] / "citruscon"
 service = Path(os.getenv("CITRUSCON_SERVER", con / "target/debug/citruscon")).resolve() if citrus else server
@@ -59,35 +61,42 @@ with tempfile.TemporaryDirectory(prefix="jot-session-") as tmp:
     env = dict(os.environ, FIELDDAY_SERVER=str(server), FIELDDAY_URL=origin,
                FIELDDAY_SESSION_FIXTURE=str(root), JOT_APP=str(app))
     if citrus:
-        subprocess.run([sys.executable, con / "ios/attach.py", app, "--port", str(port)], check=True)
+        options = ["--shared-sign-in"] if shared else []
+        subprocess.run([sys.executable, con / "ios/attach.py", app, "--port", str(port), *options], check=True)
         subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", app], check=True)
         host = f"127.0.0.1:{port}"
         con_origin = "https://" + host
-        accounts = root / ("con-accounts.json" if switch else "accounts.json")
+        accounts = root / ("con-accounts.json" if switch and not shared else "accounts.json")
         sessions = root / ("con-sessions.json" if switch else "sessions.json")
-        Path("service.json").write_text(json.dumps(dict(
+        config = dict(
             listen=host, origin=con_origin, cert=str(root / "leaf.crt"), key=str(root / "leaf.key"),
-            credentials=str(accounts), sessionFile=str(sessions))))
+            credentials=str(accounts), sessionFile=str(sessions))
+        if shared:
+            tickets = root / "tickets"
+            tickets.mkdir(mode=0o700)
+            config["partnerDir"] = str(tickets)
+        Path("service.json").write_text(json.dumps(config))
         if switch:
             env.update(CITRUSCON_SERVER=str(service), CITRUSCON_URL=con_origin)
         else:
             env.update(FIELDDAY_SERVER=str(service), FIELDDAY_URL=con_origin)
 
-    def provision(path, profile):
-        password = secrets.token_hex(12)
+    def provision(path, *profiles):
+        passwords = {profile: secrets.token_hex(12) for profile in profiles}
         subprocess.run([server, "provision", "--auth-file", path],
-                       input=json.dumps({profile: password}).encode(), check=True)
-        return password
+                       input=json.dumps(passwords).encode(), check=True)
+        return list(passwords.values())
 
     payload = None
     if switch:
-        # Distinct profiles, passwords and private files. Only the driver gets
-        # these test passwords, never simctl, the app or either child service.
+        # Only the driver gets both passwords. Keep them out of command lines
+        # and the environment inherited by either service or the simulator.
         env.pop("FIELDDAY_PASSWORD", None)
-        payload = json.dumps([provision(root / "accounts.json", "mira"),
-                              provision(accounts, "rowan")]).encode()
+        passwords = (provision(accounts, "mira", "rowan") if shared else
+                     provision(root / "accounts.json", "mira") + provision(accounts, "rowan"))
+        payload = json.dumps(passwords).encode()
     else:
         profile = "rowan" if citrus or "--guest" in flags else "desk"
-        env["FIELDDAY_PASSWORD"] = provision(root / "accounts.json", profile)
+        env["FIELDDAY_PASSWORD"], = provision(root / "accounts.json", profile)
     subprocess.run(["node", live / "tests/auth.cjs", "--sessions", *flags], check=True,
                    timeout=420 if switch else 240, input=payload, env=env)

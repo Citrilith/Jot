@@ -35,6 +35,7 @@ impl Fixture {
 
     fn scoped(&self, origin: &str, event: &str, generation: u8) -> io::Result<Remembered> {
         let passwords = Passwords {
+            partner: None,
             data: Verifiers {
                 algorithm: ALGORITHM.into(),
                 accounts: ["one", "two"]

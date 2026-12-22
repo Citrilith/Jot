@@ -430,6 +430,7 @@ async fn native(
 fn native_routes() -> Router<App> {
     Router::new()
         .route("/login", post(login))
+        .route("/session/exchange", post(signin::exchange))
         .route("/logout", post(logout))
         .route("/session/resume", post(signin::resume))
         .route("/session/forget", post(signin::forget))
@@ -449,6 +450,8 @@ struct Phone {
     credentials: PathBuf,
     #[serde(rename = "sessionFile")]
     session_file: Option<PathBuf>,
+    #[serde(rename = "partnerDir")]
+    partner_dir: Option<PathBuf>,
 }
 async fn paired(state: App, settings: PathBuf) -> std::io::Result<()> {
     let cfg: Phone = serde_json::from_slice(&std::fs::read(&settings)?)?;
@@ -457,9 +460,12 @@ async fn paired(state: App, settings: PathBuf) -> std::io::Result<()> {
     // the shared key and password store's file checks.
     let site = settings.with_extension("public");
     std::fs::create_dir_all(&site)?;
-    let passwords = auth::Passwords::load(&cfg.credentials, &site, |s| {
+    let mut passwords = auth::Passwords::load(&cfg.credentials, &site, |s| {
         matches!(s, "mira" | "rowan" | "desk" | "studio")
     })?;
+    if let Some(dir) = cfg.partner_dir {
+        passwords = passwords.with_partner(&dir, &site, "citruscon", signin::PARTNER)?;
+    }
     let tls = tls::load(&cfg.cert, &cfg.key, &site)?;
     let remembered = cfg
         .session_file

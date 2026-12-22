@@ -13,8 +13,9 @@ const {setTimeout: sleep} = require('node:timers/promises')
 const {IPHONE: id, EVENT_QA: output} = process.env
 const persistent = process.argv.includes('--sessions')
 const citrus = persistent && process.argv.includes('--citruscon')
-const switching = process.argv.includes('--switch')
-if (switching) assert.ok(persistent, 'Run --switch with sessionSimulator.py')
+const shared = process.argv.includes('--shared')
+const switching = shared || process.argv.includes('--switch')
+if (switching) assert.ok(persistent, 'Run --switch or --shared with sessionSimulator.py')
 const bundle = switching ? 'dev.jotkit.fieldday.events' : citrus ? 'dev.jotkit.citruscon.sessions' : persistent ? 'dev.jotkit.fieldday.sessions' : 'com.citrilith.fieldday'
 const build = process.env.FIELDDAY_BUILD || path.resolve(__dirname, '../build')
 const app = process.env.JOT_APP || path.join(build,'ios-sim-app/JotApp.app')
@@ -115,6 +116,7 @@ function fixtureService(server, origin, con, views) {
       '--site', file('public'), '--data', file('event.json'), '--listen', new URL(origin).host,
       '--origin', origin, '--tls-cert', file('leaf.crt'), '--tls-key', file('leaf.key'),
       '--auth-file', file('accounts.json'), '--session-file', file('sessions.json'),
+      ...(shared ? ['--partner-dir', file('tickets')] : []),
       ...(views ? ['--views',path.resolve(__dirname,'../views'),'--confirm-layouts'] : []),
     ], {stdio:['ignore','pipe','inherit']})
     await new Promise((resolve,reject) => {
@@ -158,6 +160,8 @@ async function switchEvents() {
     assert.equal(event.origin, origin)
     assert.equal(new URL(origin).hostname, '127.0.0.1')
   }
+  assert.equal(events[0].signInPartner, shared ? events[1].storage : undefined)
+  assert.equal(events[1].signInPartner, shared ? events[0].storage : undefined)
   const passwords = JSON.parse(fs.readFileSync(0, 'utf8'))
   assert.ok(passwords.length === 2 && passwords.every(p => /^[a-f0-9]{24}$/.test(p)) && passwords[0] !== passwords[1])
   const field = fixtureService(process.env.FIELDDAY_SERVER, primary, false, true)
@@ -165,29 +169,42 @@ async function switchEvents() {
   const pages = ['Riverfront photo walk', 'Inside AetherVale']
   const files = ['sessions.json', 'con-sessions.json'].map(file => path.join(root,file))
   const grants = index => JSON.parse(fs.readFileSync(files[index], 'utf8')).rows
+  const guests = ['Mira', 'Rowan']
+  const profiles = shared ? [0, 0] : [0, 1]
   const saved = []
   function check(index) {
     const rows = grants(index)
     assert.equal(rows.length, 1)
-    assert.equal(rows[0].account, index ? 'rowan' : 'mira')
+    assert.equal(rows[0].account, guests[profiles[index]].toLowerCase())
     // The original grant must survive each switch.
     const idHash = Buffer.from(rows[0].id_hash).toString('hex')
     saved[index] ??= idHash
     assert.ok(saved[index] === idHash)
   }
-  async function enter(index) {
-    await tap(index ? 'Rowan, Guest' : 'Mira, Guest')
+  async function enter(index, {remember = true, pair = shared} = {}) {
+    const guest = guests[profiles[index]]
+    await tap(guest + ', Guest')
     await see('Password')
     const form = controls()
-    assert.ok(form.some(n => n.AXUniqueId === 'jot.login.username' && n.AXValue === (index ? 'rowan' : 'mira')))
+    assert.ok(form.some(n => n.AXUniqueId === 'jot.login.username' && n.AXValue === guest.toLowerCase()))
     assert.ok(form.some(n => n.AXUniqueId === 'jot.login.remember' && n.AXValue === '1'))
-    await submit(passwords[index])
-    await active(index)
+    const toggle = form.find(n => n.AXUniqueId === 'jot.login.shared')
+    if (shared) assert.equal(toggle?.AXValue, '1')
+    else assert.ok(!toggle)
+    if (shared && !pair) await turnOff('jot.login.shared')
+    if (!remember) await turnOff('jot.login.remember')
+    await submit(passwords[profiles[index]])
+    await active(index, remember)
   }
-  async function active(index) {
+  async function turnOff(control) {
+    axe('tap','--id',control)
+    await until(() => controls().some(n => n.AXUniqueId === control && n.AXValue === '0'), control + ' disabled')
+  }
+  async function active(index, remember = true) {
     await see(pages[index])
-    assert.ok(!controls().some(n => ['Password','Choose event',pages[1-index]].includes(n.AXLabel)))
-    check(index)
+    assert.ok(!controls().some(n => ['Password','Choose event','Organizer',pages[1-index]].includes(n.AXLabel)))
+    if (remember) check(index)
+    else assert.equal(grants(index).length, 0)
   }
   async function menu(action) {
     await tap('Navigation menu')
@@ -202,10 +219,16 @@ async function switchEvents() {
     await tap('Fieldday')
     await see('Common Ground')
     await enter(0)
-    assert.equal(grants(1).length, 0)
+    if (!shared) assert.equal(grants(1).length, 0)
     await menu('CitrusCon')
-    await see('SEATTLE   /   AUG 21–22, 2027')
-    await enter(1)
+    if (shared) {
+      await active(1)
+      assert.ok(saved[0] !== saved[1])
+      console.log('PASS  One Fieldday login opened CitrusCon for the same guest with separate device grants.')
+    } else {
+      await see('SEATTLE   /   AUG 21–22, 2027')
+      await enter(1)
+    }
     await menu('Fieldday')
     await active(0)
     await tap('Reserve ↗')
@@ -260,6 +283,12 @@ async function switchEvents() {
     await menu('Sign out')
     await signedOut()
     await until(() => grants(0).length === 0,'Fieldday revocation')
+    if (shared) {
+      await tap('Rowan, Guest')
+      await see('Password')
+      assert.ok(!controls().some(n => n.AXUniqueId === 'jot.login.shared'),
+        'A fresh login must not overwrite a different active account')
+    }
     await tap('CitrusCon')
     await active(1)
     await menu('Fieldday')
@@ -273,6 +302,47 @@ async function switchEvents() {
     await signedOut()
     assert.equal(grants(0).length + grants(1).length, 0)
     console.log('PASS  Sign-out revoked only the selected event. Neither grant returned after both sign-outs.')
+    if (shared) {
+      // Reverse the direction using a different guest and a one-time session.
+      profiles.fill(1)
+      await tap('CitrusCon')
+      await enter(1, {remember:false})
+      await menu('Fieldday')
+      await active(0, false)
+      restart()
+      await signedOut()
+      await tap('CitrusCon')
+      await signedOut()
+      assert.equal(grants(0).length + grants(1).length, 0)
+      console.log('PASS  One-time CitrusCon login opened Fieldday. Neither event stayed signed in after relaunch.')
+
+      saved.length = 0
+      await enter(1, {pair:false})
+      await menu('Fieldday')
+      await signedOut()
+      assert.equal(grants(0).length, 0)
+      await tap('CitrusCon')
+      await active(1)
+      await menu('Sign out')
+      await signedOut()
+      await until(() => grants(1).length === 0,'CitrusCon revocation')
+      console.log('PASS  Turning off shared sign-in opened only CitrusCon.')
+
+      await con.stop()
+      await tap('Fieldday')
+      await enter(0)
+      await see('Signed in to Fieldday only. Open CitrusCon to sign in separately.')
+      await con.start()
+      await menu('CitrusCon')
+      await signedOut()
+      assert.equal(grants(1).length, 0)
+      await tap('Fieldday')
+      await active(0)
+      await menu('Sign out')
+      await signedOut()
+      await until(() => grants(0).length === 0,'Fieldday revocation')
+      console.log('PASS  An unreachable partner left Fieldday signed in with a specific notice and no silent retry.')
+    }
   } finally {
     await Promise.all([field.stop(), con.stop()])
     sim('uninstall', bundle)
