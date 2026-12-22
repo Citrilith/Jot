@@ -32,6 +32,10 @@
     collection: events
     > lists | tickets
     > edits | edit | create
+    # serverViews
+      root: "/desk"
+      > actions | book | cancel | checkin | undo | find | pause | open | create | edit
+      > inputs | name | email | search | title | place | detail | time | category | seats
     # fields
       # title [maxLength: 4096]
       # place [maxLength: 4096]

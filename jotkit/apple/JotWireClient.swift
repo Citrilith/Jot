@@ -47,6 +47,7 @@ private final class WireHTTP: Sendable {
     enum Failure: Error { case expired, invalid, differentEvent, throttled }
     enum Endpoint {
         case login, logout, snapshot(after: Int?), commit, receipt
+        case view(query: String, poll: Bool)
 
         var path: String {
             switch self {
@@ -55,6 +56,7 @@ private final class WireHTTP: Sendable {
             case .snapshot(let after): after.map { "snapshot?after=\($0)" } ?? "snapshot"
             case .commit: "commit"
             case .receipt: "receipt"
+            case .view(let query, _): "view" + query
             }
         }
     }
@@ -83,6 +85,10 @@ private final class WireHTTP: Sendable {
         try Task.checkCancellation()
         guard let url = URL(string: origin.absoluteString + "/" + endpoint.path) else { throw Failure.invalid }
         var request = URLRequest(url: url)
+        if case .view(_, let poll) = endpoint {
+            request.setValue("0.6", forHTTPHeaderField: "JOTL-Accept")
+            if poll { request.setValue("1", forHTTPHeaderField: "JotWire-Poll") }
+        }
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body {
             request.httpMethod = "POST"
@@ -97,7 +103,13 @@ private final class WireHTTP: Sendable {
         if http.statusCode == 401 { throw Failure.expired }
         if http.statusCode == 429 { throw Failure.throttled }
         if http.statusCode == 204 { return .null }
-        let limit = 66560
+        let limit: Int
+        if case .view = endpoint {
+            guard http.statusCode == 200, http.value(forHTTPHeaderField: "JOTL-Version") == "0.6" else {
+                throw Failure.invalid
+            }
+            limit = 512 * 1024
+        } else { limit = 66560 }
         guard http.mimeType == "application/json", http.expectedContentLength <= limit else {
             throw Failure.invalid
         }
@@ -140,6 +152,7 @@ final class JotWireClient {
     private(set) var account = ""
     private(set) var event = ""
     private(set) var group: JotSessionGroup?
+    private(set) var remote: JotRemoteSession?
     private(set) var status = "Connecting"
     private(set) var notice = ""
     private(set) var joining = false
@@ -265,6 +278,17 @@ final class JotWireClient {
         }
         token = issued
         event = identity
+        if let policy = config.serverViews, reply["serverViews"] == .int(1) {
+            remote = JotRemoteSession(policy: policy) { [weak self] query, body, poll in
+                guard let self, self.token == issued, !self.paused else { throw CancellationError() }
+                do {
+                    return try await self.call(.view(query: query, poll: poll), body)
+                } catch WireHTTP.Failure.expired {
+                    if self.token == issued { self.expire() }
+                    throw CancellationError()
+                }
+            }
+        }
     }
 
     // Use monotonic time including sleep. An offline editor cannot outlive
@@ -301,6 +325,8 @@ final class JotWireClient {
     }
 
     private func close() {
+        remote?.retire()
+        remote = nil
         worker?.cancel()
         worker = nil
         expiry?.cancel()
@@ -428,6 +454,7 @@ final class JotWireClient {
         // Passive watch traffic never extends authorization, even if there
         // are new changes from another organizer.
         if case .snapshot(after: .some) = endpoint { return reply }
+        if case .view(_, true) = endpoint { return reply }
         refreshDeadline(since: start)
         return reply
     }

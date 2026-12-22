@@ -18,7 +18,7 @@ The four sample accounts are intentionally selectable by anyone with access to t
 
 ## Server-rendered edition
 
-Fieldday can serve a second design at [`/desk`](http://127.0.0.1:4393/desk) alongside the [original app](http://127.0.0.1:4393/). Both use the same festival, permissions and version checks. The desk sends complete HTML and handles ordinary forms with JavaScript and WebAssembly disabled. It needs a connection. Reload to see another organizer's edits. The original app and iPhone keep their compiled layouts and offline queues.
+Fieldday can serve a second design at [`/desk`](http://127.0.0.1:4393/desk) alongside the [original app](http://127.0.0.1:4393/). Both use the same festival, permissions and version checks. The desk sends complete HTML and handles ordinary forms with JavaScript and WebAssembly disabled. It needs a connection. Reload to see another organizer's edits. The original web app and the bundled iPhone workspace retain their offline queues.
 
 Start in this directory. If `build/public` is missing, first run `python3 build.py` to prepare the original app. The optional [server views library](../../../jotkit/server-views/) needs Bun or a prepared compiler bundle at build time.
 
@@ -30,13 +30,35 @@ server/target/release/fieldday-server --site build/public --views views \
 
 Sign in as Mira at `/desk`, reserve a place, then open `/` as Organizer and check in the guest. Reload **My tickets** at `/desk`. Change the headline in [page.jot](views/page.jot) and the colors in [page.css](views/page.css), then reload the program. The server reads both files on each request. No rebuild or restart is needed for layout or style changes. The [HTML adapter](server/src/edition/html.rs) supports a limited set of elements and form actions. New operations still require server code.
 
-Keep the trusted views directory outside the public site. The server only supplies data authorized for the session. Invalid templates return an error. The desk uses a separate HTTP-only session cookie, same-origin form checks and per-session request tokens. To use the HTTPS setup below, use the feature-enabled server binary above and add `--views views` to its launch arguments. Use the same configured endpoint for a paired phone. The phone receives event changes only.
+Keep the trusted views directory outside the public site. The server only supplies data authorized for the session. Invalid templates return an error. The desk uses a separate HTTP-only session cookie, same-origin form checks and per-session request tokens. To use the HTTPS setup below, use the feature-enabled server binary above and add `--views views` to its launch arguments. Use the same configured endpoint for a paired phone.
 
 With Playwright and Chromium installed, run the headless regression against a disposable event. It changes **copies** of the views while both users stay signed in, verifies client files stay unchanged, and exercises booking, check-in, edits and conflicts with browser scripts disabled.
 
 ~~~sh
 FIELDDAY_SERVER="$PWD/server/target/release/fieldday-server" node tests/pages.cjs
 ~~~
+
+### Change both layouts during a session
+
+Generate Fieldday with a current Jot CLI using the iPhone instructions below. The [manifest](jotkit.jd) opts in to [native server views](../../../jotkit/apple/SERVER-VIEWS.md). When the server advertises support at login, Fieldday opens the live program. Earlier builds keep using their bundled program. Sign in as **Studio** on iPhone and **Mira** in the browser at `/desk`. Book a fictional guest and check them in from the phone.
+
+The root [Common Ground](views/page.jot) template lists sessions chronologically. [After Hours](views/afterhours/page.jot) moves the navigation, adds a shortcut for organizers and puts music first. To switch a private copy of the views directory, run these commands in that directory. Keep the server running.
+
+~~~sh
+printf 'afterhours\n' > edition.next
+mv edition.next edition.txt
+~~~
+
+The active iPhone workspace checks for changes every three seconds. Reload the browser. To restore Common Ground, move `edition.txt` out of the views directory. The server selects a single edition for each request. It expands the same Jot template into HTML with `page.css` or native controls with `native.json` styles. The phone preserves edits during automatic refresh. The **Live view** menu offers **Use built-in app** for offline work.
+
+For the headless Apple client and browser test on macOS, run the native regression setup below first. Keep the same `CARGO_TARGET_DIR` as the native checks and point `FIELDDAY_SERVER` to the feature-enabled executable. From this directory run
+
+~~~sh
+export FIELDDAY_SERVER="$PWD/server/target/release/fieldday-server"
+python3 ../../../jotkit/tests/fieldday/remoteRoundTrip.py --views
+~~~
+
+This uses a temporary HTTPS service and two isolated credentials. It checks booking, check-in, a server layout switch, undo and restoration in one session per client. Separately, with the disposable simulator setup below, run `node tests/ios-views.cjs` for actual SwiftUI controls, error recovery, navigation and layout switching. Set `FIELDDAY_SHOTS` to an existing directory for captures.
 
 ## Connect a phone and browser over HTTPS
 

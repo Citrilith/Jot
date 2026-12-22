@@ -1,5 +1,5 @@
-//! Opt-in, script-free HTML desk. This is a separate browser session, never a
-//! way to put a JotWire API bearer, event ID or ticket data in a URL.
+//! One opt-in layout serves HTML and native apps. Browser forms have a
+//! separate session. The native protocol uses only JotWire bearer auth.
 use crate::{
     auth, authenticate, edition, festival::Command, random_id, Account, App, Commit, Database,
     Error, Login, Peer, Policy, Result, BAD, BUSY, LOCAL, LOGIN, MISSING,
@@ -15,6 +15,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::{io, path::PathBuf, sync::Arc, time::Instant};
 use tokio::sync::Semaphore;
+
+mod native;
 
 #[cfg(test)]
 mod tests;
@@ -61,8 +63,10 @@ pub(super) fn directory(root: PathBuf, site: &std::path::Path) -> io::Result<Pat
             "Choose a separate, non-public views directory.",
         ));
     }
+    let active = edition::active(&root)
+        .map_err(|_| io::Error::other("Choose an existing edition under the views directory."))?;
     for name in ["page.jot", "page.css"] {
-        if !root.join(name).symlink_metadata()?.is_file() {
+        if !active.join(name).symlink_metadata()?.is_file() {
             return Err(io::Error::other(
                 "Views require regular page.jot and page.css files.",
             ));
@@ -92,6 +96,7 @@ pub(super) fn routes(policy: &Policy, root: PathBuf) -> Router<App> {
     Router::new()
         .route("/desk", get(show))
         .route("/desk/{op}", post(submit))
+        .route("/view", get(native::show).post(native::submit))
         .layer(Extension(Arc::new(views)))
 }
 
@@ -159,6 +164,21 @@ struct Selection {
 }
 
 impl Selection {
+    fn parse(query: Option<&str>) -> Result<Self> {
+        let mut selection: Self =
+            serde_urlencoded::from_str(query.unwrap_or("")).map_err(|_| BAD)?;
+        if !matches!(
+            selection.filter.as_str(),
+            "" | "All" | "Music" | "Workshop" | "Outdoors"
+        ) {
+            return Err(BAD);
+        }
+        if selection.page.is_empty() {
+            selection.page = "program".into();
+        }
+        Ok(selection)
+    }
+
     fn notice(&self) -> &'static str {
         match self.message.as_str() {
             "booked" => "Your reservation is confirmed.",
@@ -188,9 +208,13 @@ impl Selection {
 struct Document {
     selection: Selection,
     board: Option<Value>,
-    csrf: String,
     notice: &'static str,
     status: StatusCode,
+}
+
+enum Format {
+    Html(Option<Owner>),
+    Native,
 }
 
 impl Document {
@@ -201,19 +225,17 @@ impl Document {
                 ..Selection::default()
             },
             board: None,
-            csrf: String::new(),
             notice: "",
             status: StatusCode::OK,
         }
     }
 
-    fn workspace(db: &Database, owner: Owner, selection: Selection) -> Self {
-        let mut snapshot = db.store.current.snapshot(owner.user);
+    fn workspace(db: &Database, user: Account, selection: Selection) -> Self {
+        let mut snapshot = db.store.current.snapshot(user);
         Self {
             notice: selection.notice(),
             selection,
             board: Some(snapshot["value"].take()),
-            csrf: String::from_utf8(owner.csrf.into()).expect("hex CSRF value"),
             status: StatusCode::OK,
         }
     }
@@ -224,11 +246,11 @@ impl Document {
         self
     }
 
-    async fn render(self, views: Arc<Views>) -> Result<Response> {
+    async fn render(self, views: Arc<Views>, format: Format) -> Result<Response> {
         let permit = views.slots.clone().try_acquire_owned().map_err(|_| BUSY)?;
         tokio::task::spawn_blocking(move || {
             let _permit = permit;
-            let html = edition::render(
+            let page = edition::render(
                 &views.root,
                 &self.selection.page,
                 self.selection.id,
@@ -236,9 +258,23 @@ impl Document {
                 self.board.as_ref(),
                 views.secure,
                 self.notice,
-                &self.csrf,
             )?;
-            let mut response = (self.status, Html(html)).into_response();
+            let Format::Html(owner) = format else {
+                let transient = self
+                    .board
+                    .as_ref()
+                    .is_some_and(|b| b.get("search").is_some());
+                return native::response(
+                    page,
+                    self.selection,
+                    !self.status.is_success(),
+                    transient,
+                );
+            };
+            let csrf = owner.as_ref().map_or("", |owner| {
+                std::str::from_utf8(&owner.csrf).expect("hex CSRF value")
+            });
+            let mut response = (self.status, Html(page.html(csrf)?)).into_response();
             response.extensions_mut().insert(Page);
             Ok(response)
         })
@@ -253,37 +289,27 @@ async fn show(
     headers: HeaderMap,
     RawQuery(query): RawQuery,
 ) -> Result<Response> {
-    let mut selection: Selection =
-        serde_urlencoded::from_str(query.as_deref().unwrap_or("")).map_err(|_| BAD)?;
-    if !matches!(
-        selection.filter.as_str(),
-        "" | "All" | "Music" | "Workshop" | "Outdoors"
-    ) {
-        return Err(BAD);
-    }
-    if selection.page.is_empty() {
-        selection.page = "program".into();
-    }
+    let mut selection = Selection::parse(query.as_deref())?;
     let credential = views.credential(&headers)?;
-    let document = {
+    let (document, owner) = {
         let mut db = app.db.lock().map_err(|_| BUSY)?;
         match credential.and_then(|token| {
             db.pages
                 .account(token, Instant::now(), auth::Activity::Request)
         }) {
-            None => Document::login(),
+            None => (Document::login(), None),
             Some(owner) if selection.allowed(owner.user) => {
                 if !selection.message.is_empty()
                     && !db.notices.consume(owner, query.as_deref().unwrap_or(""))
                 {
                     selection.message.clear();
                 }
-                Document::workspace(&db, owner, selection)
+                (Document::workspace(&db, owner.user, selection), Some(owner))
             }
             _ => return Err(MISSING),
         }
     };
-    document.render(views).await
+    document.render(views, Format::Html(owner)).await
 }
 
 #[derive(Default, Deserialize)]
@@ -323,7 +349,10 @@ async fn sign_in(
             if error.0 == 401 {
                 error.2 = "Check your account and password and try again.";
             }
-            return Document::login().error(error).render(views).await;
+            return Document::login()
+                .error(error)
+                .render(views, Format::Html(None))
+                .await;
         }
     };
     let csrf = random_id()
@@ -343,15 +372,14 @@ async fn sign_in(
 }
 
 enum Outcome {
-    Redirect(String),
+    Saved(Selection),
     Display(Document),
-    Logout,
 }
 
-fn save(db: &mut Database, owner: Owner, op: &str, fields: Fields) -> Result<Outcome> {
+fn save(db: &mut Database, user: Account, op: &str, fields: Fields) -> Result<Outcome> {
     // A search can contain a guest's email. Keep it out of URLs and receipts.
     if op == "find" {
-        if !owner.user.organizer() {
+        if !user.organizer() {
             return Err(LOCAL);
         }
         if fields.id == 0 || fields.search.chars().count() > 200 {
@@ -362,7 +390,7 @@ fn save(db: &mut Database, owner: Owner, op: &str, fields: Fields) -> Result<Out
             id: fields.id,
             ..Selection::default()
         };
-        let mut document = Document::workspace(db, owner, selection);
+        let mut document = Document::workspace(db, user, selection);
         document.board.as_mut().ok_or(BUSY)?["search"] = Value::String(fields.search);
         return Ok(Outcome::Display(document));
     }
@@ -403,7 +431,7 @@ fn save(db: &mut Database, owner: Owner, op: &str, fields: Fields) -> Result<Out
         _ => return Err(MISSING),
     };
     let selected = match op {
-        "checkin" | "undo" => db.store.current.snapshot(owner.user)["value"]["tickets"]
+        "checkin" | "undo" => db.store.current.snapshot(user)["value"]["tickets"]
             .as_array()
             .and_then(|items| items.iter().find(|t| t["id"] == id))
             .and_then(|ticket| ticket["session"].as_u64())
@@ -416,7 +444,7 @@ fn save(db: &mut Database, owner: Owner, op: &str, fields: Fields) -> Result<Out
         id: selected,
         ..Selection::default()
     };
-    if !selection.allowed(owner.user) {
+    if !selection.allowed(user) {
         return Err(Error(
             403,
             "forbidden",
@@ -433,7 +461,7 @@ fn save(db: &mut Database, owner: Owner, op: &str, fields: Fields) -> Result<Out
         command: cmd,
     };
     let previous = db.store.current.cursor;
-    match db.store.commit(owner.user, commit) {
+    match db.store.commit(user, commit) {
         Ok(snapshot) => {
             // The id on a tickets URL opens a cancellation confirmation.
             // It must come from an explicit link, never from a session ID.
@@ -449,13 +477,15 @@ fn save(db: &mut Database, owner: Owner, op: &str, fields: Fields) -> Result<Out
             } else {
                 selected
             };
-            let query = format!("page={destination}&id={selected}&message={message}");
-            let url = format!("/desk?{query}");
-            db.notices.record(owner, query);
-            Ok(Outcome::Redirect(url))
+            Ok(Outcome::Saved(Selection {
+                page: destination.into(),
+                id: selected,
+                message: message.into(),
+                ..Selection::default()
+            }))
         }
         Err(error) => {
-            let mut document = Document::workspace(db, owner, selection).error(error);
+            let mut document = Document::workspace(db, user, selection).error(error);
             if let (Some(board), Some(submitted)) = (&mut document.board, submitted) {
                 board["submitted"] = submitted;
             }
@@ -473,6 +503,11 @@ async fn submit(
     RawQuery(query): RawQuery,
     body: std::result::Result<RawForm, axum::extract::rejection::RawFormRejection>,
 ) -> Result<Response> {
+    enum BrowserAction {
+        Redirect(String),
+        Display(Document, Owner),
+        Logout,
+    }
     if query.is_some()
         || headers
             .get(header::ORIGIN)
@@ -503,17 +538,32 @@ async fn submit(
         }
         if op == "logout" {
             db.pages.remove(&token);
-            return Ok(Outcome::Logout);
+            return Ok(BrowserAction::Logout);
         }
-        save(&mut db, owner, &op, fields)
+        match save(&mut db, owner.user, &op, fields)? {
+            Outcome::Display(document) => Ok(BrowserAction::Display(document, owner)),
+            Outcome::Saved(s) => {
+                let query = format!("page={}&id={}&message={}", s.page, s.id, s.message);
+                let url = format!("/desk?{query}");
+                db.notices.record(owner, query);
+                Ok(BrowserAction::Redirect(url))
+            }
+        }
     })
     .await
     .map_err(|_| BUSY)?;
     match action {
-        Err(Error(401, _, _)) => Document::login().error(LOGIN).render(views).await,
+        Err(Error(401, _, _)) => {
+            Document::login()
+                .error(LOGIN)
+                .render(views, Format::Html(None))
+                .await
+        }
         Err(error) => Err(error),
-        Ok(Outcome::Display(document)) => document.render(views).await,
-        Ok(Outcome::Logout) => views.redirect(None),
-        Ok(Outcome::Redirect(url)) => Ok(Redirect::to(&url).into_response()),
+        Ok(BrowserAction::Display(document, owner)) => {
+            document.render(views, Format::Html(Some(owner))).await
+        }
+        Ok(BrowserAction::Logout) => views.redirect(None),
+        Ok(BrowserAction::Redirect(url)) => Ok(Redirect::to(&url).into_response()),
     }
 }

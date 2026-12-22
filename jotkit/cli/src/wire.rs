@@ -29,6 +29,8 @@ pub struct Config {
     lists: Vec<String>,
     edits: Vec<String>,
     fields: BTreeMap<String, Field>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    server_views: Option<ServerViews>,
     title: String,
     symbol: String,
     subtitle: String,
@@ -37,6 +39,32 @@ pub struct Config {
     accounts: Vec<Account>,
     #[serde(default)]
     symbols: BTreeMap<String, String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ServerViews {
+    root: String,
+    actions: Vec<String>,
+    inputs: Vec<String>,
+}
+
+impl ServerViews {
+    fn valid(&self) -> bool {
+        self.root.strip_prefix('/').is_some_and(key)
+            && unique(&self.actions)
+            && unique(&self.inputs)
+            && !self
+                .actions
+                .iter()
+                .any(|a| matches!(a.as_str(), "login" | "logout"))
+            && !self.inputs.iter().any(|a| {
+                matches!(
+                    a.as_str(),
+                    "password" | "account" | "csrf" | "request" | "version" | "id"
+                )
+            })
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -78,6 +106,9 @@ const ORIGIN_ERROR: &str = "Use an HTTPS wire origin like https://example.org:44
 pub fn parse(value: &Value) -> std::result::Result<Config, String> {
     let w: Config =
         serde_json::from_value(value.clone()).map_err(|e| format!("Invalid wire settings. {e}"))?;
+    if w.server_views.as_ref().is_some_and(|v| !v.valid()) {
+        return Err("Use a single path like /screens and distinct approved actions and input names in wire.serverViews. The app manages authentication and request IDs.".into());
+    }
     if w.transport == "https-v1" {
         if !w.origin.as_deref().is_some_and(origin_valid) {
             return Err(ORIGIN_ERROR.into());
@@ -231,6 +262,33 @@ pub fn configure(project: &mut Project, opts: &Options) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn screen_capabilities_are_local_and_restricted() {
+        let mut views = ServerViews {
+            root: "/desk".into(),
+            actions: vec!["book".into()],
+            inputs: vec!["name".into()],
+        };
+        assert!(views.valid());
+        for path in [
+            "//elsewhere",
+            "https://other.test",
+            "/../",
+            "/root?x",
+            "/%2f",
+        ] {
+            views.root = path.into();
+            assert!(!views.valid());
+        }
+        views.root = "/desk".into();
+        views.actions.push("book".into());
+        assert!(!views.valid());
+        views.actions = vec!["login".into()];
+        assert!(!views.valid());
+        views.actions.clear();
+        views.inputs.push("password".into());
+        assert!(!views.valid());
+    }
     #[test]
     fn remote_only_accepts_exact_https_authorities() {
         for good in [

@@ -67,6 +67,10 @@ jot build . --target ios-sim-app --release --wire-policy policy.rs
 
 The server and web build are described in the [Fieldday guide](../../examples/fieldday/live/README.md). The native build produces `build/ios-sim-app/JotApp.app`. The same command with `--target ios-project` generates a device project. The loopback transport shares the Mac server only in Simulator. A physical iPhone would address itself.
 
+### Live layouts
+
+[Native server views](SERVER-VIEWS.md) let an authenticated JotWire workspace use data-only Jot 0.6 screens. Fieldday has two layouts and an end-to-end switch test. The bundled app still handles offline work.
+
 ### Adapter contract
 
 - `wire.transport` selects `loopback-demo-v1` or `https-v1`. Demo profiles are publicly selectable on loopback and use `port` and `portVariable`. For password sign-in, replace those two fields with `origin: "https://events.example.org"` and set `transport: "https-v1"`. Alternatively supply `--wire-origin https://events.example.org` with `--wire-policy` for this build. See the [phone setup](../../examples/fieldday/live/README.md#connect-a-phone-and-browser-over-https).

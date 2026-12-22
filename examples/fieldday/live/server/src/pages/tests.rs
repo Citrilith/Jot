@@ -9,6 +9,8 @@ use axum::{
 use std::fs;
 use tower::ServiceExt;
 
+mod native;
+
 const HOST: &str = "127.0.0.1:12345";
 
 struct Fixture {
@@ -40,11 +42,13 @@ impl Fixture {
         let root = root.canonicalize().unwrap();
         let site = root.join("site");
         fs::create_dir(&site).unwrap();
-        let views = directory(
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../views"),
-            &site,
-        )
-        .unwrap();
+        let views = root.join("views");
+        fs::create_dir(&views).unwrap();
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../views");
+        for file in ["page.jot", "page.css"] {
+            fs::copy(source.join(file), views.join(file)).unwrap();
+        }
+        let views = directory(views, &site).unwrap();
         let path = root.join("event.json");
         let addr = HOST.parse().unwrap();
         let (policy, store, passwords) = if https {

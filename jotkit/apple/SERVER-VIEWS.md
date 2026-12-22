@@ -1,0 +1,52 @@
+# Native server views for JotWire
+
+This experimental host renders resolved Jot 0.6 elements as SwiftUI controls. The server can change the order, nesting, labels, styling, navigation, forms and displayed data while the user stays signed in. It cannot download new executable behavior. New device integrations, input capabilities and privileged actions require an app update. This preview has its own envelope and leaves the [0.5 protocol](../../spec/PROTOCOL.md) unchanged.
+
+## Enable a workspace
+
+Add a capability declaration inside the app's existing `# wire` block. [Fieldday](../../examples/fieldday/live/README.md#change-both-layouts-during-a-session) has a complete example.
+
+~~~jd
+# serverViews
+  root: "/desk"
+  > actions | book | cancel
+  > inputs | name | email
+~~~
+
+The root is a single local path segment. The compiler limits input and action names to simple identifiers. The local sign-in UI, configured origin, TLS policy, session, credential storage, sign-out confirmation and fallback controls remain under app control. Only enable views for a trusted first-party service. Labels and requests for information still depend on that service.
+
+## Server contract
+
+1. A successful JotWire login can advertise `"serverViews": 1`. Both sides must opt in. Omit this field to keep the bundled app. Pending offline work takes priority.
+2. The native host sends authorized `GET /view` with `JOTL-Accept: 0.6`. A link to `/desk?page=tickets` becomes `GET /view?page=tickets`. Only the root and simple query pairs are accepted. Avoid secrets and personal details in link URLs.
+3. Return a JSON response with status 200, `JOTL-Version: 0.6` and `Cache-Control: no-store`. Supply the canonical path, a 64-character lowercase hexadecimal layout revision, an object of styles and a resolved document. The revision identifies the layout and can stay unchanged as data changes.
+4. A form with `on.submit=@post("/desk/book", 1, 0)` sends a bearer-authenticated `POST /view` with the logical path, integer `id`, integer `version`, 48-hex `request` and a `fields` object of named string values. Only an explicit submit button can send it. The host intercepts `/desk/logout`. The server must verify identity, role, operation, fields and current record version for every submission. Persist the request ID and payload with the mutation so retrying a lost response is safe.
+5. Return the next screen in the same envelope. For validation errors or conflicts, include the submitted values and `"keepInput": true`. For a private search result use `"transient": true` to prevent automatic GETs from replacing it. Authentication expiry returns HTTP 401, which retires the session.
+
+A minimal response looks like this.
+
+~~~json
+{
+  "version": 1,
+  "path": "/desk",
+  "revision": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "styles": {
+    "page": {"background": "#F7F6EE", "foreground": "#211D31"},
+    "poster": {"padding": 18, "radius": 12, "background": "#C4B7FC"}
+  },
+  "document": {
+    "jotl": "0.6",
+    "children": [
+      {"tag": "heading", "variant": "1", "attrs": {"part": "poster"}, "content": ["Common Ground"]}
+    ]
+  }
+}
+~~~
+
+## Rendering and recovery
+
+[JotRemotePage](JotRemotePage.swift) checks the envelope, routes, form actions, fields, tree depth, item counts and style values. The native response cap is 512 KiB. Keep expanded pages below 2,048 nodes including text, with fewer than 32 nested levels. Prefer paging for large collections. [JotRemoteView](JotRemoteView.swift) supports semantic containers, headings, text, links, forms, submit buttons and text, email, textarea and select fields. Tags such as grid use native stacks. This profile does not implement CSS, arbitrary scripts, web views or downloaded JotScript.
+
+The optional `native.json` file maps part names to style objects. The `page` entry sets the canvas. Colors use `#RRGGBB` for `background` and `foreground`. Integer `padding`, `gap` and `radius` range from 0 to 40. Type supports `size` from 10 to 54, `design` of default, serif, rounded or monospaced, and `weight` of regular, medium, bold or heavy. Set `axis` to column or row. Rows wrap to fit.
+
+The active app polls about every three seconds. Service implementations should treat `JotWire-Poll: 1` as passive traffic so it cannot extend idle sessions. A failed or unsupported response keeps the previous valid screen in memory. Navigation and edits supersede outstanding polls. Retry repeats an uncertain submission with the same request ID while the session remains alive. Live forms require connectivity and do not have a durable outbox. Switch to the built-in workspace for offline editing. In [Fieldday](../../examples/fieldday/live/server/src/pages/native.rs), the same permissions and version checks apply to the HTML forms and the phone.

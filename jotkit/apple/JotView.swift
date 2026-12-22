@@ -989,7 +989,10 @@ struct JotFlow: Layout {
                 proposal = .init(width: width, height: nil)
                 size = item.sizeThatFits(proposal)
             }
-            if !line.sizes.isEmpty && line.width + gap + size.width > width {
+            // SwiftUI snaps the measured row to the display grid before
+            // placement. A fractional point of rounding must not create
+            // another line after the parent has reserved a single row.
+            if !line.sizes.isEmpty && line.width + gap + size.width > width + 0.5 {
                 lines.append(line)
                 line = Line()
             }

@@ -68,6 +68,8 @@ fn random_id() -> io::Result<String> {
 
 struct StateData {
     site: PathBuf,
+    #[cfg(feature = "server-ui")]
+    server_views: bool,
     passwords: Option<Arc<auth::Passwords>>,
     db: Mutex<Database>,
 }
@@ -149,6 +151,10 @@ async fn login(State(app): State<App>, peer: Peer, body: Body<Login>) -> Result<
     if app.passwords.is_some() {
         reply["expiresInSeconds"] = json!(auth::LIFETIME.as_secs());
         reply["idleSeconds"] = json!(auth::IDLE.as_secs());
+    }
+    #[cfg(feature = "server-ui")]
+    if app.server_views {
+        reply["serverViews"] = json!(1);
     }
     Ok(Json(reply).into_response())
 }
@@ -294,6 +300,8 @@ fn router_with_views(
 
     let app = Arc::new(StateData {
         site,
+        #[cfg(feature = "server-ui")]
+        server_views: views.is_some(),
         passwords: passwords.map(Arc::new),
         db: Mutex::new(Database {
             sessions: auth::Sessions::new(remote),

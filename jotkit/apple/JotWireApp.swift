@@ -120,8 +120,25 @@ private struct JotWireWorkspace: View {
     let screen: JotSession
     let navigation: JotNavigation?
     @State private var confirmRemoval = false
+    @State private var builtIn = false
 
     var body: some View {
+        Group {
+            if let remote = client.remote, !builtIn, !client.paused, !client.hasWork {
+                JotRemoteWorkspace(session: remote, fallback: {
+                    remote.dirty = false
+                    builtIn = true
+                }, signOut: {
+                    if client.screen === screen { client.signOut() }
+                })
+            } else {
+                bundled
+            }
+        }
+        .onAppear { if client.hasWork || client.paused { builtIn = true } }
+    }
+
+    private var bundled: some View {
         VStack(spacing: 0) {
             Group {
                 if let navigation {
@@ -143,6 +160,12 @@ private struct JotWireWorkspace: View {
                 Text(client.notice).font(.callout).foregroundStyle(.orange).padding(8)
             }
             HStack(spacing: 12) {
+                if let session = client.remote, !client.paused, !client.hasWork {
+                    Button("Live view", systemImage: "globe") {
+                        builtIn = false
+                        if session.page != nil { Task { await session.load() } }
+                    }.labelStyle(.iconOnly).disabled(client.sending)
+                }
                 Label(client.name, systemImage: "person.crop.circle").font(.subheadline.bold())
                 Spacer(minLength: 1)
                 HStack(spacing: 5) {

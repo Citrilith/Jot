@@ -209,8 +209,9 @@ pub(super) fn document(doc: &Value, style: &str, csrf: &str) -> Result<String> {
     if doc["jotl"] != "0.6" || style.contains('<') {
         return Err(BUSY);
     }
+    let title = esc(doc["meta"]["title"].as_str().unwrap_or("Fieldday"));
     let mut out = format!(
-        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fieldday · Common Ground</title><style>{style}</style></head><body>"#
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title><style>{style}</style></head><body>"#
     );
     for item in doc["children"].as_array().ok_or(BUSY)? {
         node(&mut out, item, csrf, false, false, 0)?;

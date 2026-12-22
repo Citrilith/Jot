@@ -85,6 +85,7 @@ jobs:
           node_modules/.bin/esbuild jotkit/server-views/compiler.ts --bundle --platform=browser --format=iife --minify --outfile="$RUNNER_TEMP/jot-server-views.js"
           export JOT_SERVER_VIEWS_BUNDLE="$RUNNER_TEMP/jot-server-views.js"
           jot check examples/fieldday/live/views/page.jot --deny-warnings
+          jot check examples/fieldday/live/views/afterhours/page.jot --deny-warnings
           cargo test --locked --manifest-path jotkit/server-views/Cargo.toml
           cargo test --locked --manifest-path examples/fieldday/live/server/Cargo.toml --features server-ui
           python3 examples/fieldday/live/build.py --offline

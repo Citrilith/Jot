@@ -23,6 +23,11 @@ struct JotWireConfiguration: Decodable, Sendable {
     let symbols: [String: String]
     let accounts: [Account]
     let fields: [String: Field]
+    struct ServerViews: Decodable, Sendable {
+        let root: String
+        let actions, inputs: [String]
+    }
+    let serverViews: ServerViews?
 
     static func load() throws -> Self {
         #if os(macOS)

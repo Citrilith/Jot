@@ -12,6 +12,7 @@ import os
 import platform
 import secrets
 import select
+import shutil
 import socket
 import subprocess
 import sys
@@ -29,19 +30,22 @@ tests = Path(__file__).resolve().parent
 kit = tests.parents[1]
 live = kit.parent / "examples/fieldday/live"
 build = live / "build"
-server = build / "fieldday-server"
+server = Path(os.getenv("FIELDDAY_SERVER", build / "fieldday-server")).resolve()
+views = sys.argv[1:] == ["--views"]
 library = Path(os.getenv("CARGO_TARGET_DIR", build / "target")).resolve() / "debug/libjot_main.a"
 host = "127.0.0.1"
 
 
 def compile_client():
-    sources = ["JotModel", "JotStorage", "JotWireStore", "JotWireConfiguration", "JotWireClient"]
+    sources = ["JotModel", "JotStorage", "JotWireStore", "JotWireConfiguration", "JotWireClient", "JotRemotePage"]
+    if views:
+        sources.append("JotRemoteView")
     subprocess.run([
         "xcrun", "--sdk", "macosx", "swiftc", "-target", platform.machine() + "-apple-macosx14.0",
         "-swift-version", "6", "-warnings-as-errors", "-parse-as-library",
         "-import-objc-header", kit / "host/jotkit.h",
         *(kit / "apple" / (name + ".swift") for name in sources),
-        tests / "remoteJourney.swift", library, "-o", "journey",
+        tests / ("liveViewsJourney.swift" if views else "remoteJourney.swift"), library, "-o", "journey",
     ], check=True, timeout=120)
 
 
@@ -70,6 +74,26 @@ def board():
 def round_trip(config, origin, spki, passwords):
     # Do not pass the other organizer's password to either client.
     env = {k: v for k, v in os.environ.items() if not k.startswith("FIELDDAY_")}
+    if views:
+        before = board()
+        with running("node", tests / "liveViewsPeer.cjs",
+                     env=dict(env, FIELDDAY_TEST_ROOT=str(Path.cwd()), FIELDDAY_TEST_ORIGIN=origin,
+                              FIELDDAY_TEST_GUEST=passwords["mira"], FIELDDAY_SPKI=spki)) as peer:
+            deadline = time.monotonic() + 25
+            while board()["cursor"] == 1:
+                if peer.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("No reservation arrived from the browser")
+                time.sleep(0.1)
+            subprocess.run(["./journey"], timeout=35, check=True,
+                           env=dict(env, JOT_WIRE_CONFIG=str(config), FIELDDAY_TEST_ORIGIN=origin,
+                                    FIELDDAY_TEST_EVENT=before["event"], FIELDDAY_TEST_PASSWORD=passwords["studio"]))
+            if peer.wait(timeout=20):
+                raise RuntimeError("Browser did not observe the two transitions")
+        after = board()
+        owners = sorted(key.split("/", 1)[0] for key in after["receipts"])
+        if after["event"] != before["event"] or after["cursor"] != 4 or owners != ["Mira", "Studio", "Studio"]:
+            raise RuntimeError("Expected one reservation, one check-in and one undo")
+        return
     browser = dict(env, FIELDDAY_URL=origin + "/", FIELDDAY_SPKI=spki,
                    FIELDDAY_PASSWORD=passwords["desk"])
     subprocess.run(["node", live / "tests/remote.cjs"], check=True, timeout=120,
@@ -105,7 +129,7 @@ def round_trip(config, origin, spki, passwords):
 
 
 def main():
-    schema = build / "ios-sim-app/JotApp.app/JotWire.json"
+    schema = Path(os.getenv("FIELDDAY_SCHEMA", build / "ios-sim-app/JotApp.app/JotWire.json")).resolve()
     if not all(path.is_file() for path in (schema, server, library, build / "public/fieldday.wasm")):
         raise SystemExit("Run Fieldday build.py, ios/build.sh and ios/check.sh with the same CARGO_TARGET_DIR first.")
     compile_client()
@@ -126,7 +150,11 @@ def main():
     config = Path("JotWire.json").resolve()
     config.write_text(json.dumps(dict(json.loads(schema.read_text()), transport="https-v1",
                                       origin=origin, caCertificate=ca, port=0, portVariable="")))
+    if views:
+        shutil.copytree(live / "views", "views")
+        Path("views/edition.txt").unlink(missing_ok=True)
     with running(server, "--site", build / "public", "--data", "event.json", "--listen", listen,
+                 *(["--views", "views"] if views else []),
                  "--origin", origin, "--tls-cert", "leaf.crt", "--tls-key", "leaf.key",
                  "--auth-file", "accounts.json", stdout=subprocess.PIPE) as service:
         if (not select.select([service.stdout], [], [], 10)[0]

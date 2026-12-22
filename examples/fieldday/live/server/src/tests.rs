@@ -433,6 +433,20 @@ async fn race_last_seat_has_one_winner_and_one_visible_revision() {
 }
 
 #[tokio::test]
+async fn no_template_directory_keeps_the_compiled_client_contract() {
+    let folder = Fixture::new();
+    let app = folder.app();
+    let (status, login) = call(&app, "/login", "", Some(json!({"account":"mira"}))).await;
+    assert_eq!(status, 200);
+    assert!(login.get("serverViews").is_none());
+    let token = login["token"].as_str().unwrap();
+    assert_eq!(call(&app, "/snapshot", token, None).await.0, 200);
+    for path in ["/desk", "/view"] {
+        assert_eq!(call(&app, path, token, None).await.0, 404);
+    }
+}
+
+#[tokio::test]
 async fn private_roles_are_derived_from_revocable_sessions() {
     let folder = Fixture::new();
     let app = folder.app();
