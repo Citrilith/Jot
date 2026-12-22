@@ -1,5 +1,7 @@
 // Real SwiftUI interaction, using a booted disposable simulator only.
 // Never open Simulator.app or direct keyboard events at the user's desktop.
+// Pass --gatehouse for the door-list journey. FIELDDAY_USE_INSTALLED=1
+// requires the existing app on the simulator to match JOT_APP.
 const assert = require('node:assert/strict')
 const {execFileSync,spawn} = require('node:child_process')
 const {once} = require('node:events')
@@ -69,6 +71,68 @@ async function capture(title,first,name) {
     'Root should have no duplicate account actions or bottom controls')
   shot(name)
 }
+
+async function tapContent(match,label) {
+  // Scroll the isolated app until its content is clear of the system bars.
+  // Never retry a tap that could have committed a check-in.
+  for(let i=0;i<6;i++) {
+    const node = await find(match,label)
+    const {width,height} = controls()[0].frame
+    const y = mid(node)
+    const lower = y>=Math.min(height-65,880)
+    if(y>120 && !lower) return press(node,label)
+    const x = String(Math.round(width/2))
+    axe('swipe','--start-x',x,'--start-y',String(Math.round(height*(lower ? 0.75 : 0.3))),
+      '--end-x',x,'--end-y',String(Math.round(height*(lower ? 0.36 : 0.69))),'--duration','0.5')
+    await sleep(600)
+  }
+  throw Error('Cannot scroll to '+label)
+}
+
+async function gatehouse(selector,data) {
+  const state = ()=>JSON.parse(fs.readFileSync(data,'utf8'))
+  const before = state()
+  const guest = before.tickets.find(t=>t.session===1 && !t.inside)
+  assert.ok(guest)
+  const tally = count=>find(n=>n.AXLabel===count+' of 2 checked in','attendance '+count)
+  const guestAction = label=>tapContent((n,index,nodes)=>{
+    if(n.type!=='Button' || n.AXLabel!==label) return false
+    // Both tickets may have an Undo button. Target the guest just admitted.
+    const name = nodes.slice(0,index).reverse().find(row=>before.tickets.some(t=>t.name===row.AXLabel))
+    return name?.AXLabel===guest.name
+  },label+' for '+guest.name)
+  fs.writeFileSync(selector,'gatehouse')
+  await wait('StaticText','Update available')
+  await wait('Heading','Common Ground')
+  assert.ok(!controls().some(n=>n.AXLabel==='Gatehouse'))
+  await tap('Button','Update')
+  await wait('Heading','Gatehouse')
+  await wait('Heading','Riverfront photo walk')
+  await tally(1)
+  await find(shortcut('Navigation menu'),'native navigation menu')
+  shot('gatehouse')
+  await tapContent(n=>n.type==='Link' && n.AXLabel==='Guest list','first guest list')
+  await titleBar('Event desk')
+  await find(back,'system Back on the guest list')
+  await wait('Heading','Expected')
+  await wait('Heading','Checked in')
+  await tally(1)
+  shot('door')
+  assert.deepEqual(state(),before,'Opening the new UI must not mutate the event')
+  await guestAction('Check in')
+  await tally(2)
+  assert.equal(state().tickets.find(t=>t.id===guest.id).inside,true)
+  await guestAction('Undo check-in')
+  await tally(1)
+  await goBack()
+  await wait('Heading','Gatehouse')
+  await tally(1)
+  const after = state()
+  assert.equal(after.cursor,before.cursor+2)
+  assert.deepEqual(after.tickets,before.tickets)
+  console.log('PASS Gatehouse offered, accepted and used for check-in, undo and native Back in one launch.')
+}
+
 async function runTest() {
   const devices = JSON.parse(sim('list','devices','--json')).devices
   assert.ok(Object.values(devices).flat().some(d=>d.udid===id && d.state==='Booted' &&
@@ -89,12 +153,24 @@ async function runTest() {
       server.stdout.once('data',b=>resolve(new URL(String(b).trim())))
     })
     assert.equal(url.hostname,'127.0.0.1')
-    sim('install',id,process.env.JOT_APP || path.join(live,'build/ios-sim-app/JotApp.app'))
+    const app = process.env.JOT_APP || path.join(live,'build/ios-sim-app/JotApp.app')
+    if(process.env.FIELDDAY_USE_INSTALLED==='1') {
+      const installed = sim('get_app_container',id,bundle,'app').trim()
+      for(const file of ['JotApp','JotWire.json','JotNavigation.json']) {
+        assert.ok(fs.readFileSync(path.join(app,file)).equals(fs.readFileSync(path.join(installed,file))),
+          'Installed app differs from JOT_APP in '+file)
+      }
+      console.log('Verified installed simulator build. Skipped installation.')
+    } else sim('install',id,app)
     run('xcrun',['simctl','launch','--terminate-running-process',id,bundle],{SIMCTL_CHILD_FIELDDAY_PORT:url.port})
     launched = true
     await sleep(1300)
     await tap('Button','Studio, Event desk')
     await capture('Common Ground','Riverfront photo walk','day')
+    if(process.argv.includes('--gatehouse')) {
+      await gatehouse(selector,path.join(dir,'event.json'))
+      return
+    }
     await tap('RadioButton','Music')
     await wait('Heading','Sunset acoustic set')
     await sleep(300)

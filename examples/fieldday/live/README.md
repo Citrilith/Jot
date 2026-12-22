@@ -50,7 +50,7 @@ printf 'afterhours\n' > edition.next
 mv edition.next edition.txt
 ~~~
 
-The [Fieldday manifest](jotkit.jd) sets `updates: notify`. The active iPhone checks every three seconds. The current screen stays in place until you choose **Update**. Close **Update available** or let it time out and find **Update** again in the **Navigation menu** menu (•••).
+The [Fieldday manifest](jotkit.jd) sets `updates: notify`. The active iPhone checks every three seconds. The current screen stays in place until you choose **Update**. Close **Update available** or let it time out and find **Update** again in the **Navigation menu** (•••).
 
 Fieldday renders the server's Jot document as native controls. Organizers can choose **Work offline** from **Navigation menu** to edit cached sessions in a sheet. Choose **Reconnect**, resolve any pending changes, then tap **Done** to return to the same screen. A brief network outage keeps the last valid screen visible. Sign-in and offline editing ship with the app.
 
@@ -68,6 +68,23 @@ python3 ../../../jotkit/tests/fieldday/remoteRoundTrip.py --views
 ~~~
 
 This uses a temporary HTTPS service and two isolated credentials. It checks booking, check-in, a server layout switch, undo and restoration in one session per client. Separately, with the disposable simulator setup below, run `node tests/ios-views.cjs` for actual SwiftUI controls, error recovery, navigation and layout switching. Set `FIELDDAY_SHOTS` to an existing directory for captures.
+
+### Try a new workflow on the installed app
+
+[Gatehouse](views/gatehouse/page.jot) uses the same service and native capabilities to run an admission desk. Copy its directory into your private views folder, then select it using the same atomic change as above with `gatehouse` in place of `afterhours`.
+
+1. As Studio, accept **Update**. **Arrivals** shows the checked-in and booked counts for each session.
+2. Open **Guest list**. Choose **Check in** for an expected guest. Their name moves to **Checked in** and the total increases. **Undo check-in** moves them back. Search by ticket number, name or email to narrow the list.
+3. As Mira, open the same release. Guests see booking options and their own tickets. The server denies requests for the organizer roster.
+
+The new workflow combines existing event data, authorized actions and native controls. It ships as three files in `views/gatehouse/`. A new operation would need server support. A new native capability outside the installed app's allowed actions or controls would need an app update.
+
+For a disposable test, set `FIELDDAY_SERVER` as above. The iOS command expects an already running, isolated Fieldday simulator selected by `IPHONE`. Set `JOT_APP` if the matching simulator bundle is outside the default build directory. The test compares the installed executable and configuration files before it launches.
+
+~~~sh
+node tests/pages.cjs --gatehouse
+FIELDDAY_USE_INSTALLED=1 node tests/ios-views.cjs --gatehouse
+~~~
 
 ## Connect a phone and browser over HTTPS
 

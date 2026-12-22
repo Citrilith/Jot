@@ -1,5 +1,6 @@
 // Run with an SSR-enabled Fieldday server. Pass --confirm-layouts for the
-// update toast journey. Only disposable views and data change, with no scripts.
+// update toast journey or --gatehouse for a staff and guest feature rollout.
+// Only disposable views and data change, with no scripts.
 const assert = require('node:assert/strict')
 const {spawn} = require('node:child_process')
 const {createHash} = require('node:crypto')
@@ -64,12 +65,13 @@ async function submit(page, target, name) {
   return html(response)
 }
 
+const prompt = page => page.getByRole('status').filter({hasText:'Update available'})
+const choose = (page, name) => submit(page, form(page, 'layout'), name)
+const capture = async (page, name) => {
+  if (process.env.FIELDDAY_SHOTS) await page.screenshot({path:path.join(process.env.FIELDDAY_SHOTS,name+'.png')})
+}
+
 async function confirmUpdates({views, guest, staff, go, data}) {
-  const prompt = page => page.getByRole('status').filter({hasText:'Update available'})
-  const choose = (page, name) => submit(page, form(page, 'layout'), name)
-  const capture = async (page, name) => {
-    if (process.env.FIELDDAY_SHOTS) await page.screenshot({path:path.join(process.env.FIELDDAY_SHOTS,name+'.png')})
-  }
   // The earlier reservation and check-in changed data only.
   await go(guest, 'program&filter=Outdoors')
   assert.equal(await form(guest, 'layout').count(), 0)
@@ -126,8 +128,92 @@ async function confirmUpdates({views, guest, staff, go, data}) {
   console.log('Update toast passed with live event edits, dismissal, independent sessions and release changes.')
 }
 
+async function gatehouse({views, guest, staff, go, data, state, record, forTicket}) {
+  const selector = path.join(views, 'edition.txt')
+  const walk = page => page.locator('main article').filter({hasText:'Riverfront photo walk'})
+  const roster = walk(staff).getByRole('link', {name:'Guest list', exact:true})
+  const checkCount = async count => {
+    await go(staff, 'program')
+    const booked = state().tickets.filter(t => t.session === record.session)
+    assert.equal(booked.filter(t => t.inside).length, count)
+    assert.ok((await walk(staff).innerText()).includes(`${count} of ${booked.length} checked in`))
+    assert.equal(await prompt(staff).count(), 0)
+  }
+  const openRoster = async () => {
+    const [response] = await Promise.all([staff.waitForNavigation(), roster.click()])
+    await html(response)
+    assert.equal(new URL(staff.url()).searchParams.get('id'), String(record.session))
+  }
+  const checkRow = async inside => {
+    const heading = staff.getByRole('heading', {name:inside ? 'Checked in' : 'Expected', exact:true})
+    const action = forTicket(inside ? 'undo' : 'checkin')
+    const group = staff.locator('article > section').filter({has:heading})
+    const row = group.locator('.guest').filter({has:action})
+    assert.ok(await row.getByText(record.name, {exact:true}).isVisible())
+    assert.equal(await staff.getByText(record.name, {exact:true}).count(), 1)
+    assert.equal(await forTicket(inside ? 'checkin' : 'undo').count(), 0)
+    assert.equal(state().tickets.find(t => t.id === record.id).inside, inside)
+  }
+
+  const before = digest(data)
+  fs.writeFileSync(selector, 'gatehouse\n')
+  for (const page of [staff,guest]) {
+    await go(page, 'program')
+    assert.equal(await page.locator('h1').textContent(), 'Common Ground')
+    assert.ok(await prompt(page).isVisible())
+    await choose(page, 'Update')
+    assert.equal(await page.locator('h1').textContent(), 'Gatehouse')
+  }
+  assert.equal(await staff.locator('main article').count(), state().events.length)
+  await checkCount(2)
+  await capture(staff, 'gatehouse-program')
+  await capture(guest, 'gatehouse-guest')
+  const guestProgram = await guest.locator('main').innerText()
+  assert.doesNotMatch(guestProgram, /Guest list|\d+ of \d+ checked in|Cam Rose|Marin Chen/i)
+  assert.equal(await guest.locator('a[href*="page=organizer"],a[href*="page=edit"],a[href*="page=create"]').count(), 0)
+  assert.equal(await walk(guest).locator('a[href="/desk?page=reserve&id=1"]').count(), 1)
+  const link = await roster.getAttribute('href')
+  const denied = await guest.request.get(new URL(link, guest.url()).href)
+  assert.equal(denied.status(), 404)
+  assert.doesNotMatch(await denied.text(), /cam@example\.test|marin@example\.test/)
+  assert.equal(digest(data), before)
+
+  await openRoster()
+  await checkRow(true)
+  await submit(staff, forTicket('undo'), 'Undo check-in')
+  await checkRow(false)
+  await capture(staff, 'gatehouse-expected')
+  const lookup = form(staff, 'find')
+  for (const term of [record.email, 'missing@example.test']) {
+    await lookup.locator('[name=search]').fill(term)
+    await html(await post(staff, lookup))
+    const match = term === record.email
+    assert.deepEqual(await staff.locator('.roster h3').allTextContents(), match ? ['Search results'] : [])
+    assert.deepEqual(await staff.locator('.guest .person').allTextContents(), match ? [record.name] : [])
+    if (!match) assert.ok(await staff.getByText('No guests match that search.', {exact:true}).isVisible())
+  }
+  await checkCount(1)
+  await openRoster()
+  await submit(staff, forTicket('checkin'), 'Check in')
+  await checkRow(true)
+  await checkCount(2)
+
+  const updated = digest(data)
+  fs.unlinkSync(selector)
+  for (const page of [staff,guest]) {
+    await html(await page.reload())
+    assert.ok(await prompt(page).isVisible())
+    await choose(page, 'Update')
+    assert.equal(await page.locator('h1').textContent(), 'Common Ground')
+    assert.equal(await prompt(page).count(), 0)
+  }
+  assert.equal(digest(data), updated)
+  console.log('Gatehouse passed role checks, queue movement, live counts and rollback in both signed-in sessions.')
+}
+
 async function run() {
-  const confirm = process.argv.includes('--confirm-layouts')
+  const rollout = process.argv.includes('--gatehouse')
+  const confirm = rollout || process.argv.includes('--confirm-layouts')
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fieldday-ssr-'))
   const views = path.join(root, 'views')
   const template = path.join(views, 'page.jot')
@@ -213,7 +299,8 @@ async function run() {
     console.log('Server HTML handled sign-in, booking and check-in with scripts disabled in both browsers.')
 
     if (confirm) {
-      await confirmUpdates({views,guest,staff,go,data})
+      if (rollout) await gatehouse({views,guest,staff,go,data,state,record,forTicket})
+      else await confirmUpdates({views,guest,staff,go,data})
       assert.deepEqual(forbidden, [])
       assert.deepEqual(artifacts(), original)
       return
