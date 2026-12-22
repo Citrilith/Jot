@@ -12,29 +12,40 @@ assert.equal(url.hostname,'127.0.0.1')
 assert.ok(url.port && url.protocol === 'http:')
 const bundle = 'com.citrilith.fieldday'
 function run(cmd, args, env = {}) {
-  return execFileSync(cmd, args, {encoding:'utf8',timeout:30000,env:{...process.env,...env}})
+  return execFileSync(cmd, args, {encoding:'utf8',timeout:30000,maxBuffer:8*1024*1024,env:{...process.env,...env}})
 }
 const sim = (...args) => run('xcrun',['simctl',...args])
 const axe = (...args) => run(process.env.AXE || 'axe',[...args,'--udid',udid])
 function shot(name) {
   if (process.env.CITRUS_SHOTS) sim('io',udid,'screenshot',path.join(process.env.CITRUS_SHOTS,'ios-'+name+'.png'))
 }
-async function find(type, label) {
-  const deadline = Date.now()+15000
+function controls() {
+  const [tree] = JSON.parse(axe('describe-ui'))
+  const flatten = n => [n,...(n.children || []).flatMap(flatten)]
+  return tree?.AXLabel === 'Fieldday' ? flatten(tree) : []
+}
+async function find(type, label, condition = () => true) {
+  const deadline = Date.now()+16000
   while (Date.now()<deadline) {
-    const [tree] = JSON.parse(axe('describe-ui'))
-    function visit(n) {
-      if (n.type === type && n.AXLabel === label) return n
-      for (const child of n.children || []) {
-        const node = visit(child)
-        if (node) return node
-      }
-    }
-    const node = tree?.AXLabel === 'Fieldday' && visit(tree)
+    // AXe lists the underlying tab before the presented full-screen map.
+    // Both have zoom controls and the same booth IDs. Target the frontmost one.
+    const node = controls().findLast(n => n.type === type && n.AXLabel === label && condition(n))
     if (node) return node
-    await sleep(200)
+    await sleep(250)
   }
   throw Error('Missing '+type+' '+label)
+}
+async function currentTab(label) {
+  await find('RadioButton', label, n => Number(n.AXValue) === 1)
+  const nodes = controls()
+  const bar = nodes.find(n => n.AXLabel === 'Tab Bar')
+  assert.ok(bar && bar.frame.y > 500,'Expected the native bottom tab bar')
+  const tabs = nodes.filter(n => n.type === 'RadioButton' && n.frame.y >= bar.frame.y)
+  assert.deepEqual(tabs.map(n => n.AXLabel), ['Schedule','My plan','Tickets','Map','Expo'])
+  assert.ok(tabs.every(n => n.AXUniqueId),'Each tab needs a symbol')
+  assert.ok(!nodes.some(n => n.type === 'Link' && n.AXLabel === 'Expo'),'No duplicate inline navigation')
+  assert.ok(!nodes.some(n => n.type === 'Button' && n.frame.y < 108 && n.frame.x < 30),
+    'Switching tabs and map selections must not push a new level')
 }
 async function tap(type,label) {
   const {frame:{x,y,width,height},enabled} = await find(type,label)
@@ -61,35 +72,77 @@ async function main() {
     await page.getByRole('button',{name:'Reserve seat'}).click()
     const webTicket = (await page.locator('.pass .code').innerText()).trim()
     assert.equal(webTicket,'CC-00001','Use a fresh test server')
-    run('xcrun',['simctl','launch','--terminate-running-process',udid,bundle],{SIMCTL_CHILD_FIELDDAY_PORT:url.port,SIMCTL_CHILD_CITRUSCON_PORT:url.port})
-    launched = true
-    await sleep(1450)
-    if (picker) await tap('RadioButton','CitrusCon')
+    async function launch() {
+      run('xcrun',['simctl','launch','--terminate-running-process',udid,bundle],{
+        SIMCTL_CHILD_FIELDDAY_PORT:url.port,SIMCTL_CHILD_CITRUSCON_PORT:url.port})
+      launched = true
+      await sleep(1450)
+    }
+    await launch()
+    if (picker) {
+      await find('Heading','Choose event')
+      await tap('Button','Fieldday')
+      await find('StaticText','Common Ground')
+      await tap('Button','CitrusCon')
+      await find('StaticText','SEATTLE   /   AUG 21–22, 2027')
+      await launch()
+      await find('StaticText','SEATTLE   /   AUG 21–22, 2027')
+      assert.ok(!controls().some(n => n.AXLabel === 'Common Ground'))
+      shot('events')
+      console.log('PASS Switching events and restoring CitrusCon at sign-in after cold launch.')
+    }
     await tap('Button','Mira, Guest')
     await find('Heading','CitrusCon')
-    await find('Link','Expo')
-    await find('Link','Sat, Aug 21')
     if (picker) {
+      await currentTab('Schedule')
       await tap('Button','Play the CitrusCon arcade machine. Score 0')
       await find('Button','Play the CitrusCon arcade machine. Score 100')
       await tap('Button','Pause animation')
       await find('Button','Resume animation')
       shot('schedule')
-      await tap('Link','Tickets')
+      await tap('Button','Guide')
+      await find('Heading','Weekend guide')
+      await tap('RadioButton','My plan')
+      await currentTab('My plan')
+      await tap('RadioButton','Tickets')
+      await currentTab('Tickets')
       await tap('Button','Mira’s CitrusCon weekend fan badge. Demo only. Flip badge.')
       await find('Button','Side quest. Find the arcade on Schedule. Can you score 500 points? Flip badge.')
       shot('quest')
-      await tap('Link','Expo')
+      await tap('RadioButton','Map')
+      await currentTab('Map')
+      await tap('Link','Tabletop Hall')
+      await find('Heading','Tabletop Hall')
+      await tap('RadioButton','Level 2')
+      await find('Heading','The Forge')
+      await currentTab('Map')
+      shot('venue')
+      console.log('PASS Native tabs, Guide, room and floor changes without pushing another page.')
+      await tap('RadioButton','Expo')
+      await currentTab('Expo')
       await find('Button','A01 · Vellum & Vale')
-      await find('Button','Zoom in')
       shot('expo')
       await tap('Button','Open full screen map')
+      await find('Button','Close map')
+      const label = '101 · Orchard Arcade'
+      const initial = await find('Button',label)
       await tap('Button','Zoom in')
+      const zoomed = await find('Button',label, n => n.frame.width > initial.frame.width*1.8)
+      await tap('Button',label)
+      await find('Button',label, n => n.AXUniqueId === 'atlas.selection')
+      const after = await find('Button',label, n => n.AXUniqueId === 'atlas.101')
+      for (const k of ['x','y','width','height']) {
+        assert.ok(Math.abs(zoomed.frame[k]-after.frame[k]) < 2, 'Preserve viewport '+k)
+      }
+      shot('booth')
       await tap('Button','Fit map')
       await tap('Button','Close map')
       await tap('Button','A02 · Moonlit Margins')
       await find('Heading','Moonlit Margins')
-      await tap('Link','Schedule')
+      await currentTab('Expo')
+      shot('selection')
+      console.log('PASS In-place inline and full-screen booth selection, preserving zoom and pan.')
+      await tap('RadioButton','Schedule')
       await find('Button','Play the CitrusCon arcade machine. Score 100')
     } else shot('schedule')
     await tap('Link','Inside AetherVale')
@@ -97,6 +150,7 @@ async function main() {
     shot('details')
     await tap('Button','Reserve seat')
     await find('StaticText',webTicket)
+    if (picker) await currentTab('Tickets')
     await find('StaticText','CC-00002')
     shot('tickets')
     await page.reload()

@@ -23,6 +23,14 @@ cfg.update(storage='citruscon',title='CitrusCon',symbol='gamecontroller.fill',
     detail='Your Citrilith Games fan weekend. Explore the Guild Faire, save sessions and reserve demo seats.',
     accounts=[a for a in cfg['accounts'] if a['id'] in ('rowan','mira') and not a['organizer']])
 assert len(cfg['accounts'])==2
-cfg['serverViews'].update(actions=['book','cancel','find'],inputs=['search'])
-nav.update(title='CitrusCon',root='Schedule',menuTitle='Convention',replace=['back','schedule'],menu=[])
+cfg['serverViews'].update(actions=['book','cancel','find'], inputs=['search'],
+    selectionParts=['zones','schedule'],
+    tabBar=dict(part='tabs', icons={
+        '/desk': 'calendar',
+        '/desk?page=plan': 'bookmark.fill',
+        '/desk?page=tickets': 'ticket.fill',
+        '/desk?page=map': 'map.fill',
+        '/desk?page=expo': 'storefront.fill',
+    }, shortcuts={'/desk?page=guide':'book.closed'}))
+nav.update(title='CitrusCon',root='Schedule',menuTitle='Convention',replace=['back','schedule','deck','categories'],menu=[])
 (args.host/'JotEvents.json').write_text(json.dumps([dict(config=cfg,navigation=nav)],indent=2)+'\n')

@@ -101,7 +101,7 @@ async function isolated(suite) {
     const address = new URL(line.toString().trim())
     assert.equal(address.hostname,'127.0.0.1')
     if (suite === 'protocol') await protocol(address.origin)
-    else execFileSync(process.execPath,[path.join(__dirname,suite+'.cjs'),address.origin],{stdio:'inherit',timeout:suite === 'ios-web' ? 210000 : 120000})
+    else execFileSync(process.execPath,[path.join(__dirname,suite+'.cjs'),address.origin],{stdio:'inherit',timeout:suite === 'ios-web' ? 300000 : 120000})
   } finally {
     if (child.exitCode == null && child.signalCode == null) {
       const done = once(child,'exit')

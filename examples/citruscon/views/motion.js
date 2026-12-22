@@ -125,11 +125,45 @@ async function update(url, form, focus) {
   }
 }
 
+// A venue is one destination. Keep the map, controls and scroll position
+// mounted as the guest explores. Only the newest response can change rooms.
+let roomRequest = 0
+async function selectRoom(link) {
+  const attempt = ++roomRequest
+  const target = link.href
+  const regions = ['.schedule','.floorplan','.rooms']
+  const controls = regions.map(name => main.querySelector(':scope > '+name))
+  const focus = link.closest('.schedule') ? '.schedule' : '.zones'
+  const details = controls[2]
+  details?.setAttribute('aria-busy','true')
+  try {
+    const res = await fetch(target,{signal:AbortSignal.timeout(8000)})
+    if (!res.ok || res.url !== target) throw Error()
+    const doc = new DOMParser().parseFromString(await res.text(),'text/html')
+    const next = regions.map(name => doc.querySelector('main > '+name))
+    if (!controls.every(Boolean) || !next.every(Boolean)) throw Error()
+    if (attempt !== roomRequest) return
+    const refocus = document.activeElement === link
+    reset()
+    details.setAttribute('aria-live','polite')
+    controls.forEach((node,i) => node.replaceChildren(...next[i].children))
+    history.replaceState(history.state,'',target)
+    const from = document.querySelector('.profile [name=from]')
+    if (from) from.value = location.pathname+location.search
+    if (refocus) main.querySelector(focus+' a[aria-current=page]')?.focus({preventScroll:true})
+  } catch {
+    if (attempt === roomRequest) location.assign(target)
+  } finally {
+    if (attempt === roomRequest) details?.removeAttribute('aria-busy')
+  }
+}
+
 if (window.fetch && window.AbortSignal?.timeout) {
   document.addEventListener('click', e => {
-    const link = e.target.closest('.deck a,.categories a')
+    const link = e.target.closest('.deck a,.categories a,.schedule a,.zones a')
     if (!link || e.defaultPrevented || e.button || e.altKey || e.shiftKey || e.metaKey || e.ctrlKey) return
     e.preventDefault()
+    if (link.closest('.schedule,.zones')) return selectRoom(link)
     update(link.href, null, link.closest('.deck') ? '.deck .active' : '.categories .active')
   })
   document.addEventListener('submit', e => {
