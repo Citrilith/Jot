@@ -166,7 +166,7 @@ Use `selectionParts` for named navigation groups such as room and floor choices.
 
 The HTTPS sign-in screen displays both native credential fields. The username is prefilled with the chosen account ID. AutoFill may fill both fields. A mismatch blocks submission until the user selects the correct profile or fixes the username. The password is cleared when submitting or changing profiles. The loopback guest demo has no credential fields.
 
-Apps distributed with a verified website should configure their own associated domain and website association file for domain-specific password suggestions. The local IP preview has no website association. The [Apple AutoFill workflow](https://developer.apple.com/documentation/security/about-the-password-autofill-workflow) describes how the OS and enabled credential provider choose suggestions.
+Set [`ios.associatedDomains`](../cli/README.md#password-autofill-and-associated-domains) in the project manifest to generate the iOS entitlement and the matching website association file. The app signs this setting at build time. Server views cannot change it. The local IP preview has no website association. The [Apple AutoFill workflow](https://developer.apple.com/documentation/security/about-the-password-autofill-workflow) describes how the OS and enabled credential provider choose suggestions.
 
 ### Multiple signed events
 

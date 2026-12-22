@@ -14,6 +14,28 @@ For the [multi-user Fieldday example](../../examples/fieldday/live), run `jot bu
 
 For a phone, use `jot build . -t ios-project --release --wire-policy policy.rs --wire-origin https://events.example.org`. This replaces the demo transport for that build only. The origin must have a lowercase host and optional nonzero port, without a trailing slash, credentials, query or fragment. System certificate trust is the default. For a private test server add `--wire-ca root.pem` with a single public CA certificate. Only this connection uses that CA. Neither flag loads a password. See [Fieldday HTTPS setup](../../examples/fieldday/live/README.md#connect-a-phone-and-browser-over-https).
 
+### Password AutoFill and Associated Domains
+
+JotKit can generate the iOS Associated Domains entitlement and the website's matching password association document. Add the following block under the root of `jotkit.jd`. Use the same keys in `jotkit.json` if that is your manifest.
+
+```jd
+  # ios
+    bundleId: "org.example.events"
+    appIdPrefix: "ABCDE12345"
+    > associatedDomains | "webcredentials:events.example.org"
+```
+
+Use the app's registered bundle identifier and replace the example prefix with the first component of Apple's signed `application-identifier`. This can differ from the team ID. For JotWire apps, omit `ios.bundleId` to inherit `wire.bundleId`. If you specify both, they must match. The Jot storage key `appId` is unrelated.
+
+Run `jot check .` and build the iOS project as above. Under `build/ios-project/JotAssociatedDomains/` you will find two generated files.
+
+* `JotApp.entitlements` is already connected to the target through `CODE_SIGN_ENTITLEMENTS`. Sign with a team and provisioning profile that [enable the Associated Domains capability](https://developer.apple.com/help/account/identifiers/enable-app-capabilities). Check that the signed app's identifier matches the one printed by Jot.
+* `website/.well-known/apple-app-site-association` contains the public app identifier. Serve it on each listed website over HTTPS as JSON without a redirect or sign-in. If the website has an existing file, merge the entry into `webcredentials.apps` and preserve other apps and services. Jot leaves publishing to the website owner. See [Apple's website verification guide](https://developer.apple.com/documentation/xcode/supporting-associated-domains).
+
+The current option supports exact lowercase DNS hosts with the `webcredentials:` service. List multiple hosts as separate array items. IPs, ports, wildcards, URLs, duplicates and other services fail validation. For a private development website, [Apple's developer mode](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.associated-domains) supports an explicit `?mode=developer` suffix with a development profile and a device opted into Associated Domains Development. Use the ordinary host for distribution.
+
+The domain list comes only from the local manifest. JotWire server updates and `--wire-origin` cannot add domains. Removing the `ios` block and rebuilding removes unmodified generated files and the generated signing setting. Keep website edits outside that generated folder. The simulator carries simulated entitlements. A signed phone and verified website are needed to test real password suggestions.
+
 ## Start a project
 
 Run `jot init` in your terminal. The wizard asks for a folder and a display name, offers templates and examples, then lists the files it will add. Press Enter to accept a default. Type `:quit` to cancel. You can enter a path beginning with `~/` at the folder prompt. If project files conflict, `jot init` lets you choose a different folder and keeps your project name and starter. Press Enter at that retry prompt to cancel. The CLI checks the generated entry and test structure. It leaves the server stopped until you run the printed command.

@@ -111,6 +111,10 @@ async function remote() {
     await signedOut()
     await tap('Organizer, Event desk')
     await see('Password')
+    const form = controls()
+    assert.ok(form.some(n => n.AXUniqueId === 'jot.login.username' && n.AXValue === 'desk'))
+    assert.ok(form.some(n => n.AXUniqueId === 'jot.login.password' && n.AXLabel === 'Password'))
+    console.log('PASS paired profile and password controls')
     async function submit(secret) {
       await tap('Password')
       execFileSync(process.env.AXE || 'axe', ['type','--stdin','--udid',id],

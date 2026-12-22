@@ -629,6 +629,93 @@ fn failed_replace_does_not_publish_or_consume_an_id() {
 }
 
 #[tokio::test]
+async fn apple_association_is_public_on_the_configured_https_host_only() {
+    let folder = Fixture::new();
+    let public = folder.0.join("public");
+    let directory = public.join(".well-known");
+    fs::create_dir_all(&directory).unwrap();
+    let credentials = folder.0.join("accounts.json");
+    let source = br#"{"desk":"desk testing phrase"}"#;
+    auth::provision(&credentials, source.as_slice(), supported).unwrap();
+    let app = router(
+        Policy::https("https://events.example.org", 443).unwrap(),
+        public.clone(),
+        Store::protected(folder.path()).unwrap(),
+        Some(auth::Passwords::load(&credentials, &public, supported).unwrap()),
+    );
+    // Apple's fetch has no session, Origin or credentials.
+    let request = |method: &str, host: &str| {
+        app.clone().oneshot(
+            Request::builder()
+                .method(method)
+                .uri("/.well-known/apple-app-site-association")
+                .header("host", host)
+                .body(HttpBody::empty())
+                .unwrap(),
+        )
+    };
+    let host = "events.example.org";
+    assert_eq!(request("GET", host).await.unwrap().status(), 404);
+    let doc = br#"{"webcredentials":{"apps":["ABC123DEF4.com.example.fieldday"]}}"#;
+    fs::write(directory.join("apple-app-site-association"), doc).unwrap();
+    for method in ["GET", "HEAD"] {
+        let response = request(method, host).await.unwrap();
+        assert_eq!(response.status(), 200);
+        assert_eq!(response.headers()["content-type"], "application/json");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+        assert!(!response.headers().contains_key("location"));
+        assert!(!response.headers().contains_key("set-cookie"));
+        let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
+        assert_eq!(
+            bytes.as_ref(),
+            if method == "GET" { doc.as_slice() } else { &[] }
+        );
+    }
+    assert_eq!(request("POST", host).await.unwrap().status(), 405);
+    assert_eq!(
+        request("GET", "other.example.org").await.unwrap().status(),
+        403
+    );
+}
+
+#[tokio::test]
+async fn apple_association_never_opens_other_hidden_files_or_links() {
+    use std::os::unix::fs::symlink;
+    let dir = Fixture::new();
+    let app = dir.app();
+    let path = "/.well-known/apple-app-site-association";
+    let directory = dir.0.join(".well-known");
+    let file = directory.join("apple-app-site-association");
+    fs::create_dir(&directory).unwrap();
+    fs::write(&file, "{}").unwrap();
+    fs::write(directory.join("private.js"), "{}").unwrap();
+    fs::write(directory.join("apple-app-site-association.json"), "{}").unwrap();
+    assert_eq!(call(&app, path, "", None).await.0, 200);
+    for alias in [
+        "/.well-known/private.js",
+        "/.well-known/apple-app-site-association.json",
+        "//.well-known/apple-app-site-association",
+        "/.well-known//apple-app-site-association",
+        "/%2ewell-known/apple-app-site-association",
+        "/.well-known/../.well-known/apple-app-site-association",
+    ] {
+        assert_eq!(call(&app, alias, "", None).await.0, 404, "{alias}");
+    }
+    let private = Fixture::new();
+    let other = private.0.join("apple-app-site-association");
+    fs::write(&other, "{}").unwrap();
+    fs::remove_file(&file).unwrap();
+    symlink(&other, &file).unwrap();
+    assert_eq!(call(&app, path, "", None).await.0, 404);
+    fs::remove_file(&file).unwrap();
+    fs::hard_link(&other, &file).unwrap();
+    assert_eq!(call(&app, path, "", None).await.0, 404);
+    fs::remove_dir_all(&directory).unwrap();
+    symlink(&private.0, &directory).unwrap();
+    assert_eq!(call(&app, path, "", None).await.0, 404);
+}
+
+#[tokio::test]
 async fn only_the_local_origin_and_known_static_assets_are_served() {
     let dir = Fixture::new();
     let app = dir.app();

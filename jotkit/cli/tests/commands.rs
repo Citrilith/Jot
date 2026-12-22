@@ -86,6 +86,29 @@ fn live_wire_requires_an_explicit_policy_and_validates_the_project_before_cargo(
     );
     w.write("jotkit.jd", &remote);
     w.run(&["check", "."], true);
+    let with_domains = format!(
+        "{remote}\n  # ios\n    appIdPrefix: \"ABCDE12345\"\n    > associatedDomains | \"webcredentials:fieldday.example.org\"\n"
+    );
+    w.write("jotkit.jd", &with_domains);
+    w.run(&["check", "."], true);
+    for bad in [
+        "webcredentials:127.0.0.1",
+        "https://events.example.org",
+        "webcredentials:fieldday.example.org:443",
+    ] {
+        w.write(
+            "jotkit.jd",
+            &with_domains.replace("webcredentials:fieldday.example.org", bad),
+        );
+        reject(&["check", "."], "ios.associatedDomains");
+    }
+    w.write("jotkit.jd", &with_domains.replace("ABCDE12345", "short"));
+    reject(&["check", "."], "ios.appIdPrefix");
+    w.write(
+        "jotkit.jd",
+        &format!("{with_domains}    bundleId: \"org.other.app\"\n"),
+    );
+    reject(&["check", "."], "wire.bundleId");
     for (before, after, expected) in [
         ("https://", "http://", "HTTPS wire origin"),
         (

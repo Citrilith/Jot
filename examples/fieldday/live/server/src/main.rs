@@ -227,11 +227,7 @@ async fn commit(
     .map_err(|_| BUSY)?
 }
 
-fn asset(root: &Path, uri: &Uri) -> Result<(PathBuf, &'static str)> {
-    let name = match uri.path() {
-        "/" => "index.html",
-        p => p.trim_start_matches('/'),
-    };
+fn asset_type(name: &str) -> Result<&'static str> {
     if !name
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b))
@@ -241,12 +237,26 @@ fn asset(root: &Path, uri: &Uri) -> Result<(PathBuf, &'static str)> {
     {
         return Err(MISSING);
     }
-    let content_type = match name.rsplit_once('.') {
+    Ok(match name.rsplit_once('.') {
         Some(("index", "html")) => "text/html; charset=utf-8",
         Some((_, "js" | "mjs")) => "text/javascript; charset=utf-8",
         Some((_, "css")) => "text/css; charset=utf-8",
         Some((_, "wasm")) => "application/wasm",
         _ => return Err(MISSING),
+    })
+}
+
+fn asset(root: &Path, uri: &Uri) -> Result<(PathBuf, &'static str)> {
+    let name = match uri.path() {
+        "/" => "index.html",
+        p => p.trim_start_matches('/'),
+    };
+    // Permit this single Apple association document without opening the
+    // rest of .well-known or relaxing the file and link checks below.
+    let content_type = if uri.path() == "/.well-known/apple-app-site-association" {
+        "application/json"
+    } else {
+        asset_type(name)?
     };
     let path = root.join(name);
     let metadata = path.symlink_metadata().map_err(|_| MISSING)?;

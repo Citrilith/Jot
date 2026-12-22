@@ -100,6 +100,10 @@ fn key(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
 }
 
+pub(crate) fn valid_bundle_id(id: &str) -> bool {
+    id.contains('.') && id.len() <= 155 && !id.contains('_') && id.split('.').all(key)
+}
+
 fn unique(keys: &[String]) -> bool {
     let mut known = BTreeSet::new();
     keys.iter().all(|s| key(s) && known.insert(s))
@@ -107,7 +111,7 @@ fn unique(keys: &[String]) -> bool {
 
 // Share the parser without linking the server's TLS stack into the CLI.
 #[path = "../../wire-server/src/origin.rs"]
-mod origin;
+pub(crate) mod origin;
 use origin::origin_valid;
 
 const ORIGIN_ERROR: &str = "Use an HTTPS wire origin like https://example.org:4433 with a lowercase host, no credentials, path, query or fragment.";
@@ -139,11 +143,7 @@ pub fn parse(value: &Value) -> std::result::Result<Config, String> {
     {
         return Err("Use wire.transport https-v1 with an origin, or loopback-demo-v1 with a nonzero port and portVariable ending in _PORT.".into());
     }
-    if !w.bundle_id.contains('.')
-        || w.bundle_id.len() > 155
-        || w.bundle_id.contains('_')
-        || !w.bundle_id.split('.').all(key)
-    {
+    if !valid_bundle_id(&w.bundle_id) {
         return Err("Use a dotted Apple bundle identifier for wire.bundleId.".into());
     }
     if !key(&w.screen)
@@ -268,6 +268,25 @@ pub fn configure(project: &mut Project, opts: &Options) -> Result<()> {
     Ok(())
 }
 
+/// The policy is explicitly trusted in the same way as compiling a local
+/// Rust crate. Do not discover or include Rust during check or web builds.
+pub fn policy(project: &Project, opts: &Options) -> Result<Option<String>> {
+    if !matches!(opts.target.as_str(), "ios-sim-app" | "ios-project") {
+        return Ok(None);
+    }
+    match (&project.wire, &opts.wire_policy) {
+        (None, None) => Ok(None),
+        (None, Some(_)) => Err("Declare wire in the project manifest before using --wire-policy.".into()),
+        (Some(_), None) => Err("This iOS app needs a trusted Rust policy. Pass --wire-policy path/to/policy.rs and omit --persist.".into()),
+        (Some(_), Some(file)) => {
+            if !project.is_entry() || project.profile != "local" || !file.extension().is_some_and(|s| s=="rs") {
+                return Err("Build the project's local main.jot with a trusted Rust .rs policy.".into());
+            }
+            Ok(Some(project.inputs.read(file)?))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -337,25 +356,6 @@ mod tests {
             "https://a.test\\@b.test",
         ] {
             assert!(!origin_valid(bad), "{bad}");
-        }
-    }
-}
-
-/// The policy is explicitly trusted in the same way as compiling a local
-/// Rust crate. Do not discover or include Rust during check or web builds.
-pub fn policy(project: &Project, opts: &Options) -> Result<Option<String>> {
-    if !matches!(opts.target.as_str(), "ios-sim-app" | "ios-project") {
-        return Ok(None);
-    }
-    match (&project.wire, &opts.wire_policy) {
-        (None, None) => Ok(None),
-        (None, Some(_)) => Err("Declare wire in the project manifest before using --wire-policy.".into()),
-        (Some(_), None) => Err("This iOS app needs a trusted Rust policy. Pass --wire-policy path/to/policy.rs and omit --persist.".into()),
-        (Some(_), Some(file)) => {
-            if !project.is_entry() || project.profile != "local" || !file.extension().is_some_and(|s| s=="rs") {
-                return Err("Build the project's local main.jot with a trusted Rust .rs policy.".into());
-            }
-            Ok(Some(project.inputs.read(file)?))
         }
     }
 }

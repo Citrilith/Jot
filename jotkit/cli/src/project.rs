@@ -246,6 +246,7 @@ enum Purpose {
 
 pub struct Project {
     pub app_id: Option<String>,
+    pub domains: Option<crate::associated_domains::Domains>,
     pub navigation: Option<crate::navigation::Navigation>,
     pub wire: Option<crate::wire::Config>,
     pub web_preset: Option<String>,
@@ -335,6 +336,7 @@ impl Project {
         let mut project_file = dir.join(MANIFESTS[0]);
         let mut strict = false;
         let mut app_id = None;
+        let mut domains = None;
         let mut navigation = None;
         let mut wire = None;
         let mut web_preset = None;
@@ -369,6 +371,13 @@ impl Project {
             let invalid = |message: &str| Report::file(&manifest, "invalid-config", message);
             if let Some(value) = base.get("wire") {
                 wire = Some(crate::wire::parse(value).map_err(|message| invalid(&message))?);
+            }
+            if let Some(value) = base.get("ios") {
+                let wire_id = wire.as_ref().map(|w| w.bundle_id.as_str());
+                domains = Some(
+                    crate::associated_domains::parse(value, wire_id)
+                        .map_err(|message| invalid(&message))?,
+                );
             }
             if let Some(value) = base.get("navigation") {
                 navigation =
@@ -440,6 +449,7 @@ impl Project {
         }
         Ok(Self {
             app_id,
+            domains,
             navigation,
             wire,
             web_preset,

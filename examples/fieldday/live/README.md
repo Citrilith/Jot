@@ -122,6 +122,20 @@ jot build . -t ios-project --release --wire-policy policy.rs \
 
 Use Xcode to sign and run `build/ios-project/JotApp.xcodeproj`. Choose **Studio**, enter its password and allow local networking if iOS asks. The phone and browser must reach the exact same origin. Keep the server running. To use a private test CA, pass `--wire-ca /path/to/public-root.pem` to the build and arrange trust separately for the test browser. Do not put a password or private key in a build. With a publicly trusted certificate omit the CA flag.
 
+### Enable iPhone Password AutoFill
+
+Keep the demo manifest as-is for IP-based tests. To associate a website, add this block alongside `# wire` in `jotkit.jd`, replacing the sample prefix and hostname. Use a registered `wire.bundleId` and follow the [JotKit signing steps](../../../jotkit/cli/README.md#password-autofill-and-associated-domains).
+
+```jd
+  # ios
+    appIdPrefix: "ABCDE12345"
+    > associatedDomains | "webcredentials:events.example.org"
+```
+
+Rebuild `ios-project` with the HTTPS command above. If Fieldday serves the website, place the generated file from `build/ios-project/JotAssociatedDomains/website/.well-known/apple-app-site-association` under the site's `.well-known/` directory. Merge the app ID with existing website entries if needed. Keep it in the site's deployment inputs so site rebuilds preserve it. Only that exact path is public inside `.well-known`. A missing file returns 404.
+
+Check that `https://events.example.org/.well-known/apple-app-site-association` returns the correct JSON directly on standard HTTPS. When the API runs on a private port, the website still needs a reachable HTTPS endpoint on port 443. Install the signed app after verification and use a saved login for that hostname and the selected profile ID. The key icon alone only confirms access to the password picker.
+
 Try **Organizer → Edit session → Work offline** on the phone. Change the location, select **Save offline**, then **Reconnect**. Wait for the browser to show that location. Change the title on the web, save and reopen the editor on the phone. Both changes should be present. The linked [protocol](../../../jotkit/runtime/OBSERVATIONS.md#password-sessions-over-https) describes the session rules.
 
 ### Session and deployment limits

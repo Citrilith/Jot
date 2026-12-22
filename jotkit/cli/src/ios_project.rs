@@ -1,5 +1,5 @@
 //! Refresh generated inputs without overwriting signing and team settings.
-use crate::{apple, build::Output, project::Project, Options, Result};
+use crate::{apple, associated_domains, build::Output, project::Project, Options, Result};
 use std::{fs, io::ErrorKind, path::Path};
 
 const TEMPLATE: &str = include_str!("../ios/project.pbxproj");
@@ -56,8 +56,17 @@ pub fn generate(
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;");
+    associated_domains::generate(out, project.domains.as_ref())?;
+    let signing = if project.domains.is_some() {
+        format!(
+            "CODE_SIGN_ENTITLEMENTS = {}\n",
+            associated_domains::ENTITLEMENTS
+        )
+    } else {
+        String::new()
+    };
     out.write("JotApp.xcconfig", format!(
-        "{}\nPRODUCT_BUNDLE_IDENTIFIER = {id}\nSWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) {flags}\n",
+        "{}\nPRODUCT_BUNDLE_IDENTIFIER = {id}\nSWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) {flags}\n{signing}",
         include_str!("../ios/App.xcconfig")
     ))?;
     out.write(

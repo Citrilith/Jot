@@ -1,4 +1,5 @@
 mod apple;
+mod associated_domains;
 mod build;
 mod bundle;
 mod images;
@@ -479,6 +480,9 @@ fn run() -> Result<()> {
                         "Built ios-project at {}",
                         out.0.join("JotApp.xcodeproj").display()
                     );
+                    if let Some(domains) = &p.domains {
+                        domains.instructions(&out);
+                    }
                 } else {
                     println!("Built {} in {}", opts.target, out.0.display());
                 }

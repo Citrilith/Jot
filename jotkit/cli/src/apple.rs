@@ -67,6 +67,9 @@ pub fn sources(wire: bool) -> Vec<(&'static str, &'static str)> {
 }
 
 pub fn bundle_id(project: &Project) -> String {
+    if let Some(domains) = &project.domains {
+        return domains.bundle_id.clone();
+    }
     if let Some(config) = &project.wire {
         return config.bundle_id.clone();
     }
@@ -133,7 +136,7 @@ fn plist(name: &str, id: &str, network: &str) -> String {
 
 // Hash every name and file in the signed bundle, including its signature.
 // A modified tree or a link must never be recursively removed on a rebuild.
-fn fingerprint(path: &Path) -> Result<String> {
+pub(crate) fn fingerprint(path: &Path) -> Result<String> {
     let mut digest = Sha256::new();
     let info = path.symlink_metadata()?;
     if info.is_dir() {
@@ -160,7 +163,7 @@ fn fingerprint(path: &Path) -> Result<String> {
     Ok(format!("{:x}", digest.finalize()))
 }
 
-fn owned(path: &Path, stamp: &Path) -> Result<bool> {
+pub(crate) fn owned(path: &Path, stamp: &Path) -> Result<bool> {
     if let Err(e) = path.symlink_metadata() {
         if e.kind() == std::io::ErrorKind::NotFound {
             return Ok(false);
@@ -256,6 +259,35 @@ fn compile(
     }
     if opts.persist {
         swift.args(["-D", "JOT_PERSIST", "-D", "JOT_SCOPED_SAVES"]);
+    }
+    if let Some(domains) = &project.domains {
+        // Match Xcode's simulator pipeline. The host Mac signature is ad hoc.
+        // Simulator capabilities live in the executable's simulated entitlements.
+        let xml = stage.join("Simulated.xcent");
+        let der = stage.join("Simulated.xcent.der");
+        fs::write(&xml, domains.simulator_entitlements())?;
+        run(
+            Command::new("xcrun")
+                .args(["derq", "query", "-f", "xml", "-i"])
+                .arg(&xml)
+                .arg("-o")
+                .arg(&der)
+                .arg("--raw"),
+            "Simulator entitlement conversion",
+        )?;
+        for (section, file) in [("__entitlements", xml), ("__ents_der", der)] {
+            swift
+                .args([
+                    "-Xlinker",
+                    "-sectcreate",
+                    "-Xlinker",
+                    "__TEXT",
+                    "-Xlinker",
+                    section,
+                    "-Xlinker",
+                ])
+                .arg(file);
+        }
     }
     for (file, text) in sources(project.wire.is_some()) {
         let path = stage.join(file);
