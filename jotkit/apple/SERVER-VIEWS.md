@@ -73,6 +73,41 @@ A minimal response looks like this.
 
 The optional `native.json` file maps part names to style objects. The `page` entry sets the canvas. Colors use `#RRGGBB` for `background` and `foreground`. Integer `padding`, `gap` and `radius` range from 0 to 40. Type supports `size` from 10 to 54, `design` of default, serif, rounded or monospaced, and `weight` of regular, medium, bold or heavy. Set `axis` to column or row. Rows wrap to fit.
 
+### Optional native visuals
+
+When the client sends `JotKit-Visuals: 1` on a view request, the server may extend the normal style map. Keep base styles and ordinary links available for earlier hosts. Recheck the header for POST responses as well. The [CitrusCon server](../../examples/citruscon/src/main.rs) merges [visual styles](../../examples/citruscon/views/effects.json) into the base set on each request.
+
+- Set `material` to `thin`, `regular` or `thick`. Use `background`, `edge` and `glow` colors to tint the surface, rim and highlight. Give each surface a legible solid background for Reduce Transparency.
+- Set `motion` to `fade`, `rise` or `spring` for entry and press feedback. Reduce Motion skips the animated transitions. Use `alignment` of `leading`, `center` or `trailing`, and `decoration` of `none` or `underline` on links.
+- A container style may reference one [model scene](SCENES.md) using `scene` or mount an interactive diagram with `atlas: true`. Use a section, article, aside, flex, bare or header outside forms and inline content. A page can mount up to three scenes and one diagram. The host draws them locally.
+
+For a diagram include an `atlas` object in the response alongside `styles` and `document`. A minimal example using a bundled image follows.
+
+```json
+{
+  "styles": { "hall": { "atlas": true } },
+  "atlas": {
+    "label": "Artist Alley",
+    "asset": "floor",
+    "width": 1200,
+    "height": 1440,
+    "points": [
+      { "id": "A01", "label": "A01 · Vellum & Vale", "url": "/desk?page=expo&booth=A01",
+        "x": 360, "y": 311, "w": 41, "h": 35, "selected": false }
+    ]
+  }
+}
+```
+
+Place the image at `JotAssets/floor.png` in the signed bundle. To deliver new artwork from the server, set `asset` to the lowercase SHA-256 hex digest of the PNG. The host fetches `/artwork/{digest}` from its configured origin with the current bearer token and checks the MIME type, digest, dimensions and aspect ratio. Use a single-frame PNG of at most 4 MiB and eight million pixels, with each side at most 4096 pixels. Include a regular Jot directory to keep all destinations accessible if the image is unavailable.
+
+Use integer coordinates from the upper-left of the drawing. The 1–128 rectangles must be in bounds, nonoverlapping, have unique IDs and reference valid logical routes. At most one can be selected. The same positions drive inline and expanded views.
+
+### Multiple signed events
+
+To add an event choice at sign-in, bundle `JotEvents.json` as an array of objects with a complete `config` and optional `navigation`. Entries share the primary transport, screen, resource and layout. Each has its own storage name and server view policy. The picker is hidden for a single service. Recreate this file each time the base configuration changes. See [CitrusCon’s packaging example](../../examples/citruscon/ios/attach.py).
+
+
 The active app polls about every three seconds. Service implementations should treat `JotWire-Poll: 1` as passive traffic so it cannot extend idle sessions. A failed or unsupported response keeps the previous valid screen in memory. Navigation and edits supersede outstanding polls. Retry repeats an uncertain submission with the same request ID while the session remains alive. Live forms require connectivity and do not have a durable outbox. In [Fieldday](../../examples/fieldday/live/server/src/pages/native.rs), the same permissions and version checks apply to the HTML forms and the phone.
 
 While signed in to a service with server views, the native host keeps the server document mounted as the main screen. **Work offline** opens the organizer's bundled editor in a sheet. Pending drafts also open this sheet during recovery. Polling for releases pauses until the organizer reconnects, clears any pending changes and chooses **Done**. A service without server views still uses the bundled workspace directly.

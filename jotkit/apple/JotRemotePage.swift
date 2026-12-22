@@ -7,6 +7,9 @@ struct JotRemotePage: Equatable, Sendable {
     typealias Policy = JotWireConfiguration.ServerViews
     let document, styles: JotValue
     let path, revision: String
+    let scenes: [String:JotScene]
+    let atlas: JotAtlas?
+    var artwork: Data?
     private static let invalid = JotFailure.invalidResponse
 
     static func revision(_ raw: JotValue) throws -> String {
@@ -37,24 +40,46 @@ struct JotRemotePage: Equatable, Sendable {
               case .array(let items) = raw["document"]["children"], !items.isEmpty,
               case .object(let styles) = raw["styles"], styles.count <= 128 else { throw invalid }
         _ = try Self.query(path, root: policy.root)
+        var models: [String:JotScene] = [:]
+        if raw["scenes"] != .null {
+            guard case .object(let catalog) = raw["scenes"], catalog.count <= 4 else { throw invalid }
+            for (key, entry) in catalog {
+                guard (1...64).contains(key.utf8.count), let model = JotScene(entry) else { throw invalid }
+                models[key] = model
+            }
+        }
+        scenes = models
+        if raw["atlas"] != .null {
+            guard let atlas = JotAtlas(raw["atlas"], root: policy.root) else { throw invalid }
+            self.atlas = atlas
+        } else { atlas = nil }
         for (part, style) in styles {
             guard part.utf8.count <= 64, case .object(let properties) = style else { throw invalid }
+            guard properties["atlas"] == nil || properties["scene"] == nil else { throw invalid }
             for (key, value) in properties {
                 let ok: Bool
                 switch key {
-                case "background", "foreground":
+                case "background", "foreground", "glow", "edge":
                     ok = value.text.utf8.count == 7 && value.text.first == "#" && value.text.dropFirst().allSatisfy(\.isHexDigit)
                 case "padding", "radius", "gap": ok = (0...40).contains(value.integer ?? -1)
                 case "size": ok = (10...54).contains(value.integer ?? -1)
                 case "weight": ok = ["regular","medium","bold","heavy"].contains(value.text)
                 case "design": ok = ["default","rounded","serif","monospaced"].contains(value.text)
+                case "scene": ok = models[value.text] != nil && value == .string(value.text)
+                case "atlas": ok = value == .bool(true) && atlas != nil
+                case "material": ok = ["thin", "regular", "thick"].contains(value.text)
+                case "motion": ok = ["fade", "rise", "spring"].contains(value.text)
+                case "alignment": ok = ["leading", "center", "trailing"].contains(value.text)
+                case "decoration": ok = ["none","underline"].contains(value.text)
+                case "symbol": ok = (1...48).contains(value.text.utf8.count) && value == .string(value.text) &&
+                    value.text.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 46 }
                 case "axis": ok = ["row","column"].contains(value.text)
                 default: ok = false
                 }
                 guard ok else { throw invalid }
             }
         }
-        var remaining = 2048
+        var remaining = 2048, mountedScenes = 0, mountedMaps = 0
         var fields = Set<String>()
         func validate(_ nodes: [JotValue], depth: Int, inForm: Bool, inline: Bool) throws {
             guard depth < 32 else { throw invalid }
@@ -67,6 +92,13 @@ struct JotRemotePage: Equatable, Sendable {
                     continue
                 }
                 let tag = node["tag"].text, attrs = node["attrs"], on = node["on"]
+                if let decoration = styles[attrs["part"].text],
+                   decoration["scene"] != .null || decoration["atlas"] != .null {
+                    guard ["section","article","aside","flex","bare","header"].contains(tag), !inline, !inForm else { throw invalid }
+                    if decoration["scene"] != .null { mountedScenes += 1 }
+                    if decoration["atlas"] != .null { mountedMaps += 1 }
+                    guard mountedScenes <= 3, mountedMaps <= 1 else { throw invalid }
+                }
                 if inline && !["span", "text"].contains(tag) { throw invalid }
                 if on != .null && tag != "form" && tag != "button" { throw invalid }
                 if attrs["key"] != .null {
@@ -141,6 +173,8 @@ final class JotRemoteSession {
     enum Update: Equatable { case version(String), required }
     let policy: Policy
     private let fetch: Fetch
+    typealias ImageFetch = @MainActor (String) async throws -> Data
+    private let image: ImageFetch?
     private(set) var page: JotRemotePage?
     private(set) var history: [String] = []
     var navigationPath: [String] {
@@ -176,7 +210,8 @@ final class JotRemoteSession {
         didSet { if dirty { generation += 1 } }
     }
 
-    init(policy: Policy, fetch: @escaping Fetch) {
+    init(policy: Policy, image: ImageFetch? = nil, fetch: @escaping Fetch) {
+        self.image = image
         self.policy = policy
         self.fetch = fetch
     }
@@ -226,7 +261,7 @@ final class JotRemoteSession {
                                                 root: policy.root)
             let raw = try await fetch(query, body, poll, pinned)
             guard attempt == generation, !stopped, !Task.isCancelled else { return }
-            let fresh = try JotRemotePage(raw, policy: policy)
+            var fresh = try JotRemotePage(raw, policy: policy)
             if (poll || applying) && page?.path != fresh.path { throw JotFailure.invalidResponse }
             if returningTo != nil && fresh.path != path { throw JotFailure.invalidResponse }
             if let pinned, fresh.revision != pinned {
@@ -246,6 +281,14 @@ final class JotRemoteSession {
                 }
                 update = offered.flatMap { $0 == fresh.revision ? nil : .version($0) }
                 if update != dismissed { dismissed = nil }
+            }
+            // The asset is optional. A directory remains usable if a download fails.
+            if let id = fresh.atlas?.asset, (try? JotRemotePage.revision(.string(id))) != nil {
+                if page?.atlas?.asset == id, let bytes = page?.artwork { fresh.artwork = bytes }
+                else if let image {
+                    fresh.artwork = try? await image(id)
+                    guard attempt == generation, !stopped, !Task.isCancelled else { return }
+                }
             }
             issue = ""
             retryBody = nil

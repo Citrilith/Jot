@@ -112,7 +112,7 @@ struct JotRemoteView: View {
         let style = RemoteStyle(page.styles["page"])
         ScrollViewReader { proxy in
             ScrollView {
-                let context = RemoteContext(styles: page.styles, replacing: replacing, pickers: pickers, focus: $focus, errors: errors,
+                let context = RemoteContext(page: page, styles: page.styles, replacing: replacing, pickers: pickers, focus: $focus, errors: errors,
                     value: value, navigate: navigate, send: { send($0, proxy: proxy) })
                 RemoteGroup(node: root, style: style, context: context, form: nil)
                     .padding(.horizontal, style.padding ?? 16)
@@ -122,7 +122,16 @@ struct JotRemoteView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .foregroundStyle(style.paint.color("foreground", palette) ?? Color.primary)
-            .background(style.paint.color("background", palette) ?? Color(uiColor: .systemBackground))
+            .background {
+                let base = style.paint.color("background", palette) ?? Color(uiColor: .systemBackground)
+                ZStack {
+                    base
+                    if let glow = style.paint.color("glow", palette) {
+                        RadialGradient(colors: [glow.opacity(0.38), .clear], center: .topLeading, startRadius: 0, endRadius: 530)
+                        RadialGradient(colors: [glow.opacity(0.22), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 380)
+                    }
+                }.ignoresSafeArea()
+            }
             .environment(\.colorScheme, style.scheme ?? scheme)
         }
     }
@@ -155,6 +164,7 @@ struct JotRemoteView: View {
 }
 
 private struct RemoteContext {
+    let page: JotRemotePage
     let styles: JotValue
     let replacing: Set<String>
     let pickers: Set<String>
@@ -214,6 +224,80 @@ struct RemoteStyle {
     }
 }
 
+/// Layer platform material, a tinted gradient and a light-catching rim.
+/// Reduce Transparency keeps the authored solid background and outline.
+private struct RemoteSurface: ViewModifier {
+    let style: RemoteStyle
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.jotPalette) private var palette
+    private var material: Material? {
+        switch style.paint.attrs["material"].text {
+        case "thin": .ultraThin
+        case "regular": .regular
+        case "thick": .thick
+        default: nil
+        }
+    }
+
+    @ViewBuilder func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: style.radius, style: .continuous)
+        let base = style.paint.color("background", palette)
+        let glow = style.paint.color("glow", palette)
+        let edge = style.paint.color("edge", palette)
+        if let material {
+            content.background {
+                let fill = base ?? Color(uiColor: .systemBackground)
+                ZStack {
+                    if !opaque { shape.fill(material) }
+                    shape.fill(fill.opacity(opaque ? 1 : 0.68))
+                    if !opaque {
+                        shape.fill(LinearGradient(colors: [(glow ?? .white).opacity(glow == nil ? 0.08 : 0.28),
+                            .clear, (glow ?? .white).opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    }
+                    let rim = edge ?? Color.white
+                    shape.strokeBorder(LinearGradient(colors: [rim.opacity(0.46),rim.opacity(0.13),rim.opacity(0.27)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                }.allowsHitTesting(false)
+            }.shadow(color: .black.opacity(0.09), radius: 8, y: 4)
+        } else {
+            content.background(base ?? .clear, in: shape)
+                .overlay { if let edge { shape.strokeBorder(edge, lineWidth: 1).allowsHitTesting(false) } }
+        }
+    }
+}
+
+private struct RemoteMotion: ViewModifier {
+    let name: String
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var entered = false
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if reduced || name.isEmpty {
+            content
+        } else {
+            content.opacity(entered ? 1 : 0.35)
+                .offset(y: !entered && name == "rise" ? 10 : 0)
+                .scaleEffect(!entered && name == "spring" ? 0.94 : 1)
+                .onAppear {
+                    withAnimation(name == "spring" ? .spring(duration: 0.42, bounce: 0.25) : .easeOut(duration: 0.24)) {
+                        entered = true
+                    }
+                }
+        }
+    }
+}
+
+private struct RemotePress: ButtonStyle {
+    let animated: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && animated && !reduced ? 0.95 : 1)
+            .opacity(configuration.isPressed ? 0.72 : 1)
+            .animation(animated && !reduced ? .spring(duration: 0.24, bounce: 0.2) : nil, value: configuration.isPressed)
+    }
+}
+
 private struct RemoteGroup: View {
     let node: JotNode
     let style: RemoteStyle
@@ -225,9 +309,14 @@ private struct RemoteGroup: View {
         let gap = style.paint.gap(node.tag.isEmpty ? 20 : node.tag == "main" ? 18 : 10)
         let axis = style.paint.attrs["axis"].text
         let row = axis == "row" || (axis.isEmpty && (node.tag == "nav" || node.attrs["dir"].text == "row"))
+        let alignment: HorizontalAlignment = switch style.paint.attrs["alignment"].text {
+        case "center": .center
+        case "trailing": .trailing
+        default: .leading
+        }
         let layout = row && !typeSize.isAccessibilitySize
             ? AnyLayout(JotFlow(gap: gap, align: "center"))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: gap))
+            : AnyLayout(VStackLayout(alignment: alignment, spacing: gap))
         layout {
             ForEach(node.children.filter { !context.replacing.contains($0.id) }) { child in
                 let part = child.attrs["part"].text
@@ -254,11 +343,12 @@ private struct RemoteElement: View {
         }
         .font(style.font(node, scale: scale))
         .disabled(node.disabled)
+        .modifier(RemoteMotion(name: style.paint.attrs["motion"].text))
     }
 
     @ViewBuilder private var content: some View {
         let fill = style.paint.color("background", palette)
-        let shape = RoundedRectangle(cornerRadius: style.radius, style: .continuous)
+        let attrs = style.paint.attrs
         if node.tag == "button" || node.tag == "link" {
             let current = !node.aria["current"].text.isEmpty && node.aria["current"] != .bool(false)
             Button {
@@ -266,16 +356,20 @@ private struct RemoteElement: View {
                 if node.tag == "link" { context.navigate(node.attrs["url"].text) }
                 else if let form, node.raw["on"]["press"]["action"].text == "form.submit" { context.send(form) }
             } label: {
-                Text(verbatim: node.remoteText)
-                    .underline(fill == nil && !current)
-                    .multilineTextAlignment(.leading)
+                HStack(spacing: 6) {
+                    if case .string(let symbol) = attrs["symbol"] { Image(systemName: symbol).imageScale(.small) }
+                    Text(verbatim: node.remoteText)
+                        .underline(attrs["decoration"].text == "underline" ||
+                                   (attrs["decoration"].text != "none" && fill == nil && !current))
+                        .multilineTextAlignment(.leading)
+                }
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(style.padding ?? 0)
                     .frame(minWidth: 44, minHeight: 44)
-                    .background(fill ?? Color.clear, in: shape)
+                    .modifier(RemoteSurface(style: style))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(RemotePress(animated: !attrs["motion"].text.isEmpty))
             .accessibilityLabel(Text(verbatim: node.remoteLabel))
             .accessibilityAddTraits(current ? .isSelected : [])
             .accessibilityAddTraits(node.tag == "link" ? .isLink : [])
@@ -283,7 +377,7 @@ private struct RemoteElement: View {
         } else {
             block
                 .padding(style.padding ?? 0)
-                .background(fill ?? Color.clear, in: shape)
+                .modifier(RemoteSurface(style: style))
         }
     }
 
@@ -314,8 +408,22 @@ private struct RemoteElement: View {
                         focus: context.focus)
                 .id(node.id)
         default:
-            RemoteGroup(node: node, style: style, context: context, form: form)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            let attrs = style.paint.attrs
+            let centered = attrs["alignment"].text == "center"
+            let layout = RemoteGroup(node: node, style: style, context: context, form: form)
+                .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+            if let model = context.page.scenes[attrs["scene"].text] {
+                VStack(spacing: 8) {
+                    layout
+                    JotSceneView(scene: model, identity: context.page.revision + ":" + attrs["scene"].text)
+                        .frame(maxWidth: 500)
+                }
+            } else if attrs["atlas"] == .bool(true), let atlas = context.page.atlas {
+                VStack(spacing: 10) {
+                    JotAtlasView(atlas: atlas, navigate: context.navigate, artwork: context.page.artwork)
+                    layout
+                }
+            } else { layout }
         }
     }
 }

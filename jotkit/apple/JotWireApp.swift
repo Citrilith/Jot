@@ -7,7 +7,45 @@ struct JotWireApp: App {
     }
 }
 
+// Additional services come only from the signed app bundle. Switching
+// before sign-in starts a fresh client and clears account and password fields.
+private struct BundledEvent: Decodable {
+    let config: JotWireConfiguration
+    let navigation: JotNavigation?
+
+    static func catalog() throws -> [Self] {
+        let primary = try Self(config: JotWireConfiguration.load(), navigation: JotNavigation.bundled())
+        guard let url = Bundle.main.url(forResource: "JotEvents", withExtension: "json") else { return [primary] }
+        let extras = try JSONDecoder().decode([Self].self, from: Data(contentsOf: url))
+        let all = [primary] + extras
+        guard all.count <= 12, Set(all.map { $0.config.storage }).count == all.count else { throw JotFailure.invalidResponse }
+        for entry in extras {
+            _ = try entry.config.connection()
+            guard entry.config.transport == primary.config.transport,
+                  entry.config.screen == primary.config.screen,
+                  entry.config.resource == primary.config.resource,
+                  entry.config.layout == primary.config.layout,
+                  entry.config.serverViews != nil else { throw JotFailure.invalidResponse }
+        }
+        return all
+    }
+}
+
 private struct JotWireRoot: View {
+    @State private var events: [BundledEvent] = []
+    @State private var selection = 0
+
+    private func select(_ index: Int) {
+        guard events.indices.contains(index), client?.screen == nil, client?.joining != true else { return }
+        do {
+            let next = try JotWireClient(config: events[index].config)
+            navigation = events[index].navigation
+            selection = index
+            client = next
+            failed = false
+        } catch { failed = true; client = nil }
+    }
+
     @State private var client: JotWireClient?
     @State private var navigation: JotNavigation?
     @State private var failed = false
@@ -19,7 +57,17 @@ private struct JotWireRoot: View {
                     JotWireWorkspace(client: client, screen: screen, navigation: navigation)
                         .id(ObjectIdentifier(screen))
                 } else {
-                    JotWireProfiles(client: client)
+                    VStack(spacing: 0) {
+                        if events.count > 1 {
+                            Picker("Event", selection: Binding(get: { selection }, set: { index in select(index) })) {
+                                ForEach(events.indices, id: \.self) { i in
+                                    Text(verbatim: events[i].config.title).tag(i)
+                                }
+                            }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.top, 12)
+                                .disabled(client.joining)
+                        }
+                        JotWireProfiles(client: client).id(selection)
+                    }
                 }
             } else if failed {
                 ContentUnavailableView("Couldn’t open this app", systemImage: "exclamationmark.triangle",
@@ -31,8 +79,8 @@ private struct JotWireRoot: View {
         .task {
             guard client == nil else { return }
             do {
-                navigation = try JotNavigation.bundled()
-                client = try JotWireClient(config: JotWireConfiguration.load())
+                events = try BundledEvent.catalog()
+                select(0)
             } catch { failed = true }
         }
     }

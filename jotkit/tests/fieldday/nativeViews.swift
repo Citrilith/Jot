@@ -22,7 +22,9 @@ struct NativeViews {
 
     static func main() async throws {
         let valid = make(form(field))
-        _ = try JotRemotePage(valid, policy: policy)
+        let legacy = try JotRemotePage(valid, policy: policy)
+        precondition(legacy.scenes.isEmpty && legacy.atlas == nil && legacy.artwork == nil)
+        try await visuals()
         for bad in [
             make(path: "//elsewhere"), make(path: "/desk?x=1&x=2"), make(path: "/desk?next=..%2f"),
             make(version: 2), make(revision: "z"), make(theme: #"{"page":{"size":-1}}"#),
@@ -103,6 +105,91 @@ struct NativeViews {
         precondition(session.page == nil)
         await notifications()
         print("Remote screen restrictions, late responses, editing, retry and session changes passed.")
+    }
+
+    static func visuals() async throws {
+        let card = #"{"tag":"section","attrs":{"part":"card"},"children":[]}"#
+        let art = #"{"tag":"article","attrs":{"part":"art"},"children":[]}"#
+        let digest = String(repeating: "a", count: 64)
+        let point: JotValue = .object([
+            "id": .string("A1"), "label": .string("Studio"), "url": .string("/desk?point=A1"),
+            "x": .int(25), "y": .int(15), "w": .int(75), "h": .int(85), "selected": .bool(true)
+        ])
+        let map: JotValue = .object([
+            "asset": .string(digest), "label": .string("Hall"), "width": .int(100),
+            "height": .int(100), "points": .array([point])
+        ])
+        let mark: JotValue = .object(["rect": .array([.int(0), .int(0), .int(20), .int(16)]),
+                                      "fill": .string("#80F4CF")])
+        let face: JotValue = .object(["marks": .array([mark])])
+        let object: JotValue = .object(["center": .array([.int(50), .int(50)]), "faces": .array([face])])
+        let scene: JotValue = .object(["label": .string("Box"), "width": .int(100), "height": .int(100),
+                                       "objects": .array([object])])
+        func change(_ value: JotValue, _ key: String, _ item: JotValue) -> JotValue {
+            .object(value.object.merging([key: item]) { _, new in new })
+        }
+        let style = ##"{"card":{"atlas":true,"material":"thin","glow":"#0088FF","edge":"#FFFFFF","motion":"rise"},"art":{"scene":"box","motion":"spring"}}"##
+        func reply(_ nodes: String, theme: String = style) -> JotValue {
+            var data = make(nodes, theme: theme).object
+            data["atlas"] = map
+            data["scenes"] = .object(["box": scene])
+            return .object(data)
+        }
+        let good = reply(card + "," + art)
+        let page = try JotRemotePage(good, policy: policy)
+        precondition(page.atlas?.points.first?.id == "A1" && page.scenes["box"] != nil)
+        for invalid in [
+            make(card, theme: style), reply(card + "," + card),
+            reply(Array(repeating: art, count: 4).joined(separator: ",")), reply(form(card)),
+            reply(art, theme: #"{"art":{"scene":"other"}}"#),
+            reply(card, theme: #"{"card":{"material":"custom"}}"#),
+            reply(card, theme: #"{"card":{"motion":"spin"}}"#),
+            reply(card, theme: #"{"card":{"glow":"invalid"}}"#),
+            reply(card, theme: #"{"card":{"symbol":"../external"}}"#),
+            change(good, "atlas", change(map, "asset", .string("../file"))),
+            change(good, "atlas", change(map, "points", .array([point, point]))),
+            change(good, "scenes", .object(["box": change(scene, "action", .string("eval"))]))
+        ] {
+            precondition((try? JotRemotePage(invalid, policy: policy)) == nil)
+        }
+        for (key, value): (String, JotValue) in [
+            ("url", .string("https://elsewhere")), ("x", .int(-1)), ("y", .int(16)),
+            ("w", .int(Int.max)), ("h", .int(0)), ("label", .string("")), ("selected", .int(1))
+        ] {
+            let invalid = change(map, "points", .array([change(point, key, value)]))
+            precondition(JotAtlas(invalid, root: policy.root) == nil)
+        }
+        // Hitting a budget exactly and then adding one more item must reject
+        // the model without constructing an invalid 1...0 range.
+        let allFaces = change(object, "faces", .array(Array(repeating: face, count: 96)))
+        let allMarks = change(face, "marks", .array(Array(repeating: mark, count: 420)))
+        precondition(JotScene(change(scene, "objects", .array([allFaces]))) != nil)
+        precondition(JotScene(change(scene, "objects", .array([allFaces, object]))) == nil)
+        precondition(JotScene(change(scene, "objects", .array([
+            change(object, "faces", .array([allMarks, face]))
+        ]))) == nil)
+
+        let pixel = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")!
+        #if canImport(ImageIO)
+        precondition(page.atlas?.decodePNG(pixel)?.width == 1)
+        precondition(page.atlas?.decodePNG(Data(repeating: 0, count: 4_194_305)) == nil)
+        let wide = JotAtlas(change(map, "width", .int(200)), root: policy.root)!
+        precondition(wide.decodePNG(pixel) == nil)
+        #endif
+        var downloads = 0
+        let client = JotRemoteSession(policy: policy, image: { id in
+            precondition(id == digest)
+            downloads += 1
+            if downloads == 1 { throw URLError(.timedOut) }
+            return pixel
+        }) { _, _, _, _ in good }
+        await client.load()
+        precondition(client.page?.atlas == page.atlas && client.page?.artwork == nil)
+        await client.load(poll: true)
+        let epoch = client.epoch
+        await client.load(poll: true)
+        precondition(client.page?.artwork == pixel && downloads == 2 && client.epoch == epoch)
+        print("Native materials, scene budgets, atlas geometry, artwork fallback and reuse passed.")
     }
 
     @MainActor final class Feed {

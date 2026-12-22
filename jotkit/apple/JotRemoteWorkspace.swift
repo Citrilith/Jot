@@ -13,6 +13,7 @@ struct JotRemoteWorkspace: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.dynamicTypeSize) private var textSize
+    @State private var sceneState = JotSceneState()
     @State private var returning: [String]?
     @State private var pending: (() -> Void)?
 
@@ -163,6 +164,7 @@ struct JotRemoteWorkspace: View {
 
     var body: some View {
         JotNativeStack(path: returning ?? session.navigationPath, pop: pop, screen: level)
+            .environment(\.jotSceneState, sceneState)
             .environment(\.colorScheme, session.page.flatMap { RemoteStyle($0.styles["page"]).scheme } ?? scheme)
             .overlay(alignment: .bottom) {
                 if phase == .active, !editingOffline, let offer = session.toast { toast(offer) }

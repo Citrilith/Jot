@@ -37,7 +37,7 @@ host = "127.0.0.1"
 
 
 def compile_client():
-    sources = ["JotModel", "JotStorage", "JotWireStore", "JotWireConfiguration", "JotWireClient", "JotRemotePage"]
+    sources = ["JotModel", "JotStorage", "JotWireStore", "JotWireConfiguration", "JotWireClient", "JotScene", "JotAtlas", "JotRemotePage"]
     if views:
         sources.append("JotRemoteView")
     subprocess.run([

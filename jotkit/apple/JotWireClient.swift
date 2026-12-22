@@ -81,12 +81,33 @@ private final class WireHTTP: Sendable {
 
     deinit { session.invalidateAndCancel() }
 
+    // A document may name a content digest, never an origin or arbitrary path.
+    func artwork(_ id: String, token: String) async throws -> Data {
+        _ = try JotRemotePage.revision(.string(id))
+        let url = origin.appending(path: "artwork").appending(path: id)
+        var request = URLRequest(url: url)
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        let (stream, response) = try await session.bytes(for: request)
+        defer { stream.task.cancel() }
+        let maxSize = 4 * 1024 * 1024
+        guard let http = response as? HTTPURLResponse, response.url == url, http.statusCode == 200,
+              http.mimeType == "image/png", response.expectedContentLength <= maxSize else { throw Failure.invalid }
+        var data = Data()
+        for try await byte in stream {
+            guard data.count < maxSize else { throw Failure.invalid }
+            data.append(byte)
+        }
+        guard SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == id else { throw Failure.invalid }
+        return data
+    }
+
     func call(_ endpoint: Endpoint, token: String? = nil, body: JotValue? = nil) async throws -> JotValue {
         try Task.checkCancellation()
         guard let url = URL(string: origin.absoluteString + "/" + endpoint.path) else { throw Failure.invalid }
         var request = URLRequest(url: url)
         if case .view(_, let poll, let revision) = endpoint {
             request.setValue("0.6", forHTTPHeaderField: "JOTL-Accept")
+            request.setValue("1", forHTTPHeaderField: "JotKit-Visuals")
             if poll { request.setValue("1", forHTTPHeaderField: "JotWire-Poll") }
             if let revision { request.setValue(revision, forHTTPHeaderField: "JotWire-Layout") }
         }
@@ -285,7 +306,10 @@ final class JotWireClient {
         token = issued
         event = identity
         if let policy = config.serverViews, reply["serverViews"] == .int(1) {
-            remote = JotRemoteSession(policy: policy) { [weak self] query, body, poll, revision in
+            remote = JotRemoteSession(policy: policy, image: { [weak self] id in
+                guard let self, self.token == issued, !self.paused else { throw CancellationError() }
+                return try await self.api.artwork(id, token: issued)
+            }) { [weak self] query, body, poll, revision in
                 guard let self, self.token == issued, !self.paused else { throw CancellationError() }
                 do {
                     return try await self.call(.view(query: query, poll: poll, revision: revision), body)
