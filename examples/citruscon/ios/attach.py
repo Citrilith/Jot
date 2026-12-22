@@ -1,6 +1,8 @@
 """Add the CitrusCon option to an unsigned generated Fieldday simulator or device project."""
 import argparse
 import json
+import os
+import shutil
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -32,5 +34,35 @@ cfg['serverViews'].update(actions=['book','cancel','find'], inputs=['search'],
         '/desk?page=map': 'map.fill',
         '/desk?page=expo': 'storefront.fill',
     }, shortcuts={'/desk?page=guide':'book.closed'}))
+# Only copied into the private build. The Jot repository carries no font binaries.
+folder = os.environ.get("CITRUSCON_FONTS")
+families = {face: "Citrilith" + face + "Alpha12-Roman"
+            for face in ("Text", "Orbit", "Sprint", "ValeDisplay")}
+# Preflight the entire set before writing. A host may already contain other
+# projects' assets. Never delete files or silently ship a prior private build.
+cfg.pop("typefaces", None)
+copies = []
+for name in families.values():
+    dest = args.host / (name + ".ttf")
+    if dest.is_symlink() or (dest.exists() and not folder):
+        parser.error(f"Use a clean staging directory. Found {dest.name}")
+    if folder:
+        source = Path(folder) / dest.name
+        if not source.is_file():
+            parser.error("CITRUSCON_FONTS is missing " + dest.name)
+        if dest.exists():
+            if not dest.is_file() or source.read_bytes() != dest.read_bytes():
+                parser.error(f"Use a clean staging directory. Found a different {dest.name}")
+        else:
+            copies.append((source, dest))
+if folder:
+    for source, dest in copies:
+        shutil.copyfile(source, dest)
+    cfg["typefaces"] = {
+        "body": families["Text"], "heading": families["Sprint"],
+        "control": families["Sprint"], "brand": families["Orbit"],
+        "part.wordmark": families["Orbit"], "part.vendorName": families["ValeDisplay"],
+    }
+
 nav.update(title='CitrusCon',root='Schedule',menuTitle='Convention',replace=['back','schedule','deck','categories'],menu=[])
 (args.host/'JotEvents.json').write_text(json.dumps([dict(config=cfg,navigation=nav)],indent=2)+'\n')

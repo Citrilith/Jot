@@ -16,6 +16,21 @@ Add a capability declaration inside the app's existing `# wire` block. [Fieldday
 
 The root is a single local path segment. The compiler limits input and action names to simple identifiers. The local sign-in UI, configured origin, TLS policy, session, credential storage, sign-out confirmation and fallback controls remain under app control. Only enable views for a trusted first-party service. Labels and requests for information still depend on that service.
 
+## Bundle event typography
+
+The signed JotWire configuration for each event can include a `typefaces` dictionary. Add the corresponding TTF resources to the app target before signing. Each value is a resource name without the extension and may contain ASCII letters, digits, underscores and hyphens. For example, a configuration could contain the following entry.
+
+```json
+{
+  "typefaces": {
+    "body": "Reading", "heading": "Display", "control": "UI",
+    "brand": "Identity", "part.wordmark": "Identity"
+  }
+}
+```
+
+The event picker and sign-in use `brand`. In a server view, a matching `part.<name>` takes precedence over the element role. A missing or unreadable face falls back to the role or system font. Text scales with Dynamic Type and variable fonts use their weight axis. Monospaced content and system navigation keep their native typography. The server can select a part, but only the installed application supplies the fonts. See the [CitrusCon example](../../examples/citruscon/README.md#use-citrilith-fonts-in-a-private-build).
+
 ## Drive native navigation from the document
 
 The local and server-driven paths share a SwiftUI navigation stack. The app's `navigation.menu` declares titles, symbols and shortcuts. A server view exposes a command by rendering exactly one validated link with the corresponding `part`. For example, Fieldday's `organize` link gives organizers a calendar shortcut. After Hours also supplies an `add` link, which makes the plus button appear. The server must still check access on every request.

@@ -113,7 +113,7 @@ async function isolated(suite) {
 }
 async function main() {
   assert.ok(fs.existsSync(binary),'Run cargo build in examples/citruscon first')
-  for (const name of ['protocol','web','motion','expo']) await isolated(name)
+  for (const name of ['protocol','web','motion','expo','fonts']) await isolated(name)
   if (process.argv.includes('--ios')) await isolated('ios-web')
 }
 main().catch(error=>{console.error(error); process.exitCode=1})

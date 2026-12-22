@@ -12,6 +12,18 @@ cargo run --locked -- --port 4389 --data target/citruscon.json
 
 Open [CitrusCon](http://127.0.0.1:4389/desk). Use `--port 0` to choose an available port and open the printed address. The executable embeds all assets. Rebuild after editing them. Reuse the data file to keep plans across restarts or choose a new path for a fresh convention. The default service listens on loopback. Anyone on the Mac can use the demo profiles without a password. Use sample data only. The optional phone listener below requires guest credentials.
 
+## Use Citrilith fonts in a private build
+
+The default build uses system fonts. To enable the four variable faces, set the following in the shell where you run Cargo and the iOS attachment step. Use the directory containing your own copies.
+
+```sh
+export CITRUSCON_FONTS="$HOME/Library/Fonts"
+```
+
+The expected files are `CitrilithTextAlpha12-Roman.ttf`, `CitrilithSprintAlpha12-Roman.ttf`, `CitrilithOrbitAlpha12-Roman.ttf` and `CitrilithValeDisplayAlpha12-Roman.ttf`. Text handles reading, Sprint covers headings and controls, Orbit identifies the event, and Vale Display accents Guild Faire vendor names.
+
+Keep these files outside Git. The local web executable embeds the fonts and serves them only on loopback. The phone uses copies bundled before signing. Both builds contain the raw assets, so keep them private unless you have redistribution rights. To switch back, run `unset CITRUSCON_FONTS`, rebuild the web executable and use a fresh iOS staging directory.
+
 ## Take a tour
 
 1. Open **Inside AetherVale**, tap its location and explore Summit Stage. The rooms and directions are fictional.
@@ -48,6 +60,7 @@ Reservations use the existing book and cancel operations. Resource IDs from 1 to
 ## Verify
 
 ```sh
+python3 tests/attach.py
 cargo test --locked
 cargo clippy --locked --tests -- -D warnings
 cargo build --locked
@@ -57,3 +70,10 @@ node tests/check.cjs
 The last command needs Node with Playwright and headless Chromium available. Set `CHROMIUM_PATH` for a nondefault browser executable. Each suite starts a new ephemeral server and disposable database. Tests cover empty plans, schedule filters, map links, booking contention, retries, stale cancellations, persistence, keyboard and touch input, motion controls, focus, narrow viewports and the script-free fallback.
 
 For the optional cross-client test, set `IPHONE` to the UDID of an already booted disposable simulator named `Fieldday isolated…` with the Fieldday loopback server-views build installed. Set `AXE` to the AXe executable if it is outside PATH. Run `node tests/check.cjs --ios`. With the extra event installed, this also checks the event preference after a cold launch, native tabs, Guide, score, pause, badge flip, room and floor changes, and inline and expanded booth selection at different zoom levels. The test launches and terminates the installed simulator app with a private port override. It never opens Simulator.app or operates a physical device.
+
+To check a branded app on macOS, set `APP` to its built `.app` directory. This tests the actual Core Text faces and weights without installing the app.
+
+```sh
+swiftc -swift-version 6 -parse-as-library ../../jotkit/apple/JotTypefaces.swift tests/typefaces.swift -o target/check-faces
+target/check-faces "$APP"
+```

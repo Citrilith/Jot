@@ -37,6 +37,7 @@ struct JotWireConfiguration: Decodable, Sendable {
         var selectionParts: Set<String>?
     }
     let serverViews: ServerViews?
+    var typefaces: [String:String]?
 
     static func load() throws -> Self {
         #if os(macOS)

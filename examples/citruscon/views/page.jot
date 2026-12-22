@@ -33,7 +33,7 @@
     ~> if (&page == ""):
       > section [part="hero"]:
         > text [part="kicker"]: CITRILITH GAMES   /   FAN CONVENTION <
-        > heading.1: CitrusCon <
+        > heading.1 [part="wordmark"]: CitrusCon <
         > text [part="subtitle"]: Aug 21–22, 2027   ·   Seattle, WA <
       < section
       > section [part="tools"]:
@@ -226,7 +226,7 @@
       < section
       > section [part="vendor" aria.live=polite]:
         > text [part="kicker"]: &expo.selected.label <
-        > heading.2: &expo.selected.name <
+        > heading.2 [part="vendorName"]: &expo.selected.name <
         > text [part="copy"]: &expo.selected.copy <
         > text [part="directions"]: &expo.selected.directions <
       < section

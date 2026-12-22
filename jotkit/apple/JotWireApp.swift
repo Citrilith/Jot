@@ -34,6 +34,7 @@ private struct BundledEvent: Decodable {
 private struct JotWireRoot: View {
     private static let lastEventKey = "JotWire.lastEvent"
     @State private var events: [BundledEvent] = []
+    @State private var faces: [String:JotTypefaces] = [:]
     @State private var client: JotWireClient?
     @State private var navigation: JotNavigation?
     @State private var failed = false
@@ -56,9 +57,10 @@ private struct JotWireRoot: View {
             if let client {
                 if let screen = client.screen {
                     JotWireWorkspace(client: client, screen: screen, navigation: navigation)
+                        .environment(\.jotTypefaces, faces[client.config.storage] ?? JotTypefaces())
                         .id(ObjectIdentifier(screen))
                 } else {
-                    JotWireProfiles(client: client, events: events) { event in
+                    JotWireProfiles(client: client, events: events, faces: faces) { event in
                         select(event, remember: true)
                     }.id(client.config.storage)
                 }
@@ -74,6 +76,9 @@ private struct JotWireRoot: View {
             do {
                 let catalog = try BundledEvent.catalog()
                 events = catalog
+                faces = Dictionary(uniqueKeysWithValues: catalog.map {
+                    ($0.config.storage, JotTypefaces($0.config.typefaces))
+                })
                 let preferred = UserDefaults.standard.string(forKey: Self.lastEventKey)
                 let initial = catalog.first { $0.config.storage == preferred } ?? catalog[0]
                 select(initial, remember: false)
@@ -84,6 +89,8 @@ private struct JotWireRoot: View {
 
 private struct EventChooser: View {
     let events: [BundledEvent]
+    let faces: [String:JotTypefaces]
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     let selected: String
     let choose: (BundledEvent) -> Void
     @Environment(\.dynamicTypeSize) private var textSize
@@ -116,7 +123,8 @@ private struct EventChooser: View {
                     Image(systemName: active ? "checkmark.circle.fill" : "circle").font(.title3)
                 }
                 .foregroundStyle(active ? mint : Color.secondary)
-                Text(verbatim: config.title).font(.headline)
+                Text(verbatim: config.title)
+                    .font(faces[config.storage]?.font("brand", size: 17 * scale, weight: .bold) ?? .headline)
                     .foregroundStyle(active ? Color.white : Color.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -135,6 +143,8 @@ private struct EventChooser: View {
 private struct JotWireProfiles: View {
     let client: JotWireClient
     let events: [BundledEvent]
+    let faces: [String:JotTypefaces]
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     let choose: (BundledEvent) -> Void
     @State private var selected: JotWireConfiguration.Account?
     @State private var password = ""
@@ -154,12 +164,12 @@ private struct JotWireProfiles: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if events.count > 1 {
-                    EventChooser(events: events, selected: config.storage, choose: choose)
+                    EventChooser(events: events, faces: faces, selected: config.storage, choose: choose)
                     if selected == nil {
                         VStack(alignment: .leading, spacing: 6) {
                             Label(config.subtitle, systemImage: "calendar").font(.caption.bold()).foregroundStyle(.secondary)
-                            Text(config.headline).font(.title2.bold())
-                            Text(config.detail).font(.callout).foregroundStyle(.secondary)
+                            Text(config.headline).font(faces[config.storage]?.font("brand", size: 22 * scale, weight: .bold) ?? .title2.bold())
+                            Text(config.detail).font(faces[config.storage]?.font("body", size: 16 * scale, weight: .regular) ?? .callout).foregroundStyle(.secondary)
                         }
                         Divider()
                     }
@@ -212,7 +222,7 @@ private struct JotWireProfiles: View {
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: account.organizer ? "person.badge.key" : "person").frame(width: 30)
-                Text(account.name).font(.headline)
+                Text(account.name).font(faces[client.config.storage]?.font("control", size: 17 * scale, weight: .semibold) ?? .headline)
                 Spacer()
                 Text(account.label).font(.footnote)
                 Image(systemName: "chevron.right").font(.caption)

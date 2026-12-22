@@ -202,12 +202,18 @@ struct RemoteStyle {
         radius = paint.radius(0)
     }
 
-    func font(_ node: JotNode, scale: CGFloat) -> Font {
+    func font(_ node: JotNode, scale: CGFloat, faces: JotTypefaces) -> Font {
         let heading = node.tag == "heading"
         let control = node.tag == "button" || node.tag == "link"
         let base: CGFloat = heading ? ["1": 34, "2": 26, "3": 20][node.variant] ?? 17 : 17
         let emphasis: Font.Weight = heading ? .bold : control ? .semibold : .regular
-        return .system(size: (size ?? base) * scale, weight: weight ?? emphasis, design: design)
+        let points = (size ?? base) * scale
+        let role = heading ? "heading" : control ? "control" : "body"
+        let part = node.attrs["part"].text
+        // Keep codes and fixed-width diagrams intact.
+        if design != .monospaced,
+           let face = faces.font(role, size: points, weight: weight ?? emphasis, part: part) { return face }
+        return .system(size: points, weight: weight ?? emphasis, design: design)
     }
 }
 
@@ -321,6 +327,7 @@ private struct RemoteElement: View {
     let form: JotNode?
     @Environment(\.jotPalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.jotTypefaces) private var faces
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     var body: some View {
@@ -328,7 +335,7 @@ private struct RemoteElement: View {
             if let ink = style.paint.color("foreground", palette) { content.foregroundStyle(ink) }
             else { content }
         }
-        .font(style.font(node, scale: scale))
+        .font(style.font(node, scale: scale, faces: faces))
         .disabled(node.disabled)
         .modifier(RemoteMotion(name: style.paint.attrs["motion"].text))
     }
@@ -420,6 +427,8 @@ private struct RemoteField: View {
     @Binding var text: String
     let error: String?
     let focus: FocusState<String?>.Binding
+    @Environment(\.jotTypefaces) private var faces
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     private var attrs: JotValue { field.attrs }
     private var kind: String { attrs["type"].text }
     private var label: String { field.label + (attrs["required"] == .bool(true) ? " *" : "") }
@@ -428,10 +437,10 @@ private struct RemoteField: View {
         let active = focus.wrappedValue == field.id
         let outline = error == nil ? (active ? Color.primary : .secondary) : Color.red
         VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: label).font(.subheadline.weight(.semibold)).accessibilityHidden(true)
+            Text(verbatim: label).font(faces.font("control", size: 15 * scale, weight: .semibold) ?? .subheadline.weight(.semibold)).accessibilityHidden(true)
             editor
                 .textFieldStyle(.plain)
-                .font(.body)
+                .font(faces.font("body", size: 17 * scale, weight: .regular) ?? .body)
                 .foregroundStyle(Color(uiColor: .label))
                 .tint(Color(uiColor: .label))
                 .padding(.horizontal, 12).padding(.vertical, 8)

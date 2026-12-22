@@ -48,6 +48,45 @@ const ARCADE: &str = include_str!("../views/arcade.js");
 const BADGE: &str = include_str!("../views/badge.js");
 const MOTION: &str = include_str!("../views/motion.js");
 
+// These fixed assets only exist on the loopback router. No URL or
+// document can select a filesystem path or change the paired phone service.
+#[cfg(citruscon_fonts)]
+async fn font(Path(name): Path<String>) -> Result<Response> {
+    macro_rules! face {
+        ($family:literal) => {
+            include_bytes!(concat!(
+                env!("CITRUSCON_FONT_DIR"),
+                "/Citrilith",
+                $family,
+                "Alpha12-Roman.ttf"
+            ))
+        };
+    }
+    let bytes: &'static [u8] = match name.as_str() {
+        "text.ttf" => face!("Text"),
+        "sprint.ttf" => face!("Sprint"),
+        "orbit.ttf" => face!("Orbit"),
+        "vale.ttf" => face!("ValeDisplay"),
+        _ => return Err(StatusCode::NOT_FOUND),
+    };
+    Ok((
+        [
+            ("content-type", "font/ttf"),
+            ("cross-origin-resource-policy", "same-origin"),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+async fn stylesheet() -> impl IntoResponse {
+    #[cfg(citruscon_fonts)]
+    let css = [STYLE, include_str!("../views/fonts.css")].join("\n");
+    #[cfg(not(citruscon_fonts))]
+    let css = STYLE;
+    ([(header::CONTENT_TYPE, "text/css")], css)
+}
+
 fn random_id() -> Result<String> {
     let mut bytes = [0; 24];
     std::fs::File::open("/dev/urandom")
@@ -499,7 +538,10 @@ async fn main() -> std::io::Result<()> {
         phones: Mutex::new(auth::Sessions::new(false)),
         passwords: None,
     });
-    let router = native_routes()
+    let router = native_routes();
+    #[cfg(citruscon_fonts)]
+    let router = router.route("/fonts/{name}", get(font));
+    let router = router
         .route("/", get(|| async { Redirect::to("/desk") }))
         .route("/desk", get(web))
         .route("/desk/{action}", post(submit))
@@ -516,10 +558,7 @@ async fn main() -> std::io::Result<()> {
                 )
             }),
         )
-        .route(
-            "/style.css",
-            get(|| async { ([(header::CONTENT_TYPE, "text/css")], STYLE) }),
-        )
+        .route("/style.css", get(stylesheet))
         .route(
             "/arcade.js",
             get(|| async { ([(header::CONTENT_TYPE, "text/javascript")], ARCADE) }),
