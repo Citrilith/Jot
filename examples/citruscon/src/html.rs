@@ -117,6 +117,9 @@ fn node(
         start_form(out, n, host)?;
     } else {
         out.push_str(&format!("<{element}{}", attrs(n)));
+        if element == "section" && n["attrs"]["part"] == "directory" {
+            out.push_str(r#" id="exhibitors" tabindex="-1""#);
+        }
         if element == "a" {
             let url = n["attrs"]["url"].as_str().ok_or(BUSY)?;
             if !(url == "/desk" || url.starts_with("/desk?")) || url.contains(['\\', '\r', '\n']) {
@@ -137,7 +140,8 @@ fn node(
         out.push('>');
     }
     if n["attrs"]["part"] == "atlasBoard" {
-        crate::expo::markup(out, &crate::ui::Route::parse(host.from)?.booth, esc);
+        let route = crate::ui::Route::parse(host.from)?;
+        crate::expo::markup(out, route.expo_hall(), &route.booth, esc);
     }
     for child in n
         .get("children")

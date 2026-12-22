@@ -57,6 +57,7 @@ pub fn sources(wire: bool) -> Vec<(&'static str, &'static str)> {
             "JotWireClient.swift",
             "JotScene.swift",
             "JotAtlas.swift",
+            "JotBuilding.swift",
             "JotRemotePage.swift",
             "JotRemoteView.swift",
             "JotRemoteWorkspace.swift"

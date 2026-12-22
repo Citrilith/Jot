@@ -88,6 +88,23 @@ A minimal response looks like this.
 
 The optional `native.json` file maps part names to style objects. The `page` entry sets the canvas. Colors use `#RRGGBB` for `background` and `foreground`. Integer `padding`, `gap` and `radius` range from 0 to 40. Type supports `size` from 10 to 54, `design` of default, serif, rounded or monospaced, and `weight` of regular, medium, bold or heavy. Set `axis` to column or row. Rows wrap to fit.
 
+### Optional native presentations
+
+Hosts send `JotKit-Presentations: 1` alongside `JotKit-Visuals: 1`. Only send `presentation` styles to clients advertising both. The [CitrusCon presentation layer](../../examples/citruscon/views/presentations.json) demonstrates the experimental mapping. The names apply to the native server view envelope only.
+
+| Presentation | Purpose |
+| --- | --- |
+| `search` | Combine a text field and a submit button into one native search control. |
+| `segments`, `chips`, `zones` | Show short native pickers or scrolling link choices. The selected zone can also highlight a room. |
+| `pair`, `icon`, `row`, `wide` | Use two columns, a labelled icon action, a disclosure link or a full-width button. |
+| `billboard`, `stub` | Highlight a header or a ticket code. |
+| `directory`, `place` | Filter a list of authorized links on the device or show a text-only summary in a map sheet. |
+| `building` | Offer a rotating five-floor cutaway for a five-link navigation group authorized as a picker. |
+
+The cutaway currently has a fixed shell and room layout. Its optional `exhibits` object uses keys `"3"` and `"4"` for arrays of up to 256 integer rectangles per level. Each `[x,y,width,height]` is in a 1200 × 1440 drawing with a top-left origin. The host rejects invalid, out-of-bounds and overlapping rectangles within a floor. A floor change follows the existing validated link. Rotation stays local. Use the underlying links and the individual maps for accessible navigation.
+
+For a form that should post to its current logical route, send `"submitHere": true`. The host reuses the current validated query on the existing view endpoint, including retries. This is useful for keeping a bookmark on its filtered list. The action and input allowlists still apply. Leave this flag off for the default root submission. Server handlers must validate the query and authorize the action on every request.
+
 ### Optional native visuals
 
 When the client sends `JotKit-Visuals: 1` on a view request, the server may extend the normal style map. Keep base styles and ordinary links available for earlier hosts. Recheck the header for POST responses as well. The [CitrusCon server](../../examples/citruscon/src/main.rs) merges [visual styles](../../examples/citruscon/views/effects.json) into the base set on each request.
@@ -116,7 +133,7 @@ For a diagram include an `atlas` object in the response alongside `styles` and `
 
 Place the image at `JotAssets/floor.png` in the signed bundle. To deliver new artwork from the server, set `asset` to the lowercase SHA-256 hex digest of the PNG. The host fetches `/artwork/{digest}` from its configured origin with the current bearer token and checks the MIME type, digest, dimensions and aspect ratio. Use a single-frame PNG of at most 4 MiB and eight million pixels, with each side at most 4096 pixels. Include a regular Jot directory to keep all destinations accessible if the image is unavailable.
 
-Use integer coordinates from the upper-left of the drawing. The 1–128 rectangles must be in bounds, nonoverlapping, have unique IDs and reference valid logical routes. At most one can be selected. The same positions drive inline and expanded views.
+Use integer coordinates from the upper-left of the drawing. The 1–256 rectangles must be in bounds, nonoverlapping, have unique IDs and reference valid logical routes. At most one can be selected. The same positions drive inline and expanded views.
 
 ### Native bottom tabs
 
@@ -141,7 +158,15 @@ The signed `serverViews` object in the guest configuration can map a Jot navigat
 
 The server controls availability, labels, order and current page using the live Jot links. The signed host supplies symbols by logical path. Use one named, labeled `nav` with distinct enabled links, exactly one `aria.current=page`, two to five tabs and up to two toolbar shortcuts. When a link cannot be represented, the host keeps the regular navigation available. A successful tab change clears the previous destination stack. Ordinary detail links still push a level and support system Back. The tab switch shares the same unsaved-edit and unconfirmed-write handling as other navigation.
 
+A signed `tabBar.sectionParts` can identify a secondary selector that opens a tab at an alternate starting point, such as Artist Alley under Expo. The selector must include the tab root and identify the destination as current.
+
 Use `selectionParts` for named navigation groups such as room and floor choices. Their links update the current level. Atlas points automatically behave as selections. If the revision and artwork are unchanged and the page contains no editable fields, the host keeps the map mounted, including the current zoom and expanded view.
+
+### Password AutoFill
+
+The HTTPS sign-in screen displays both native credential fields. The username is prefilled with the chosen account ID. AutoFill may fill both fields. A mismatch blocks submission until the user selects the correct profile or fixes the username. The password is cleared when submitting or changing profiles. The loopback guest demo has no credential fields.
+
+Apps distributed with a verified website should configure their own associated domain and website association file for domain-specific password suggestions. The local IP preview has no website association. The [Apple AutoFill workflow](https://developer.apple.com/documentation/security/about-the-password-autofill-workflow) describes how the OS and enabled credential provider choose suggestions.
 
 ### Multiple signed events
 

@@ -108,6 +108,7 @@ private final class WireHTTP: Sendable {
         if case .view(_, let poll, let revision) = endpoint {
             request.setValue("0.6", forHTTPHeaderField: "JOTL-Accept")
             request.setValue("1", forHTTPHeaderField: "JotKit-Visuals")
+            request.setValue("1", forHTTPHeaderField: "JotKit-Presentations")
             if poll { request.setValue("1", forHTTPHeaderField: "JotWire-Poll") }
             if let revision { request.setValue(revision, forHTTPHeaderField: "JotWire-Layout") }
         }

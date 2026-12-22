@@ -2,6 +2,15 @@
 main:has(.floorplan) { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); column-gap: 24px; align-content:start }
 main:has(.floorplan) > :not(.rooms, .floorplan) { grid-column: 1/-1 }
 .schedule { justify-self: start }
+@media(max-width:580px) {
+  .schedule {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%;
+  }
+  .schedule a {
+    display: grid; place-items: center; text-align: center; min-height: 44px;
+    padding: 6px 2px; line-height: 1.2; text-wrap: balance; font-size: clamp(.8rem, 3vw, .9rem);
+  }
+}
 .floorplan {
   margin: 20px 0 0; display: grid; align-content: center; gap: 0; padding: clamp(15px,3vw,46px);
   border: 1px solid var(--rule); box-shadow: var(--edge); border-radius: 24px; overflow: hidden;
@@ -58,5 +67,9 @@ main > .toast { position:fixed; z-index:10; bottom:max(18px,env(safe-area-inset-
 [aria-busy=true] button {cursor:progress;opacity:.7}
 .spark {position:fixed;z-index:11;border-radius:3px;pointer-events:none;width:7px;height:9px}
 
-.expoEntry {display:inline-flex;justify-self:start;margin-bottom:20px;color:var(--lime);font-weight:650; padding:13px 16px; background:#a2ffe210; border-radius:14px; border:1px solid var(--rule)}
+article.room .expoEntry {
+  color: var(--lime); font-weight: 650; margin-block: 5px;
+  padding: 13px 16px; background: #a2ffe210; border-radius: 14px; border: 1px solid var(--rule);
+}
+article.room .expoEntry:hover { background: #a2ffe221 }
 @media(max-width:395px){.tabs {gap:5px}.tabs a{font-size:clamp(.72rem,3.4vw,.85rem)}}

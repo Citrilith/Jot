@@ -147,15 +147,56 @@ private struct JotWireProfiles: View {
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     let choose: (BundledEvent) -> Void
     @State private var selected: JotWireConfiguration.Account?
+    private enum Entry { case username, password }
+    @State private var username = ""
     @State private var password = ""
-    @FocusState private var typing: Bool
+    @FocusState private var entry: Entry?
     @Environment(\.colorScheme) private var scheme
 
+    private var themed: Bool { client.config.appearance == "lagoon" }
+    @Environment(\.accessibilityReduceTransparency) private var solid
+
+    private func welcome(_ config: JotWireConfiguration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        return VStack(alignment: .leading, spacing: 10) {
+            Label(config.subtitle, systemImage: "calendar")
+                .font(.caption.monospaced().bold()).foregroundStyle(Color.mint)
+            Text(config.headline)
+                .font(faces[config.storage]?.font("brand", size: 36 * scale, weight: .bold) ?? .largeTitle.bold())
+                .accessibilityAddTraits(.isHeader)
+            Text(config.detail)
+                .font(faces[config.storage]?.font("body", size: 16 * scale, weight: .regular) ?? .callout)
+                .lineSpacing(3).foregroundStyle(.white.opacity(0.9))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(22).frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            ZStack(alignment: .topTrailing) {
+                shape.fill(Color(red: 0.05, green: 0.25, blue: 0.24))
+                if !solid {
+                    RadialGradient(colors: [.mint.opacity(0.38), .clear], center: .topTrailing, startRadius: 0, endRadius: 210)
+                    Image(systemName: config.symbol).resizable().scaledToFit()
+                        .frame(width: 125, height: 92).rotationEffect(.degrees(-18))
+                        .offset(x: 24, y: -8).foregroundStyle(.white.opacity(0.08))
+                        .accessibilityHidden(true)
+                }
+            }.clipShape(shape)
+        }
+        .overlay { shape.strokeBorder(.mint.opacity(0.32), lineWidth: 1) }
+    }
+
+    // Keep the selected account authoritative, including after a credential
+    // provider fills both fields. Do not send credentials for another profile.
+    private var matchesProfile: Bool {
+        guard let selected else { return false }
+        return username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == selected.id.lowercased()
+    }
+
     private func signIn() {
-        guard let selected, !client.joining, !password.isEmpty else { return }
+        guard let selected, matchesProfile, !client.joining, !password.isEmpty else { return }
         let submitted = password
         password = ""
-        typing = false
+        entry = nil
         Task { await client.join(selected.id, password: submitted) }
     }
 
@@ -165,7 +206,9 @@ private struct JotWireProfiles: View {
             VStack(alignment: .leading, spacing: 18) {
                 if events.count > 1 {
                     EventChooser(events: events, faces: faces, selected: config.storage, choose: choose)
-                    if selected == nil {
+                    if themed && selected == nil {
+                        welcome(config)
+                    } else if selected == nil {
                         VStack(alignment: .leading, spacing: 6) {
                             Label(config.subtitle, systemImage: "calendar").font(.caption.bold()).foregroundStyle(.secondary)
                             Text(config.headline).font(faces[config.storage]?.font("brand", size: 22 * scale, weight: .bold) ?? .title2.bold())
@@ -185,16 +228,48 @@ private struct JotWireProfiles: View {
                 Text(selected?.name ?? (config.requiresPassword ? "Choose your profile" : "Choose your role"))
                     .font(.title2.bold())
                 if !client.notice.isEmpty { Text(client.notice).foregroundStyle(.red) }
-                if selected != nil {
-                    SecureField("Password", text: $password)
-                        .textContentType(.password).focused($typing)
-                        .accessibilityLabel("Password")
-                        .submitLabel(.go).onSubmit(signIn)
-                        .padding(16).background(.quaternary, in: .rect(cornerRadius: 16))
+                if let account = selected {
+                    // Keep both native credential fields together for iOS AutoFill.
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "person").frame(width: 22).accessibilityHidden(true)
+                            TextField("Username", text: $username)
+                                .textContentType(.username).textInputAutocapitalization(.never)
+                                .autocorrectionDisabled().focused($entry, equals: .username)
+                                .accessibilityLabel("Username").accessibilityIdentifier("jot.login.username")
+                                .submitLabel(.next).onSubmit { entry = .password }
+                        }.frame(minHeight: 56)
+                        Divider()
+                        HStack(spacing: 12) {
+                            Image(systemName: "key").frame(width: 22).accessibilityHidden(true)
+                            SecureField("Password", text: $password)
+                                .textContentType(.password).focused($entry, equals: .password)
+                                .accessibilityLabel("Password").accessibilityIdentifier("jot.login.password")
+                                .submitLabel(.go).onSubmit(signIn)
+                        }.frame(minHeight: 56)
+                    }
+                    .textFieldStyle(.plain).padding(.horizontal, 16)
+                    .background(.quaternary, in: .rect(cornerRadius: 18))
+                    .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.secondary.opacity(0.28)) }
+                    .task(id: account.id) {
+                        await Task.yield()
+                        if !Task.isCancelled { entry = .password }
+                    }
+                    if !matchesProfile {
+                        Label("Use \(account.id) for this profile or choose a different profile.",
+                              systemImage: "person.crop.circle.badge.exclamationmark")
+                            .font(.footnote).foregroundStyle(.orange)
+                    }
                     Button(action: signIn) {
                         Text(client.joining ? "Signing in…" : "Sign in").frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(password.isEmpty)
-                    Button("Choose another profile") { password = ""; selected = nil }
+                    }.buttonStyle(.borderedProminent).controlSize(.large)
+                        .disabled(!matchesProfile || password.isEmpty)
+                    Button("Choose another profile") {
+                        entry = nil
+                        password = ""
+                        username = ""
+                        selected = nil
+                    }
                 } else {
                     ForEach(config.accounts, id: \.id) { account in
                         profile(account)
@@ -210,23 +285,48 @@ private struct JotWireProfiles: View {
             }.disabled(client.joining).padding(22)
         }
         .tint(events.count > 1
-            ? (scheme == .dark ? Color.mint : Color(red: 0.02, green: 0.35, blue: 0.30))
+            ? (themed || scheme == .dark ? Color.mint : Color(red: 0.02, green: 0.35, blue: 0.30))
             : Color(uiColor: .systemTeal))
+        .background {
+            if themed {
+                ZStack {
+                    Color(red: 0.025, green: 0.10, blue: 0.12)
+                    if !solid {
+                        RadialGradient(colors: [.mint.opacity(0.18), .clear], center: .topLeading, startRadius: 0, endRadius: 510)
+                        RadialGradient(colors: [.teal.opacity(0.15), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 400)
+                    }
+                }.ignoresSafeArea()
+            }
+        }
+        .environment(\.colorScheme, themed ? .dark : scheme)
     }
 
     @ViewBuilder
     private func profile(_ account: JotWireConfiguration.Account) -> some View {
         Button {
-            if client.config.requiresPassword { selected = account }
+            if client.config.requiresPassword {
+                username = account.id
+                password = ""
+                selected = account
+            }
             else { Task { await client.join(account.id) } }
         } label: {
             HStack(spacing: 14) {
-                Image(systemName: account.organizer ? "person.badge.key" : "person").frame(width: 30)
+                if themed {
+                    Text(String(account.name.prefix(1))).font(.headline.bold())
+                        .frame(width: 36, height: 36)
+                        .foregroundStyle(Color(red: 0.03, green: 0.16, blue: 0.16))
+                        .background(LinearGradient(colors: [.mint, .yellow.opacity(0.85)], startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
+                } else {
+                    Image(systemName: account.organizer ? "person.badge.key" : "person").frame(width: 30)
+                }
                 Text(account.name).font(faces[client.config.storage]?.font("control", size: 17 * scale, weight: .semibold) ?? .headline)
                 Spacer()
                 Text(account.label).font(.footnote)
                 Image(systemName: "chevron.right").font(.caption)
-            }.padding(16).background(.quaternary, in: .rect(cornerRadius: 16))
+            }.padding(16)
+                .background(.quaternary, in: .rect(cornerRadius: 19))
+                .overlay { if themed { RoundedRectangle(cornerRadius: 19).strokeBorder(.mint.opacity(0.22)) } }
         }
         .accessibilityLabel(Text(verbatim: "\(account.name), \(account.label)"))
         if account.organizer && client.savedEvent(account.id) != nil {

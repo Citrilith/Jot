@@ -21,11 +21,23 @@ struct NativeViews {
     }
 
     static func main() async throws {
+        let purpose = JotFieldPurpose.resolve
+        precondition(purpose("text", "username") == .username)
+        precondition(purpose("email", "username") == .username)
+        precondition(purpose("email", "") == .email)
+        precondition(purpose("email", "off") == nil)
+        precondition(purpose("password", "") == .password)
+        precondition(purpose("password", "current-password") == .password)
+        precondition(purpose("password", "new-password") == .newPassword)
+        precondition(purpose("password", "off") == nil)
+        precondition(purpose("text", "current-password") == nil)
+        precondition(purpose("text", "new-password") == nil)
         let valid = make(form(field))
         let legacy = try JotRemotePage(valid, policy: policy)
         precondition(legacy.scenes.isEmpty && legacy.atlas == nil && legacy.artwork == nil)
         try await visuals()
         try await tabNavigation()
+        try await presentations()
         for bad in [
             make(path: "//elsewhere"), make(path: "/desk?x=1&x=2"), make(path: "/desk?next=..%2f"),
             make(version: 2), make(revision: "z"), make(theme: #"{"page":{"size":-1}}"#),
@@ -106,6 +118,53 @@ struct NativeViews {
         precondition(session.page == nil)
         await notifications()
         print("Remote screen restrictions, late responses, editing, retry and session changes passed.")
+    }
+
+    static func presentations() async throws {
+        func layout(_ plans: JotValue) -> JotValue {
+            var data = make(theme: #"{"levels":{"presentation":"building"}}"#).object
+            data["exhibits"] = plans
+            return .object(data)
+        }
+        let footprint = JotValue.array([.int(1), .int(2), .int(20), .int(40)])
+        let good = layout(.object(["3":.array([footprint]), "4":.array([footprint])]))
+        let parsed = try JotRemotePage(good, policy: policy)
+        precondition(parsed.exhibits[3]?.first?.w == 20 && parsed.exhibits[4]?.first?.y == 2)
+        let rows: [JotValue] = (0...256).map { x in
+            .array([.int(x), .int(0), .int(1), .int(1)])
+        }
+        let full = layout(.object(["4": .array(Array(rows.prefix(256)))]))
+        let atLimit = try JotRemotePage(full, policy: policy)
+        precondition(atLimit.exhibits[4]?.count == 256)
+        for bad in [
+            layout(.object(["4": .array(rows)])),
+            make(theme: #"{"a":{"presentation":"external"}}"#),
+            layout(.array([])), layout(.object(["0":.array([footprint])])),
+            layout(.object(["3":.array([footprint,footprint])])),
+            layout(.object(["4":.array([.array([.int(2),.int(3),.int(Int.max),.int(1)])])])),
+            layout(.object(["4":.array([.array([.int(1199),.int(2),.int(3),.int(80)])])])),
+            layout(.object(["3":.array([.string("booth")])]))
+        ] { precondition((try? JotRemotePage(bad, policy: policy)) == nil) }
+
+        let filter = "?day=2&track=Panels"
+        var writes = 0
+        let session = JotRemoteSession(policy: policy) { query, body, _, _ in
+            precondition(query == filter)
+            if body != nil {
+                writes += 1
+                if writes == 1 { throw URLError(.timedOut) }
+            }
+            var data = make(form(field), path:"/desk" + query).object
+            data["submitHere"] = .bool(true)
+            return .object(data)
+        }
+        await session.load("/desk" + filter)
+        let initial = session.presentation
+        await session.submit(path: "/desk/book", id: 1, version: 0, fields: [:])
+        precondition(session.retryBody != nil)
+        await session.retry()
+        precondition(session.presentation == initial && session.history.isEmpty && writes == 2)
+        print("Presentation validation, exhibit bounds and in-place action retries passed.")
     }
 
     static func tabNavigation() async throws {
@@ -232,6 +291,15 @@ struct NativeViews {
             let invalid = change(map, "points", .array([change(point, key, value)]))
             precondition(JotAtlas(invalid, root: policy.root) == nil)
         }
+        let dense: [JotValue] = (0...256).map { id in
+            .object([
+                "id": .string(String(id)), "label": .string("Studio"), "url": .string("/desk?id=" + String(id)),
+                "x": .int(id % 20), "y": .int(id / 20), "w": .int(1), "h": .int(1), "selected": .bool(false)
+            ])
+        }
+        let fullMap = change(map, "points", .array(Array(dense.prefix(256))))
+        precondition(JotAtlas(fullMap, root: policy.root)?.points.count == 256)
+        precondition(JotAtlas(change(map, "points", .array(dense)), root: policy.root) == nil)
         // Hitting a budget exactly and then adding one more item must reject
         // the model without constructing an invalid 1...0 range.
         let allFaces = change(object, "faces", .array(Array(repeating: face, count: 96)))

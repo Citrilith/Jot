@@ -93,6 +93,7 @@ struct JotRemoteView: View {
     @FocusState private var focus: String?
     @Environment(\.jotPalette) private var palette
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let root = JotNode(page.document, revision: 0)
@@ -100,7 +101,12 @@ struct JotRemoteView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 let context = RemoteContext(page: page, styles: page.styles, replacing: replacing, pickers: pickers, focus: $focus, errors: errors,
-                    value: value, navigate: navigate, send: { send($0, proxy: proxy) })
+                    value: value, navigate: navigate, send: { send($0, proxy: proxy) },
+                    revealAtlas: {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
+                            proxy.scrollTo("jot.remote.atlas", anchor: .top)
+                        }
+                    })
                 RemoteGroup(node: root, style: style, context: context, form: nil)
                     .padding(.horizontal, style.padding ?? 16)
                     .padding(.vertical, style.padding ?? 20)
@@ -160,6 +166,7 @@ private struct RemoteContext {
     let value: (JotNode) -> Binding<String>
     let navigate: (String) -> Void
     let send: (JotNode) -> Void
+    let revealAtlas: () -> Void
 }
 
 /// Inherit typography through container boundaries. Color inherits through
@@ -242,6 +249,14 @@ private struct RemoteSurface: ViewModifier {
                 let fill = base ?? Color(uiColor: .systemBackground)
                 ZStack {
                     if !opaque { shape.fill(material) }
+                    if !opaque && style.paint.attrs["presentation"].text == "billboard" {
+                        ZStack {
+                            RadialGradient(colors: [Color.mint.opacity(0.60), .clear],
+                                           center: .bottomLeading, startRadius: 0, endRadius: 250)
+                            RadialGradient(colors: [Color.orange.opacity(0.50), .clear],
+                                           center: .trailing, startRadius: 0, endRadius: 160)
+                        }.clipShape(shape)
+                    }
                     shape.fill(fill.opacity(opaque ? 1 : 0.68))
                     if !opaque {
                         shape.fill(LinearGradient(colors: [(glow ?? .white).opacity(glow == nil ? 0.08 : 0.28),
@@ -291,6 +306,152 @@ private struct RemotePress: ButtonStyle {
     }
 }
 
+
+private struct RemoteSearch: View {
+    let form: JotNode
+    let field: JotNode
+    let submit: JotNode
+    let context: RemoteContext
+    @Environment(\.jotTypefaces) private var faces
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
+    var body: some View {
+        let query = context.value(field)
+        let active = context.focus.wrappedValue == field.id
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                TextField("", text: query)
+                    .background(alignment: .leading) {
+                        if query.wrappedValue.isEmpty {
+                            Text(verbatim: field.label).foregroundStyle(.primary.opacity(0.73))
+                                .lineLimit(1).accessibilityHidden(true).allowsHitTesting(false)
+                        }
+                    }
+                    .font(faces.font("body", size: 16 * scale, weight: .regular) ?? .body)
+                    .textFieldStyle(.plain)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityLabel(Text(verbatim: field.label))
+                    .accessibilityIdentifier("jot.remote.field." + field.attrs["name"].text)
+                    .focused(context.focus, equals: field.id)
+                    .submitLabel(.search)
+                    .onSubmit { if !submit.disabled { context.send(form) } }
+                if !query.wrappedValue.isEmpty {
+                    Button { query.wrappedValue = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.accessibilityLabel("Clear text")
+                }
+                Button { context.send(form) } label: {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 26, weight: .semibold))
+                        .foregroundStyle(active || !query.wrappedValue.isEmpty ? Color.mint : Color.secondary)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel(Text(verbatim: submit.remoteLabel)).disabled(submit.disabled)
+            }
+            .buttonStyle(.plain).padding(.leading, 14).padding(.trailing, 2)
+            .background(.white.opacity(0.085), in: Capsule())
+            .overlay { Capsule().strokeBorder(active ? Color.mint : .white.opacity(0.15)) }
+            .id(field.id)
+            if let error = context.errors[field.id] {
+                Label(error, systemImage: "exclamationmark.circle").font(.footnote.bold())
+            }
+        }
+    }
+}
+
+/// A short horizontal group uses the document's links, including their
+/// accessibility labels. Keep the active item visible after a server response.
+private struct RemoteChoices: View {
+    let node: JotNode
+    let navigate: (String) -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.jotTypefaces) private var faces
+    @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
+    private var selected: JotNode? { node.children.first { $0.aria["current"].text == "page" } }
+
+    var body: some View {
+        if textSize.isAccessibilitySize {
+            VStack(alignment: .leading) { choices }
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) { choices }
+                        .scrollTargetLayout()
+                }
+                .scrollIndicators(.hidden)
+                .onChange(of: selected?.id, initial: true) {
+                    if let id = selected?.id { proxy.scrollTo(id, anchor: .center) }
+                }
+            }
+        }
+    }
+
+    private var choices: some View {
+        ForEach(node.children) { link in
+            let current = link.aria["current"].text == "page"
+            Button {
+                if !current && !link.disabled { navigate(link.attrs["url"].text) }
+            } label: {
+                Text(verbatim: link.remoteText)
+                    .font(faces.font("control", size: 13 * scale, weight: .semibold) ?? .subheadline.bold())
+                    .padding(.vertical, 9).padding(.horizontal, 10)
+                    .foregroundStyle(current ? Color(red: 0.03, green: 0.17, blue: 0.17) : Color.primary)
+                    .background(current ? Color(red: 0.55, green: 0.96, blue: 0.8) : .white.opacity(0.08), in: Capsule())
+                    .overlay { Capsule().strokeBorder(.white.opacity(current ? 0.35 : 0.12)) }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(RemotePress(animated: true))
+            .accessibilityLabel(Text(verbatim: link.remoteLabel))
+            .accessibilityAddTraits(current ? [.isSelected, .isLink] : .isLink)
+            .accessibilityRemoveTraits(.isButton)
+            .disabled(link.disabled).id(link.id)
+        }
+    }
+}
+
+/// Filter an already authorized link list locally. This never requests data
+/// from the server and has no effect on the form draft or URL.
+private struct RemoteDirectory: View {
+    let node: JotNode
+    let context: RemoteContext
+    let style: RemoteStyle
+    @State private var query = ""
+    @FocusState private var searching: Bool
+
+    var body: some View {
+        let links = node.children.dropFirst().filter {
+            query.isEmpty || $0.remoteText.localizedStandardContains(query)
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: node.children[0].remoteText).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search directory", text: $query)
+                    .textFieldStyle(.plain).focused($searching)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .submitLabel(.done)
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Clear directory search")
+                }
+            }.padding(.leading, 14).frame(minHeight: 44)
+                .background(.black.opacity(0.2), in: Capsule())
+            if links.isEmpty {
+                Text("No matches").foregroundStyle(.secondary).padding(.vertical)
+            }
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(links) { link in
+                    RemoteElement(node: link, style: RemoteStyle(context.styles[link.attrs["part"].text], parent: style),
+                                  context: context, form: nil)
+                }
+            }
+        }
+    }
+}
+
 private struct RemoteGroup: View {
     let node: JotNode
     let style: RemoteStyle
@@ -307,14 +468,20 @@ private struct RemoteGroup: View {
         case "trailing": .trailing
         default: .leading
         }
-        let layout = row && !typeSize.isAccessibilitySize
-            ? AnyLayout(JotFlow(gap: gap, align: "center"))
-            : AnyLayout(VStackLayout(alignment: alignment, spacing: gap))
+        let paired = style.paint.attrs["presentation"].text == "pair" && node.children.count == 2 && typeSize < .xxLarge
+        let layout: AnyLayout = if paired {
+            AnyLayout(HStackLayout(alignment: .top, spacing: gap))
+        } else if row && !typeSize.isAccessibilitySize {
+            AnyLayout(JotFlow(gap: gap, align: "center"))
+        } else {
+            AnyLayout(VStackLayout(alignment: alignment, spacing: gap))
+        }
         layout {
             ForEach(node.children.filter { !context.replacing.contains($0.id) }) { child in
                 let part = child.attrs["part"].text
                 RemoteElement(node: child, style: RemoteStyle(context.styles[part], parent: style),
                               context: context, form: node.tag == "form" ? node : form)
+                    .fixedSize(horizontal: paired && node.children.last?.id == child.id, vertical: false)
             }
         }
     }
@@ -340,6 +507,8 @@ private struct RemoteElement: View {
         .modifier(RemoteMotion(name: style.paint.attrs["motion"].text))
     }
 
+    private var presentation: String { style.paint.attrs["presentation"].text }
+
     @ViewBuilder private var content: some View {
         let fill = style.paint.color("background", palette)
         let attrs = style.paint.attrs
@@ -347,21 +516,39 @@ private struct RemoteElement: View {
             let current = !node.aria["current"].text.isEmpty && node.aria["current"] != .bool(false)
             Button {
                 guard !node.disabled else { return }
-                if node.tag == "link" { context.navigate(node.attrs["url"].text) }
+                if node.tag == "link" {
+                    let url = node.attrs["url"].text
+                    if presentation == "row", context.page.atlas?.points.contains(where: { $0.url == url }) == true {
+                        context.revealAtlas()
+                    }
+                    context.navigate(url)
+                }
                 else if let form, node.raw["on"]["press"]["action"].text == "form.submit" { context.send(form) }
             } label: {
-                HStack(spacing: 6) {
-                    if case .string(let symbol) = attrs["symbol"] { Image(systemName: symbol).imageScale(.small) }
-                    Text(verbatim: node.remoteText)
-                        .underline(attrs["decoration"].text == "underline" ||
-                                   (attrs["decoration"].text != "none" && fill == nil && !current))
-                        .multilineTextAlignment(.leading)
+                let icon = presentation == "icon" && !attrs["symbol"].text.isEmpty && !typeSize.isAccessibilitySize
+                HStack(spacing: 8) {
+                    if case .string(let symbol) = attrs["symbol"] {
+                        Image(systemName: symbol).imageScale(icon ? .medium : .small)
+                    }
+                    if !icon {
+                        Text(verbatim: node.remoteText)
+                            .underline(attrs["decoration"].text == "underline" ||
+                                       (attrs["decoration"].text != "none" && fill == nil && !current))
+                            .multilineTextAlignment(.leading)
+                    }
+                    if presentation == "row" {
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right").font(.caption.bold()).opacity(0.6)
+                    }
                 }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(style.padding ?? 0)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .modifier(RemoteSurface(style: style))
-                    .contentShape(Rectangle())
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(style.padding ?? 0)
+                .frame(minWidth: 44, maxWidth: presentation == "wide" ? .infinity : nil, minHeight: 44)
+                .modifier(RemoteSurface(style: style))
+                .overlay(alignment: .bottom) {
+                    if presentation == "row" && fill == nil { Divider() }
+                }
+                .contentShape(Rectangle())
             }
             .buttonStyle(RemotePress(animated: !attrs["motion"].text.isEmpty))
             .accessibilityLabel(Text(verbatim: node.remoteLabel))
@@ -375,8 +562,53 @@ private struct RemoteElement: View {
         }
     }
 
+    private var place: JotPlace? {
+        let tree = JotNode(context.page.document, revision: 0)
+        return JotPlace(tree.first { item in
+            item.tag == "section" && context.styles[item.attrs["part"].text]["presentation"].text == "place"
+        })
+    }
+
+    private var selectedRoom: Int {
+        let tree = JotNode(context.page.document, revision: 0)
+        let nav = tree.first { item in
+            item.tag == "nav" && context.styles[item.attrs["part"].text]["presentation"].text == "zones"
+        }
+        return nav?.children.firstIndex { $0.aria["current"].text == "page" } ?? 0
+    }
+
+    private var searchField: JotNode? {
+        guard node.children.count == 2, let field = node.children.first, let button = node.children.last,
+              field.tag == "field", !field.disabled, field.attrs["readonly"] != .bool(true),
+              ["","text"].contains(field.attrs["type"].text), !field.label.isEmpty,
+              button.tag == "button", button.raw["on"]["press"]["action"].text == "form.submit"
+        else { return nil }
+        return field
+    }
+
     @ViewBuilder private var block: some View {
         switch node.tag {
+        case "form" where presentation == "search" && searchField != nil:
+            if let field = searchField, let button = node.children.last {
+                RemoteSearch(form: node, field: field, submit: button, context: context)
+            }
+        case "section" where presentation == "directory" && node.children.first?.tag == "heading"
+            && node.children.dropFirst().allSatisfy({ $0.tag == "link" }):
+            RemoteDirectory(node: node, context: context, style: style)
+        // A signed picker and five distinct links are required for the cutaway.
+        case "nav" where presentation == "building" && context.pickers.contains(node.id) && node.children.count == 5:
+            let active = node.children.firstIndex { $0.aria["current"].text == "page" } ?? 0
+            JotBuildingView(level: active + 1, room: selectedRoom, exhibits: context.page.exhibits) { level in
+                if node.children.indices.contains(level - 1), level != active + 1 {
+                    context.navigate(node.children[level - 1].attrs["url"].text)
+                }
+            }
+        case "nav" where ["chips","zones"].contains(presentation)
+            && node.children.allSatisfy({ $0.tag == "link" })
+            && node.children.filter({ $0.aria["current"].text == "page" }).count == 1:
+            if node.children.count != 1 || presentation != "zones" {
+                RemoteChoices(node: node, navigate: context.navigate)
+            }
         case "nav" where context.pickers.contains(node.id):
             let active = node.children.first { $0.aria["current"].text == "page" }?.attrs["url"].text ?? ""
             let picker = Picker(selection: Binding(get: { active }, set: { path in
@@ -386,17 +618,34 @@ private struct RemoteElement: View {
                     Text(verbatim: item.remoteLabel).tag(item.attrs["url"].text)
                 }
             } label: { Text(verbatim: node.aria["label"].text) }
-            if !typeSize.isAccessibilitySize && node.children.count <= 4 &&
-                node.children.allSatisfy({ $0.remoteLabel.count <= 9 }) {
+            if (presentation == "segments" && typeSize < .xxLarge && node.children.count == 2 &&
+                node.children.allSatisfy({ $0.remoteLabel.count <= 13 })) ||
+                (!typeSize.isAccessibilitySize && node.children.count <= 4 &&
+                node.children.allSatisfy({ $0.remoteLabel.count <= 9 })) {
                 picker.pickerStyle(.segmented)
             } else {
                 picker.pickerStyle(.menu).tint(.primary)
             }
         case "text", "heading", "span", "":
-            Text(verbatim: node.remoteText)
+            let copy = Text(verbatim: node.remoteText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(Text(verbatim: node.remoteLabel))
                 .accessibilityAddTraits(node.tag == "heading" ? .isHeader : [])
+            if presentation == "stub" {
+                HStack {
+                    Image(systemName: "ticket").accessibilityHidden(true)
+                    copy
+                    Spacer(minLength: 0)
+                    if !typeSize.isAccessibilitySize {
+                        Image(systemName: "barcode").imageScale(.large).accessibilityHidden(true)
+                    }
+                }.padding(14)
+            } else if case .string(let symbol) = style.paint.attrs["symbol"] {
+                HStack(spacing: 8) {
+                    Image(systemName: symbol).imageScale(.small).accessibilityHidden(true)
+                    copy
+                }
+            } else { copy }
         case "field":
             RemoteField(field: node, text: context.value(node), error: context.errors[node.id],
                         focus: context.focus)
@@ -414,7 +663,8 @@ private struct RemoteElement: View {
                 }
             } else if attrs["atlas"] == .bool(true), let atlas = context.page.atlas {
                 VStack(spacing: 10) {
-                    JotAtlasView(atlas: atlas, navigate: context.navigate, artwork: context.page.artwork)
+                    JotAtlasView(atlas: atlas, navigate: context.navigate, artwork: context.page.artwork, details: place)
+                        .id("jot.remote.atlas")
                     layout
                 }
             } else { layout }

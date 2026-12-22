@@ -156,7 +156,7 @@ struct JotRemoteWorkspace: View {
                                 command(link, epoch: epoch).disabled(session.busy)
                             }
                         }
-                        ForEach(page?.tabs?.shortcuts ?? [], id: \.path) { item in
+                        ForEach(page?.tabs?.shortcuts.filter { $0.path != page?.path } ?? [], id: \.path) { item in
                             Button {
                                 if session.epoch == epoch { navigate(item.path) }
                             } label: {

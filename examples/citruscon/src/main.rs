@@ -166,11 +166,11 @@ impl Service {
         &self,
         user: &str,
         route: &Route,
-        web: bool,
+        host: ui::Host,
         notice: Option<&Outcome>,
     ) -> Result<Value> {
         let state = self.db.lock().map_err(|_| BUSY)?.snapshot(user);
-        ui::document(route, &self.events, &state, user, web, notice)
+        ui::document(route, &self.events, &state, user, host, notice)
     }
 }
 fn cookie(h: &HeaderMap) -> Option<&str> {
@@ -203,7 +203,7 @@ async fn web(State(app): State<App>, h: HeaderMap, Query(route): Query<Route>) -
         let b = browsers.get_mut(&id).ok_or(BUSY)?;
         (id, b.user, b.csrf.clone(), b.notice.take())
     };
-    let doc = app.render(user, &route, true, notice.as_ref())?;
+    let doc = app.render(user, &route, ui::Host::Web, notice.as_ref())?;
     let page = html::document(&doc, &csrf, &route.url())?;
     let cookie = format!("citrus={id}; Path=/desk; HttpOnly; SameSite=Strict");
     Ok(([(header::SET_COOKIE, cookie)], Html(page)).into_response())
@@ -325,10 +325,11 @@ async fn logout(State(app): State<App>, h: HeaderMap) -> Result<StatusCode> {
 }
 async fn artwork(State(app): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Response> {
     guest(&app, &h, false)?;
-    if id != expo::slug() {
-        return Err(StatusCode::NOT_FOUND);
-    }
-    Ok(([(header::CONTENT_TYPE, "image/png")], expo::PNG).into_response())
+    let hall = expo::Hall::ALL
+        .into_iter()
+        .find(|hall| id == hall.slug())
+        .ok_or(StatusCode::NOT_FOUND)?;
+    Ok(([(header::CONTENT_TYPE, "image/png")], hall.png()).into_response())
 }
 async fn snapshot(
     State(app): State<App>,
@@ -380,6 +381,8 @@ async fn native(
         return Err(BAD);
     }
     route.check(&app.events)?;
+    let visuals = header_text(&h, "jotkit-visuals") == Some("1");
+    let presentations = visuals && header_text(&h, "jotkit-presentations") == Some("1");
     let mut notice = None;
     let mut route = route;
     if let Some(Json(op)) = intent {
@@ -390,22 +393,53 @@ async fn native(
             if !op.fields.is_empty() {
                 return Err(BAD);
             }
-            let (next, result) = app.change(user, action, op.id, op.version, &op.request, None)?;
+            // A bookmark from the native list should keep its day and track.
+            // The caller supplies only the validated logical route, never a URL.
+            let inline =
+                op.id > ui::PLAN && matches!(route.page.as_str(), "" | "plan") && presentations;
+            let (next, result) = app.change(
+                user,
+                action,
+                op.id,
+                op.version,
+                &op.request,
+                inline.then(|| route.clone()),
+            )?;
             route = next;
-            notice = Some(result);
+            if !inline || !result.success {
+                notice = Some(result);
+            }
         }
     }
-    let doc = app.render(user, &route, false, notice.as_ref())?;
+    // Earlier visual hosts reject an atlas with more than 128 points. Omit
+    // its controls and artwork together, keeping every directory link intact.
+    let host = if presentations {
+        ui::Host::Native
+    } else {
+        ui::Host::NativeDirectory
+    };
+    let doc = app.render(user, &route, host, notice.as_ref())?;
     let transient = !route.q.is_empty();
     route.q.clear();
     let mut styles: Value = serde_json::from_str(ui::NATIVE).map_err(|_| BUSY)?;
     let mut envelope = json!({"version":1,"path":route.url(),"revision":app.revision,"document":doc,"transient":transient});
-    if header_text(&h, "jotkit-visuals") == Some("1") {
-        let effects: Value =
-            serde_json::from_str(include_str!("../views/effects.json")).map_err(|_| BUSY)?;
-        for (part, changes) in effects.as_object().ok_or(BUSY)? {
-            for (k, value) in changes.as_object().ok_or(BUSY)? {
-                styles[part][k] = value.clone();
+    if visuals {
+        let mut layers = vec![include_str!("../views/effects.json")];
+        if presentations {
+            layers.push(include_str!("../views/presentations.json"));
+            if route.page == "map" {
+                envelope["exhibits"] = expo::footprints();
+            }
+            if matches!(route.page.as_str(), "" | "plan") && !transient {
+                envelope["submitHere"] = json!(true);
+            }
+        }
+        for layer in layers {
+            let effects: Value = serde_json::from_str(layer).map_err(|_| BUSY)?;
+            for (part, changes) in effects.as_object().ok_or(BUSY)? {
+                for (k, value) in changes.as_object().ok_or(BUSY)? {
+                    styles[part][k] = value.clone();
+                }
             }
         }
         if let Some((part, name)) = match route.page.as_str() {
@@ -419,8 +453,8 @@ async fn native(
             envelope["scenes"][name] = catalog[name].clone();
             styles[part]["scene"] = json!(name);
         }
-        if route.page == "expo" {
-            envelope["atlas"] = expo::atlas(&route.booth);
+        if presentations && route.page == "expo" {
+            envelope["atlas"] = expo::atlas(route.expo_hall(), &route.booth);
             styles["atlasBoard"]["atlas"] = json!(true)
         }
     }
@@ -523,8 +557,10 @@ async fn main() -> std::io::Result<()> {
                 ui::NATIVE,
                 expo::MODELS,
                 expo::BOOTHS,
-                expo::slug(),
-                include_str!("../views/effects.json")
+                expo::Hall::Expo.slug(),
+                expo::Hall::Alley.slug(),
+                include_str!("../views/effects.json"),
+                include_str!("../views/presentations.json")
             ]
             .concat()
         )
@@ -547,7 +583,21 @@ async fn main() -> std::io::Result<()> {
         .route("/desk/{action}", post(submit))
         .route(
             "/atlas.svg",
-            get(|| async { ([(header::CONTENT_TYPE, "image/svg+xml")], expo::SVG) }),
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/svg+xml")],
+                    expo::Hall::Expo.svg(),
+                )
+            }),
+        )
+        .route(
+            "/alley.svg",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/svg+xml")],
+                    expo::Hall::Alley.svg(),
+                )
+            }),
         )
         .route(
             "/atlas.js",

@@ -690,6 +690,18 @@ Email, URL and telephone fields infer autocomplete. Set `data.autocomplete`
 to supply a browser hint explicitly. Nonempty password defaults fail the
 build. Keep all private defaults out of the page and generated assets.
 
+On iOS, local Jot forms use the same hints for Password AutoFill. Pair the
+username with a secure input. Use `new-password` when creating a password.
+
+```jot
+!> field [name="login" type=text label="Username" data.autocomplete="username"]
+!> field [name="password" type=password label="Password" data.autocomplete="current-password"]
+```
+
+An unmarked password field uses the current-password hint. A password
+hint on a plain text field is ignored. The OS decides which credentials to
+offer. Site-specific matching requires a [website associated with the signed app](https://developer.apple.com/documentation/security/about-the-password-autofill-workflow).
+
 See [the contact example](../tests/hydration/contact.jot) for typed options,
 drafts, a local rejection and manual retry. A form with no submit handler
 emits a `form.submit` effect to the host. An effect alone never sends a network

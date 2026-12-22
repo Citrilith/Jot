@@ -1,5 +1,6 @@
 //! Project the same catalog, agenda and seat inventory into web and native Jot.
 use crate::{
+    expo::Hall,
     model::{Outcome, Session, Snapshot},
     Result, BAD,
 };
@@ -13,9 +14,9 @@ pub const CATALOG: &str = include_str!("../views/sessions.json");
 pub const PLAN: u32 = 1000;
 const TRACKS: [&str; 5] = ["All", "Panels", "Play", "Workshops", "Community"];
 const DAYS: [&str; 2] = ["Sat, Aug 21", "Sun, Aug 22"];
-const LEVELS: [u8; 3] = [1, 2, 5];
+const LEVELS: [u8; 5] = [1, 2, 3, 4, 5];
 struct Room(&'static str, u8, &'static str, &'static str);
-const ROOMS: [Room; 7] = [
+const ROOMS: [Room; 9] = [
     Room(
         "arcade",
         1,
@@ -45,6 +46,18 @@ const ROOMS: [Room; 7] = [
         2,
         "The Grove",
         "Turn right at the gallery. Look for the mural of the floating islands.",
+    ),
+    Room(
+        "expo",
+        3,
+        "Expo Hall",
+        "Enter Skyward Quay from the south lobby. Cross Lantern Bridge for Willow Market, or head north for the stage and indie hub.",
+    ),
+    Room(
+        "alley",
+        4,
+        "Artist Alley",
+        "Follow the central aisle from the south lobby. Find artists in Inkspire Court and Emberforge on the way to the gallery.",
     ),
     Room(
         "summit",
@@ -120,8 +133,15 @@ pub struct Route {
     pub q: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub booth: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hall: Option<Hall>,
 }
 impl Route {
+    pub fn expo_hall(&self) -> Hall {
+        self.hall
+            .or_else(|| crate::expo::find(&self.booth).map(|p| p.hall()))
+            .unwrap_or_default()
+    }
     pub fn url(&self) -> String {
         let query = serde_urlencoded::to_string(self).expect("flat route");
         if query.is_empty() {
@@ -146,14 +166,18 @@ impl Route {
                     && self.q.len() <= 160
                     && !self.q.contains(char::is_control)
             }
-            "expo" => self.booth.is_empty() || crate::expo::find(&self.booth).is_some(),
+            "expo" => {
+                self.booth.is_empty()
+                    || crate::expo::find(&self.booth)
+                        .is_some_and(|p| self.hall.is_none_or(|h| p.hall() == h))
+            }
             "map" => room(&self.room).is_some() || self.room.is_empty(),
             "details" | "cancel" => events.iter().any(|s| Some(s.id) == self.id),
             "tickets" | "guide" | "plan" => true,
             _ => false,
         };
         if !valid
-            || (self.page != "expo" && !self.booth.is_empty())
+            || (self.page != "expo" && (!self.booth.is_empty() || self.hall.is_some()))
             || (!self.page.is_empty()
                 && (self.day.is_some()
                     || !self.q.is_empty()
@@ -274,9 +298,23 @@ fn floor_data(slug: &str, events: &[Session]) -> Value {
     let amenities = match selected.1 {
         1 => "Entrance   ·   Badge desk   ·   First aid",
         2 => "Quiet room   ·   Water   ·   Restrooms",
+        3 => "Indie hub   ·   Food court   ·   Play tables",
+        4 => "Gallery   ·   Café   ·   Sketch lounge",
         _ => "Lounge   ·   Food court   ·   Restrooms",
     };
-    json!({"floors":floors,"rooms":rooms,"title":selected.2,"description":selected.3,"shows":shows,"amenities":amenities})
+    let directory = match selected.1 {
+        3 => Hall::Expo.url(),
+        4 => Hall::Alley.url(),
+        _ => "",
+    };
+    json!({"level":format!("Level {}",selected.1),"directory":directory,"floors":floors,"rooms":rooms,"title":selected.2,"description":selected.3,"shows":shows,"amenities":amenities})
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Host {
+    Web,
+    Native,
+    NativeDirectory,
 }
 
 pub fn document(
@@ -284,10 +322,11 @@ pub fn document(
     events: &[Session],
     state: &Snapshot,
     user: &str,
-    web: bool,
+    host: Host,
     notice: Option<&Outcome>,
 ) -> Result<Value> {
     route.check(events)?;
+    let web = host == Host::Web;
     let page = route.page.as_str();
     let mut filter = route.clone();
     if !web {
@@ -394,8 +433,9 @@ pub fn document(
         }
     }
     let data = json!({
-        "expo":if page=="expo"{crate::expo::data(&route.booth)}else{Value::Null},
-        "page":page,"web":web,"scope":if web{0}else{route.filter_id()},
+        "expo":if page=="expo"{crate::expo::data(route.expo_hall(), &route.booth)}else{Value::Null},
+        "showAtlas":host != Host::NativeDirectory,
+        "page":page,"web":web,"boothPicked":!route.booth.is_empty(),"scope":if web{0}else{route.filter_id()},
         "clear":Route{q:String::new(),..route.clone()}.url(),"user":name(user),"notice":notice.map_or("",|n|&n.message),
         "error":notice.is_some_and(|n|!n.success),"menu":menu,"days":days,"tracks":tracks,
         "query":route.q,"hours":hours,"empty":count==0,"detail":detail,
@@ -412,6 +452,32 @@ pub fn document(
 mod tests {
     use super::*;
     #[test]
+    fn venue_routes_preserve_floor_and_reject_mismatched_booths() {
+        for (slug, level, hall) in [
+            ("expo", "Level 3", Hall::Expo),
+            ("alley", "Level 4", Hall::Alley),
+        ] {
+            let floor = floor_data(slug, &[]);
+            assert_eq!(floor["floors"].as_array().unwrap().len(), 5);
+            assert_eq!(floor["level"], level);
+            assert_eq!(floor["directory"], hall.url());
+            assert_eq!(floor["rooms"][0]["active"], true);
+        }
+        for query in [
+            "page=expo&booth=101&hall=alley",
+            "page=expo&booth=A02&hall=expo",
+            "page=map&hall=alley",
+            "hall=alley",
+            "page=expo&hall=other",
+            "page=expo&booth=none",
+        ] {
+            assert!(Route::parse(&format!("/desk?{query}"))
+                .and_then(|r| r.check(&[]))
+                .is_err());
+        }
+    }
+
+    #[test]
     fn both_hosts_render_all_routes() {
         let events: Vec<Session> = serde_json::from_str(CATALOG).unwrap();
         validate_catalog(&events);
@@ -426,6 +492,13 @@ mod tests {
             "/desk?day=2&track=Play",
             "/desk?page=plan",
             "/desk?page=expo",
+            "/desk?page=expo&hall=alley",
+            "/desk?page=expo&booth=A02",
+            "/desk?page=expo&booth=101",
+            "/desk?page=expo&booth=1812",
+            "/desk?page=expo&booth=L20",
+            "/desk?page=map&room=expo",
+            "/desk?page=map&room=alley",
             "/desk?page=tickets",
             "/desk?page=map&room=forge",
             "/desk?page=cancel&id=1",
@@ -433,9 +506,9 @@ mod tests {
             "/desk?page=guide",
         ] {
             let route = Route::parse(page).unwrap();
-            for web in [true, false] {
-                let doc = document(&route, &events, &state, "mira", web, None).unwrap();
-                if web {
+            for host in [Host::Web, Host::Native, Host::NativeDirectory] {
+                let doc = document(&route, &events, &state, "mira", host, None).unwrap();
+                if host == Host::Web {
                     let html = crate::html::document(&doc, "test", page).unwrap();
                     assert!(html.contains("CitrusCon"));
                 } else {
@@ -457,7 +530,7 @@ fn fresh_attendee_can_browse_empty_screens() {
     };
     for path in ["/desk?page=plan", "/desk?page=tickets", "/desk?q=zzz"] {
         let route = Route::parse(path).unwrap();
-        let doc = document(&route, &events, &state, "rowan", true, None).unwrap();
+        let doc = document(&route, &events, &state, "rowan", Host::Web, None).unwrap();
         let html = crate::html::document(&doc, "test", path)
             .unwrap_or_else(|_| panic!("Missing HTML for {path}: {}", doc["children"][1]));
         assert!(html.contains("class=\"empty\""));

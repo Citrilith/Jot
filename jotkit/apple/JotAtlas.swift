@@ -31,7 +31,7 @@ struct JotAtlas: Equatable, Sendable {
               let width = raw["width"].integer, let height = raw["height"].integer,
               (1...16384).contains(width), (1...16384).contains(height),
               max(width, height) <= 4 * min(width, height),
-              case .array(let entries) = raw["points"], (1...128).contains(entries.count)
+              case .array(let entries) = raw["points"], (1...256).contains(entries.count)
         else { return nil }
         var ids = Set<String>(), selection = false
         var points: [Point] = []
@@ -92,6 +92,7 @@ struct JotAtlasView: View {
     let atlas: JotAtlas
     let navigate: (String) -> Void
     var artwork: Data? = nil
+    var details: JotPlace? = nil
     @State private var expanded = false
     @State private var image: UIImage?
     @State private var loaded: Source?
@@ -120,10 +121,10 @@ struct JotAtlasView: View {
                     loaded = source
                 }
         } else if let image {
-            AtlasPanel(atlas: atlas, image: image, fullscreen: false, toggle: { expanded = true }, navigate: navigate)
+            AtlasPanel(atlas: atlas, image: image, fullscreen: false, toggle: { expanded = true }, navigate: navigate, details: details)
                 .fullScreenCover(isPresented: $expanded) {
                     AtlasPanel(atlas: atlas, image: image, fullscreen: true,
-                               toggle: { expanded = false }, navigate: navigate)
+                               toggle: { expanded = false }, navigate: navigate, details: details)
                     .padding(.horizontal, 8)
                     .foregroundStyle(.white)
                     .background(Color.black.ignoresSafeArea())
@@ -147,13 +148,60 @@ private final class AtlasControls {
     weak var scroll: AtlasScroll?
 }
 
+/// A read-only summary. The underlying Jot section stays available when
+/// no artwork was delivered, or when the host cannot show a sheet.
+struct JotPlace {
+    let heading: String
+    let lines: [String]
+
+    init?(_ node: JotNode?) {
+        guard let node, (1...8).contains(node.children.count),
+              node.children.allSatisfy({ ["text","heading"].contains($0.tag) }),
+              let title = node.children.first(where: { $0.tag == "heading" }) else { return nil }
+        heading = title.remoteText
+        lines = node.children.filter { $0.id != title.id }.map(\.remoteText)
+    }
+}
+
+private struct AtlasLookup: View {
+    let atlas: JotAtlas
+    let select: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    var body: some View {
+        let matches = atlas.points.filter { query.isEmpty || $0.label.localizedStandardContains(query) }
+        NavigationStack {
+            List(matches) { point in
+                Button {
+                    dismiss()
+                    select(point.url)
+                } label: {
+                    HStack {
+                        Text(verbatim: point.label).foregroundStyle(.primary)
+                        Spacer()
+                        if point.selected { Image(systemName: "checkmark").foregroundStyle(.mint) }
+                    }.frame(minHeight: 42).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(point.selected ? .isSelected : [])
+            }
+            .overlay { if matches.isEmpty { ContentUnavailableView.search(text: query) } }
+            .navigationTitle(atlas.label).navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search by name or number")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
 private struct AtlasPanel: View {
     let atlas: JotAtlas
     let image: UIImage
     let fullscreen: Bool
     let toggle: () -> Void
     let navigate: (String) -> Void
+    let details: JotPlace?
     @State private var controls = AtlasControls()
+    @State private var directory = false
+    @State private var info = false
 
     private func icon(_ name: String) -> some View {
         Image(systemName: name)
@@ -170,18 +218,18 @@ private struct AtlasPanel: View {
                 // after a long label wraps would reset its zoom transform.
                 HStack {
                     if let selected {
-                        Button(action: toggle) {
+                        Button { if details == nil { toggle() } else { info = true } } label: {
                             HStack {
                                 Image(systemName: "mappin.circle.fill").foregroundStyle(.mint)
                                 Text(verbatim: selected.label)
-                                Image(systemName: "chevron.down").imageScale(.small)
+                                Image(systemName: details == nil ? "chevron.down" : "info.circle").imageScale(.small)
                             }
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(Text(verbatim: selected.label))
-                        .accessibilityHint("Close full screen to see details")
+                        .accessibilityHint(details == nil ? "Close full screen to see details" : "Show details")
                         .accessibilityIdentifier("atlas.selection")
                     } else {
                         Text(verbatim: atlas.label).accessibilityAddTraits(.isHeader)
@@ -198,26 +246,25 @@ private struct AtlasPanel: View {
                     .overlay { surface }
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 if let selected {
-                    Label {
-                        Text(verbatim: selected.label)
-                    } icon: {
-                        Image(systemName: "mappin.circle.fill")
+                    Button { info = true } label: {
+                        HStack {
+                            Image(systemName: "mappin.circle.fill").foregroundStyle(.mint)
+                            Text(verbatim: selected.label)
+                            Spacer()
+                            if details != nil { Image(systemName: "info.circle").foregroundStyle(.mint) }
+                        }
+                        .font(.subheadline.bold()).padding(.horizontal, 12)
+                        .frame(minHeight: 44).background(.white.opacity(0.08), in: .rect(cornerRadius: 14))
                     }
-                    .font(.subheadline.bold())
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .buttonStyle(.plain).disabled(details == nil)
+                    .accessibilityLabel(Text(verbatim: selected.label))
+                    .accessibilityHint(details == nil ? "" : "Show details")
                     .accessibilityIdentifier("atlas.inlineSelection")
                 }
             }
             HStack(spacing: 0) {
                 // The menu provides large targets for dense drawings at fit scale.
-                Menu {
-                    ForEach(atlas.points) { point in
-                        Button { navigate(point.url) } label: {
-                            if point.selected { Label(point.label, systemImage: "checkmark") }
-                            else { Text(verbatim: point.label) }
-                        }
-                    }
-                } label: { icon(selected == nil ? "list.bullet" : "checklist") }
+                Button { directory = true } label: { icon("list.bullet") }
                     .accessibilityLabel("Map locations")
                     .accessibilityValue(Text(verbatim: selected?.label ?? ""))
                 Spacer(minLength: 0)
@@ -235,7 +282,53 @@ private struct AtlasPanel: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 6)
-            .background(.thinMaterial, in: Capsule())
+            .modifier(AtlasGlass())
+        }
+        .sheet(isPresented: $directory) {
+            AtlasLookup(atlas: atlas, select: navigate)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $info) {
+            if let details {
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text(verbatim: details.heading).font(.title.bold()).accessibilityAddTraits(.isHeader)
+                            ForEach(details.lines.indices, id: \.self) { i in
+                                Text(verbatim: details.lines[i])
+                                    .font(i == 0 ? .subheadline.bold() : .body)
+                                    .foregroundStyle(i == 0 ? Color.mint : Color.primary)
+                                    .lineSpacing(3)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
+                    }.navigationTitle(atlas.label).navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { info = false } } }
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .preferredColorScheme(.dark)
+            }
+        }
+    }
+}
+
+private struct AtlasGlass: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @ViewBuilder func body(content: Content) -> some View {
+        if solid {
+            content.background(Color(uiColor: .secondarySystemBackground), in: Capsule())
+        } else {
+            #if compiler(>=6.2)
+            if #available(iOS 26, *) {
+                content.glassEffect(.regular, in: Capsule())
+            } else {
+                content.background(.thinMaterial, in: Capsule())
+            }
+            #else
+            content.background(.thinMaterial, in: Capsule())
+            #endif
         }
     }
 }
@@ -340,9 +433,9 @@ private final class AtlasScroll: UIScrollView, UIScrollViewDelegate {
         guard atlas != nil, size != lastSize, size.width > 0, size.height > 0 else { return }
         lastSize = size
         let fit = min(size.width / drawing.bounds.width, size.height / drawing.bounds.height)
-        maximumZoomScale = max(minimumZoomScale, fit * 6)
+        maximumZoomScale = max(minimumZoomScale, fit * 12)
         minimumZoomScale = fit
-        maximumZoomScale = fit * 6
+        maximumZoomScale = fit * 12
         setZoomScale(fit, animated: false)
         contentSize = drawing.frame.size
         centerDrawing()

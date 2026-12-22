@@ -30,26 +30,38 @@ Keep these files outside Git. The local web executable embeds the fonts and serv
 2. Save **Sketch a Spell**, then reserve the single seat at **Crosswind One-on-One**. My plan shows both. Their times overlap, so you can only reserve one.
 3. Use the name in the header to switch between Mira and Rowan. Open the coaching session as Rowan. It should be full. Cancel Mira’s ticket, switch back to Rowan and try again. Each profile has a separate plan. A web refresh shows changes from another client.
 4. Tap the arcade machine or press Space or Enter to play. Pause with its corner control. Flip the holographic souvenir on **Tickets** for a challenge. Booking, search and booth links work in the browser with JavaScript disabled.
-5. Open [Expo](http://127.0.0.1:4389/desk?page=expo) and try [A02 · Moonlit Margins](http://127.0.0.1:4389/desk?page=expo&booth=A02). You can tap the drawing or choose a name. The browser also filters by name, zone and category. On iOS open the expanded map and pinch to zoom or choose a booth from Map locations. Tapping a booth keeps the view in place. Tap the selected name at the top to close the expanded map and read details.
+5. Open [Expo](http://127.0.0.1:4389/desk?page=expo) and try [A02 · Moonlit Margins](http://127.0.0.1:4389/desk?page=expo&booth=A02). You can tap the drawing or choose a name. The browser also filters by name, district and category. On iOS open the expanded map and pinch to zoom or choose a booth from Map locations. Tapping a booth keeps the view in place. Tap the selected name at the top to read details without losing your zoom.
 
-## The Guild Faire
+## Explore the venue
 
-The illustration takes its proportions from [Seattle Convention Center’s Summit Level EX plan](https://seattlecc.com/wp-content/uploads/2026/04/SCC_Summit_Floor_Plans_Booklet_2026-04-13.pdf#page=4). The hall is rotated to put Hall 1 at the top. At two drawing units per foot the 540 × 270 ft rectangle spans 540 × 1,080 units. Hall 1, Swing and Hall 2 take 180, 60 and 300 feet respectively. The illustrated surroundings, lobby, amenities, vendor placements and directions are fictional. Use this only for the demo.
+The [venue map](http://127.0.0.1:4389/desk?page=map) is a fictional, five-level convention center. On iOS, drag the cutaway to rotate the building or tap a floor to bring it into focus. The building stays in place when you switch floors or rooms. The browser uses ordinary floor and room links. Use the dedicated drawings for exact booth locations.
 
-Hall 1 holds 60 artist tables in rows A–F. Cross the compass in Swing to reach Hall 2 and 24 numbered exhibits. The [directory](views/expo.json) defines one rectangle per vendor in a 1200 × 1440 coordinate system. The [SVG](views/atlas.svg) and its [2× PNG](views/atlas.png) share that space. If the artwork changes, regenerate the PNG from this folder with Sharp installed and rerun the tests.
+| Floor | Destinations |
+| --- | --- |
+| 1 | Badge desk, Citrus Arcade, Tabletop Hall |
+| 2 | The Forge, Prism Studio, The Grove |
+| 3 | [Expo Hall](http://127.0.0.1:4389/desk?page=expo) with 216 numbered exhibits across Willow Market and Skyward Quay, a demo stage and play tables |
+| 4 | [Artist Alley](http://127.0.0.1:4389/desk?page=expo&hall=alley) with 240 tables in rows A–L across Inkspire Court and Emberforge |
+| 5 | Summit Stage and Sky Terrace |
 
-```sh
-node -e "require('sharp')('views/atlas.svg',{density:144}).resize(2400).png({palette:true,colours:256,dither:0}).toFile('views/atlas.png')"
-```
+The [PAX West show maps](https://west.paxsite.com/en-us/info/show-maps.html) inspired the contrast between major exhibitors, small stalls and open circulation areas. The two halls, Lantern Bridge, floor numbering, landmarks and exhibitors are original demo material. These maps cannot be used for real-world wayfinding.
+
+On Level 3, Willow Market covers the 100, 300–500 and 900–1300 aisles. Skyward Quay covers the 200, 600–800 and 1400–1800 aisles. Each aisle has 12 booths. On Level 4, tables 01–05 and 11–15 are in Inkspire Court, and 06–10 and 16–20 are in Emberforge. The central banks keep the original 01–10 numbers on each row.
+
+The [directory](views/expo.json) holds names, descriptions, directions and a rectangle per exhibitor in the appropriate 1200 × 1440 drawing. [Expo](views/atlas.svg) and [Artist Alley](views/alley.svg) each have an SVG for the web and a 2× PNG for iOS. IDs are unique across floors. Existing booth links select the correct floor automatically. The iPhone uses the same footprints to draw the 3D overview. Heights are illustrative.
+
+Run `node maps.cjs` with Sharp installed to regenerate both SVGs, their PNGs and the directory from the map generator and vendor catalog. Rerun the tests and rebuild the server after every artwork change.
 
 ## Native preview
 
-The [base styles](views/native.json) and resolved Jot document travel over the [JotKit server view protocol](../../jotkit/apple/SERVER-VIEWS.md). Hosts that request visuals also receive [glass and motion styles](views/effects.json), [model scenes](views/scenes.json) or the interactive map. The iOS host draws the arcade and badge locally. It respects Reduce Motion. Older clients receive the base layout with ordinary directory links.
+The [base styles](views/native.json) and resolved Jot document travel over the [JotKit server view protocol](../../jotkit/apple/SERVER-VIEWS.md). Hosts that request visuals also receive [glass and motion styles](views/effects.json) and [model scenes](views/scenes.json). The iOS host draws the arcade and badge locally. It respects Reduce Motion. Hosts with presentation controls also receive [native layout hints](views/presentations.json) and interactive maps. Older hosts can browse each floor’s complete directory and read booth details without loading a map that would exceed their 128-point limit.
+
+The Expo tab switches between the two floor plans. The list icon opens a searchable directory. Tap a name or a number on the drawing, then tap its selected label for details and directions. Selecting a different booth keeps the map and its zoom in place. The expanded map supports up to 12× zoom.
 
 1. Generate the [Fieldday project](../fieldday/live/README.md) with this checkout’s Jot CLI. Use the HTTPS project for a phone or a loopback build for an isolated simulator.
 2. Run `python3 ios/attach.py ../fieldday/live/build/ios-project/JotHost` **before signing**. For a staged simulator bundle pass the path to its unsigned `.app` instead. Rerun this step after every export, host or certificate change. Use a clean output directory for a single-event build. The extra configuration is a signed resource and inherits Fieldday’s connection policy, with separate CitrusCon storage and guest accounts.
 3. For a phone, run the server with `--phone /private/path/service.json` in addition to the same `--port` and `--data` arguments. The file contains `listen` (private IP and port), `origin` (matching HTTPS URL), `cert`, `key` and `credentials` (absolute paths to the TLS chain, private key and existing Fieldday demo accounts file). Keep these outside the project. The host and trust chain must match Fieldday’s. The default CitrusCon port is 48444. Override with `ios/attach.py … --port NUMBER` before signing. The phone endpoint accepts Mira and Rowan only. Browser sessions and the password-free demo login stay on loopback. Both listeners share the reservation file.
-4. Select the **CitrusCon** card at sign-in and choose Mira or Rowan. The next launch preselects the last event you chose and asks you to sign in again. To change events from a live session, use the top-right menu to sign out. Use the same profile in the web demo to compare bookings. Refresh the browser after a change on iOS. For the simulator, use the loopback server on port 4389 or set `CITRUSCON_PORT` at launch.
+4. Select the **CitrusCon** card at sign-in and choose Mira or Rowan. On the private phone service, the form pre-fills the username (`mira` or `rowan`) and focuses the secure password field. The username must match the chosen profile. If your password manager fills a different account, choose that profile before signing in. The next launch preselects the last event you chose and asks you to sign in again. To change events from a live session, use the top-right menu to sign out. Use the same profile in the web demo to compare bookings. Refresh the browser after a change on iOS. For the simulator, use the loopback server on port 4389 or set `CITRUSCON_PORT` at launch.
 
 The iPhone app turns the Jot navigation links into five native tabs for Schedule, My plan, Tickets, Map and Expo. The book in the toolbar opens Guide. Selecting a tab starts at its root. Session details use system Back. Room, floor and booth changes stay on the same screen. The browser keeps all six navigation links.
 
@@ -70,6 +82,14 @@ node tests/check.cjs
 The last command needs Node with Playwright and headless Chromium available. Set `CHROMIUM_PATH` for a nondefault browser executable. Each suite starts a new ephemeral server and disposable database. Tests cover empty plans, schedule filters, map links, booking contention, retries, stale cancellations, persistence, keyboard and touch input, motion controls, focus, narrow viewports and the script-free fallback.
 
 For the optional cross-client test, set `IPHONE` to the UDID of an already booted disposable simulator named `Fieldday isolated…` with the Fieldday loopback server-views build installed. Set `AXE` to the AXe executable if it is outside PATH. Run `node tests/check.cjs --ios`. With the extra event installed, this also checks the event preference after a cold launch, native tabs, Guide, score, pause, badge flip, room and floor changes, and inline and expanded booth selection at different zoom levels. The test launches and terminates the installed simulator app with a private port override. It never opens Simulator.app or operates a physical device.
+
+On macOS, verify that the drawing and projected booths agree, and that taps select the right floor at different widths and camera angles. From this folder, run the following commands.
+
+```sh
+mkdir -p target
+swiftc -swift-version 6 -parse-as-library -D JOT_BUILDING_TEST ../../jotkit/apple/JotBuilding.swift tests/building.swift -o target/check-building
+target/check-building views/expo.json
+```
 
 To check a branded app on macOS, set `APP` to its built `.app` directory. This tests the actual Core Text faces and weights without installing the app.
 

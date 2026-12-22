@@ -126,6 +126,31 @@ final class JotModel {
 
 /// A stable path is independent of transient field and event indices. UTF-8 keys stay
 /// distinct even if Swift would treat two Unicode spellings as equivalent strings.
+/// Only local Jot inputs may request credential suggestions. A clear text
+/// control must never be assigned a password content type by a data hint.
+enum JotFieldPurpose: Equatable {
+    case username, password, newPassword, email, phone, url
+
+    static func resolve(type: String, autocomplete: String) -> Self? {
+        let hint = autocomplete.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if type == "password" {
+            switch hint {
+            case "new-password": return .newPassword
+            case "", "on", "current-password": return .password
+            default: return nil
+            }
+        }
+        guard ["", "text", "email", "tel", "url"].contains(type) else { return nil }
+        switch hint.isEmpty || hint == "on" ? type : hint {
+        case "username": return .username
+        case "email": return .email
+        case "tel": return .phone
+        case "url": return .url
+        default: return nil
+        }
+    }
+}
+
 struct JotNode: Identifiable {
     let id: String
     let raw: JotValue

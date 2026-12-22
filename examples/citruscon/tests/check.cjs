@@ -29,10 +29,17 @@ async function protocol(origin) {
   assert.equal(base.scenes,undefined)
   assert.equal(base.styles.hero?.material,undefined)
   const visual = {...headers,'JotKit-Visuals':'1'}
-  const scene = async (query='') => {
-    const res = await get('/view'+query,{headers:visual})
+  const modern = {...visual,'JotKit-Presentations':'1'}
+  const directory = require('../views/expo.json')
+  const rects = zone => directory.filter(b=>b.zone===zone).map(({x,y,w,h})=>[x,y,w,h])
+  let largest = 0
+  const scene = async (query='',capabilities=visual) => {
+    const res = await get('/view'+query,{headers:capabilities})
     assert.equal(res.status,200)
-    const body = await res.json()
+    const raw = Buffer.from(await res.arrayBuffer())
+    assert.ok(raw.length <= 512*1024, query+' exceeds the 512 KiB native document limit')
+    largest = Math.max(largest, raw.length)
+    const body = JSON.parse(raw.toString('utf8'))
     assert.equal(body.revision,revision)
     return body
   }
@@ -40,6 +47,22 @@ async function protocol(origin) {
   assert.equal(schedule.styles.hero.material,'regular')
   assert.equal(schedule.styles.hero.scene,'arcade')
   assert.ok(schedule.scenes.arcade)
+  const venue = '?page=map&room=alley'
+  for (const capabilities of [headers,visual,{...headers,'JotKit-Presentations':'1'}]) {
+    const legacy = await scene(venue,capabilities)
+    assert.equal(legacy.exhibits,undefined)
+    assert.ok(Object.values(legacy.styles).every(style => !('presentation' in style)))
+    assert.match(JSON.stringify(legacy.document),/page=expo&hall=alley/)
+  }
+  const map = await scene(venue,modern)
+  assert.equal(map.styles.schedule.presentation,'building')
+  assert.deepEqual(map.exhibits,{'3':rects('Expo Hall'),'4':rects('Artist Alley')})
+  assert.equal(map.exhibits['3'].length,216)
+  assert.equal(map.exhibits['4'].length,240)
+  const faire = await scene('?page=expo&hall=alley',modern)
+  assert.equal(faire.styles.halls.presentation,'segments')
+  assert.equal(faire.styles.directory.presentation,'directory')
+  assert.equal(faire.atlas.label,'Artist Alley · Level 4')
   const ticket = await scene('?page=tickets')
   assert.equal(ticket.styles.intro.scene,'badge')
   assert.match(ticket.scenes.badge.label,/Mira/)
@@ -47,19 +70,51 @@ async function protocol(origin) {
   const plain = await (await get('/view'+booth,{headers})).json()
   assert.equal(plain.atlas,undefined)
   assert.match(JSON.stringify(plain.document),/Moonlit Margins/)
-  const {atlas} = await scene(booth)
-  assert.deepEqual(atlas.points.filter(p=>p.selected).map(p=>p.id),['A02'])
+  function directoryLinks(node) {
+    if (node.attrs?.part === 'directory') {
+      return node.children.filter(n => n.tag==='link').map(n=>n.attrs.url)
+    }
+    return (node.children || []).flatMap(directoryLinks)
+  }
   const rectangle = ({id,x,y,w,h})=>[id,x,y,w,h]
-  assert.deepEqual(atlas.points.map(rectangle),require('../views/expo.json').map(rectangle))
-  const image = '/artwork/'+atlas.asset
-  assert.equal((await get(image)).status,401)
+  const assets = new Set()
+  for (const [query,id,zone,level] of [
+    ['?page=expo','1812','Expo Hall',3],
+    ['?page=expo&hall=alley','L20','Artist Alley',4]
+  ]) {
+    const rows = directory.filter(b=>b.zone===zone)
+    const expected = rows.map(b=>'/desk?page=expo&booth='+b.id)
+    const detail = '?page=expo&booth='+id
+    for (const capabilities of [headers,visual,{...headers,'JotKit-Presentations':'1'}]) {
+      const legacy = await scene(detail,capabilities)
+      assert.equal(legacy.atlas,undefined)
+      assert.equal(legacy.styles.atlasBoard,undefined)
+      assert.doesNotMatch(JSON.stringify(legacy.document),/atlasBoard|Pinch to zoom|Tap the selected name/)
+      assert.deepEqual(directoryLinks(legacy.document),expected)
+    }
+    const initial = (await scene(query,modern)).atlas
+    const {atlas,document:doc} = await scene(detail,modern)
+    assert.deepEqual(directoryLinks(doc),expected)
+    assert.match(JSON.stringify(doc),/atlasBoard/)
+    assert.equal(initial.asset,atlas.asset)
+    assert.ok(!initial.points.some(p=>p.selected))
+    assert.equal(atlas.label,zone+' · Level '+level)
+    assert.deepEqual(atlas.points.filter(p=>p.selected).map(p=>p.id),[id])
+    assert.deepEqual(atlas.points.map(rectangle),rows.map(rectangle))
+    assets.add(atlas.asset)
+    const image = '/artwork/'+atlas.asset
+    assert.equal((await get(image)).status,401)
+    const res = await get(image,{headers})
+    assert.equal(res.headers.get('content-type'),'image/png')
+    const png = Buffer.from(await res.arrayBuffer())
+    assert.ok(png.length <= 4*1024*1024)
+    assert.equal(createHash('sha256').update(png).digest('hex'),atlas.asset)
+    assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[atlas.width*2,atlas.height*2])
+  }
+  assert.equal(assets.size,2)
   assert.equal((await get('/artwork/'+'0'.repeat(64),{headers})).status,404)
-  const res = await get(image,{headers})
-  assert.equal(res.headers.get('content-type'),'image/png')
-  const png = Buffer.from(await res.arrayBuffer())
-  assert.equal(createHash('sha256').update(png).digest('hex'),atlas.asset)
-  assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[atlas.width*2,atlas.height*2])
-  console.log('PASS Base host fallback, native scenes, shared booth positions and authenticated map image.')
+  assert.equal((await get('/view?page=expo&hall=alley&booth=101',{headers:visual})).status,400)
+  console.log('PASS Legacy directories, 216 + 240 footprints, both protected maps. Largest native view '+largest+' / 524288 bytes.')
   assert.match(revision,/^[0-9a-f]{64}$/)
   assert.equal(document.jotl,'0.6')
   const intent = (action,id,version=0,fields={}) => ({
@@ -88,6 +143,14 @@ async function protocol(origin) {
   const filtered = await send(intent('find',7,0,{search:'Convergence Prize'}))
   assert.match(filtered,/Convergence Prize Final/)
   assert.doesNotMatch(filtered,/Convergence Open|q=Convergence/)
+  const filteredRoute = '?day=1&track=Panels'
+  const mark = await get('/view'+filteredRoute,post(intent('book',1001),modern))
+  const saved = await mark.json()
+  assert.equal(saved.path,'/desk'+filteredRoute)
+  assert.equal(saved.submitHere,true)
+  assert.match(JSON.stringify(saved.document),/Saved ✓/)
+  const unmark = await get('/view?page=plan',post(intent('cancel',1001),modern))
+  assert.equal((await unmark.json()).path,'/desk?page=plan')
   assert.equal((await get('/logout',post({},headers))).status,204)
   assert.equal((await get('/view',{headers})).status,401)
   console.log('PASS Escaping, form protection, profile scope, revision pin, retry, stale cancellation, native search and logout.')

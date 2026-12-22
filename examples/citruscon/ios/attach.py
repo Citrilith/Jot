@@ -20,14 +20,14 @@ if cfg['transport']=='https-v1':
 else:
     assert cfg['transport']=='loopback-demo-v1'
     cfg.update(port=args.port or 4389,portVariable='CITRUSCON_PORT')
-cfg.update(storage='citruscon',title='CitrusCon',symbol='gamecontroller.fill',
+cfg.update(appearance='lagoon',storage='citruscon',title='CitrusCon',symbol='gamecontroller.fill',
     headline='CitrusCon',subtitle='SEATTLE   /   AUG 21–22, 2027',
-    detail='Your Citrilith Games fan weekend. Explore the Guild Faire, save sessions and reserve demo seats.',
+    detail='Build your weekend, reserve seats and explore five floors of games and art.',
     accounts=[a for a in cfg['accounts'] if a['id'] in ('rowan','mira') and not a['organizer']])
 assert len(cfg['accounts'])==2
 cfg['serverViews'].update(actions=['book','cancel','find'], inputs=['search'],
-    selectionParts=['zones','schedule'],
-    tabBar=dict(part='tabs', icons={
+    selectionParts=['zones','schedule','halls'],
+    tabBar=dict(part='tabs', sectionParts=['halls'], icons={
         '/desk': 'calendar',
         '/desk?page=plan': 'bookmark.fill',
         '/desk?page=tickets': 'ticket.fill',
@@ -64,5 +64,5 @@ if folder:
         "part.wordmark": families["Orbit"], "part.vendorName": families["ValeDisplay"],
     }
 
-nav.update(title='CitrusCon',root='Schedule',menuTitle='Convention',replace=['back','schedule','deck','categories'],menu=[])
+nav.update(title='Schedule',root='Schedule',menuTitle='Convention',replace=['back','schedule','deck','categories','halls'],menu=[])
 (args.host/'JotEvents.json').write_text(json.dumps([dict(config=cfg,navigation=nav)],indent=2)+'\n')

@@ -9,6 +9,9 @@ struct JotRemotePage: Equatable, Sendable {
     let path, revision: String
     let scenes: [String:JotScene]
     let atlas: JotAtlas?
+    let exhibits: [Int:[JotFootprint]]
+    let submitHere: Bool
+    let sectionRoot: Bool
     let tabs: JotRemoteTabs?
     let selections: Set<String>
     let containsFields: Bool
@@ -56,6 +59,29 @@ struct JotRemotePage: Equatable, Sendable {
             guard let atlas = JotAtlas(raw["atlas"], root: policy.root) else { throw invalid }
             self.atlas = atlas
         } else { atlas = nil }
+        var footprints = [Int:[JotFootprint]]()
+        if raw["exhibits"] != .null {
+            guard case .object(let levels) = raw["exhibits"], !levels.isEmpty else { throw invalid }
+            for (id, value) in levels {
+                guard let level = Int(id), (3...4).contains(level), String(level) == id,
+                      case .array(let rows) = value, (1...256).contains(rows.count) else { throw invalid }
+                var items = [JotFootprint]()
+                for row in rows {
+                    guard case .array(let rect) = row, rect.count == 4,
+                          case .int(let x) = rect[0], case .int(let y) = rect[1],
+                          case .int(let w) = rect[2], case .int(let h) = rect[3],
+                          (1...1200).contains(w), (1...1440).contains(h),
+                          (0...1200-w).contains(x), (0...1440-h).contains(y),
+                          !items.contains(where: {
+                              x < $0.x + $0.w && $0.x < x + w && y < $0.y + $0.h && $0.y < y + h
+                          }) else { throw invalid }
+                    items.append(JotFootprint(x: x, y: y, w: w, h: h))
+                }
+                footprints[level] = items
+            }
+        }
+        exhibits = footprints
+        submitHere = raw["submitHere"] == .bool(true)
         for (part, style) in styles {
             guard part.utf8.count <= 64, case .object(let properties) = style else { throw invalid }
             guard properties["atlas"] == nil || properties["scene"] == nil else { throw invalid }
@@ -76,6 +102,9 @@ struct JotRemotePage: Equatable, Sendable {
                 case "decoration": ok = ["none","underline"].contains(value.text)
                 case "symbol": ok = (1...48).contains(value.text.utf8.count) && value == .string(value.text) &&
                     value.text.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 46 }
+                case "presentation":
+                    ok = ["building","zones","segments","chips","pair","wide","row","icon","search",
+                          "directory","stub","billboard","place"].contains(value.text) && value == .string(value.text)
                 case "axis": ok = ["row","column"].contains(value.text)
                 default: ok = false
                 }
@@ -163,6 +192,16 @@ struct JotRemotePage: Equatable, Sendable {
         let tree = JotNode(raw["document"], revision: 0)
         containsFields = tree.first { $0.tag == "field" } != nil
         tabs = policy.tabBar.flatMap { JotRemoteTabs(tree, config: $0) }
+        // A signed section selector can open a different tab on a nondefault
+        // floor. Ordinary links within that tab retain their Back destination.
+        let sections = policy.tabBar?.sectionParts ?? []
+        let tab = tabs?.current
+        sectionRoot = !sections.isEmpty && tree.first { n in
+            n.tag == "nav" && !n.disabled && sections.contains(n.attrs["part"].text)
+                && n.children.allSatisfy { $0.tag == "link" && !$0.disabled }
+                && n.children.contains { $0.attrs["url"].text == tab }
+                && n.children.contains { $0.attrs["url"].text == path && $0.aria["current"].text == "page" }
+        } != nil
         var paths = Set(atlas?.points.map(\.url) ?? [])
         // Inline nav groups may select content without adding a Back destination.
         if let names = policy.selectionParts {
@@ -330,7 +369,8 @@ final class JotRemoteSession {
         if !poll { busy = true }
         defer { if !poll { busy = false } }
         do {
-            let query = try JotRemotePage.query(body == nil ? (path ?? page?.path ?? policy.root) : policy.root,
+            let here = body == nil || page?.submitHere == true
+            let query = try JotRemotePage.query(here ? (path ?? page?.path ?? policy.root) : policy.root,
                                                 root: policy.root)
             let raw = try await fetch(query, body, poll, pinned)
             guard attempt == generation, !stopped, !Task.isCancelled else { return }
@@ -372,7 +412,7 @@ final class JotRemoteSession {
             if let old = page?.path, old != fresh.path {
                 // A root destination (also after a successful POST) starts a
                 // clean stack. A rejected request never switches the active tab.
-                if tabPaths.contains(fresh.path) || fresh.path == policy.root {
+                if tabPaths.contains(fresh.path) || fresh.sectionRoot || fresh.path == policy.root {
                     history.removeAll()
                     navigationPath.removeAll()
                 } else if let index = history.firstIndex(of: fresh.path) {
@@ -390,9 +430,12 @@ final class JotRemoteSession {
             } else { activeTab = nil }
             // Keep the map's UIView, viewport and full-screen presentation
             // mounted. Never carry form state into another server response.
-            let stable = selection || (poll && page?.path == fresh.path)
-            if !stable || page?.revision != fresh.revision || fresh.containsFields ||
-                page?.containsFields == true || page?.atlas?.asset != fresh.atlas?.asset {
+            let inlineChange = body != nil && page?.submitHere == true && fresh.submitHere &&
+                !dirty && page?.path == fresh.path && body?["fields"].object.isEmpty == true
+            let stable = inlineChange || selection || (poll && page?.path == fresh.path)
+            if !stable || page?.revision != fresh.revision ||
+                (!inlineChange && (fresh.containsFields || page?.containsFields == true)) ||
+                page?.atlas?.asset != fresh.atlas?.asset {
                 presentation += 1
             }
             // Don't let a background refresh erase returned draft values

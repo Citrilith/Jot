@@ -32,11 +32,13 @@ struct JotWireConfiguration: Decodable, Sendable {
             let part: String
             let icons: [String:String]
             let shortcuts: [String:String]?
+            var sectionParts: Set<String>?
         }
         var tabBar: TabBar?
         var selectionParts: Set<String>?
     }
     let serverViews: ServerViews?
+    var appearance: String?
     var typefaces: [String:String]?
 
     static func load() throws -> Self {

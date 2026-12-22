@@ -1,6 +1,16 @@
 // The floor plan and exhibitor links remain ordinary Jot links without scripts.
 const board = document.querySelector('.atlasBoard')
+let pending
 if (board) mountAtlas(board)
+
+function visit(target, replace) {
+  if (target !== location.href) {
+    if (replace) history.replaceState(history.state, '', target)
+    else history.pushState(null, '', target)
+  }
+  const from = document.querySelector('.profile [name=from]')
+  if (from) from.value = location.pathname + location.search
+}
 
 function mountAtlas(board) {
   const chart = board.querySelector('.chart')
@@ -36,9 +46,22 @@ function mountAtlas(board) {
     button.addEventListener('click', perform)
     return button
   }
+  // The densest aisles need a larger range on narrow phones. Keep the
+  // drawing vector-based so the original booth labels stay sharp at 12×.
+  const maxZoom = 12
   let zoom = 1
+  control('Search directory', '', () => query.focus()).className = 'findVendor'
   const minus = control('Zoom out', '−', () => setScale(zoom / 1.5))
-  const plus = control('Zoom in', '+', () => setScale(zoom * 1.5))
+  const plus = control('Zoom in', '+', () => {
+    // Near an edge the viewport may be too wide to center a selected booth.
+    // Follow it as magnification increases, unless the visitor panned away.
+    const point = chart.querySelector('.pin[aria-current=page]')
+    const pin = point?.getBoundingClientRect()
+    const view = frame.getBoundingClientRect()
+    const visible = pin && Math.abs(pin.x + pin.width/2 - view.x - view.width/2) <= view.width/2 &&
+      Math.abs(pin.y + pin.height/2 - view.y - view.height/2) <= view.height/2
+    setScale(zoom * 1.5, visible ? point : null)
+  })
   const fit = control('Fit map', 'Fit map', () => setScale(1))
   function center(node) {
     frame.scrollLeft = node.offsetLeft + node.offsetWidth/2 - frame.clientWidth/2
@@ -47,12 +70,15 @@ function mountAtlas(board) {
   function setScale(next, target) {
     const x = (frame.scrollLeft + frame.clientWidth/2) / chart.offsetWidth
     const y = (frame.scrollTop + frame.clientHeight/2) / chart.offsetHeight
-    zoom = Math.min(6, Math.max(1, next))
+    zoom = Math.min(maxZoom, Math.max(1, next))
     if (zoom < 1.01) zoom = 1
     chart.style.width = (zoom*100) + '%'
     frame.classList.toggle('zoomed',zoom > 1)
+    // Once labels are readable, use just the selection ring. A protruding pin
+    // would hide the booth number in the neighboring row.
+    frame.classList.toggle('reading',zoom >= 4)
     minus.disabled = fit.disabled = zoom === 1
-    plus.disabled = zoom === 6
+    plus.disabled = zoom === maxZoom
     scale.textContent = Math.round(zoom * 100) + '%'
     if (target) return center(target)
     frame.scrollLeft = x * chart.offsetWidth - frame.clientWidth/2
@@ -104,18 +130,20 @@ function mountAtlas(board) {
     frame.classList.remove('dragging')
     setTimeout(() => { dragging = false },0)
   }
-  window.addEventListener('pointerup', stopDrag)
-  window.addEventListener('pointercancel', stopDrag)
+  frame.addEventListener('pointerup', stopDrag)
+  frame.addEventListener('pointercancel', stopDrag)
+  frame.addEventListener('lostpointercapture', stopDrag)
   chart.addEventListener('dragstart', e => e.preventDefault())
 
   const filters = add('div','expoFilters',directory)
   const query = add('input','expoQuery',filters,'Find a booth or vendor')
   // A keyboard user can skip the map's individual links.
-  const skip = add('button','expoSkip')
-  skip.type = 'button'
+  const skip = board.querySelector('.expoSkip')
   skip.textContent = 'Skip to exhibitor search'
-  skip.addEventListener('click', () => query.focus())
-  frame.before(skip)
+  skip.addEventListener('click', e => {
+    e.preventDefault()
+    query.focus()
+  })
   query.type = 'search'
   query.placeholder = 'Find a booth or vendor'
   function choices(key, label, name) {
@@ -126,17 +154,23 @@ function mountAtlas(board) {
     for (const item of [...options].sort()) select.add(new Option(item,item))
     return select
   }
-  const zone = choices('zone','All zones','expoZone')
+  const zone = choices('zone','All districts','expoZone')
   const category = choices('category','All categories','expoCategory')
   const count = add('p','expoCount',directory)
   count.setAttribute('role','status')
-  const list = add('div','expoRows',directory)
+  const list = add('div','expoRows',directory,'Exhibitors')
+  list.setAttribute('role','region')
   list.append(...rows)
+  // An exact booth number takes priority over partial matches such as 1101
+  // for 101. Cache searchable text once per floor for large directories.
+  const byCode = new Map(rows.map(row => [new URL(row.href).searchParams.get('booth').toLowerCase(),row]))
+  const index = rows.map(row => [row.textContent,row.dataset.category,row.dataset.zone].join(' ').toLowerCase())
   function filter() {
-    const words = query.value.toLowerCase().trim().split(/\s+/)
-    const matches = rows.filter(row => {
-      const text = [row.textContent,row.dataset.category,row.dataset.zone].join(' ').toLowerCase()
-      row.hidden = !words.every(word => text.includes(word)) ||
+    const term = query.value.toLowerCase().trim()
+    const exact = byCode.get(term)
+    const words = term.split(/\s+/)
+    const matches = rows.filter((row,i) => {
+      row.hidden = (exact ? exact !== row : !words.every(word => index[i].includes(word))) ||
         Boolean(zone?.value && zone.value !== row.dataset.zone) ||
         Boolean(category?.value && category.value !== row.dataset.category)
       return !row.hidden
@@ -154,6 +188,14 @@ function mountAtlas(board) {
   filters.addEventListener('input',filter)
   filter()
 
+  function revealRow(target) {
+    const row = rowsByURL.get(target)
+    if (!row || list.scrollHeight <= list.clientHeight) return
+    const area = list.getBoundingClientRect()
+    const item = row.getBoundingClientRect()
+    if (item.top < area.top || item.bottom > area.bottom) list.scrollTop += item.top - area.top
+  }
+
   function show(pin) {
     if (!pin) return
     const shorterSide = Math.min(pin.offsetWidth,pin.offsetHeight) / zoom
@@ -170,7 +212,40 @@ function mountAtlas(board) {
     }
   }
   vendor.setAttribute('aria-live','polite')
-  let pending
+  // A floor change supersedes a pending vendor read and vice versa. The
+  // board keeps its position, but the new coordinate space starts fitted.
+  const halls = document.querySelector('main > .halls')
+  async function switchHall(e) {
+    if (e.defaultPrevented || e.button || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+        !window.fetch || !window.AbortSignal?.timeout) return
+    e.preventDefault()
+    const link = e.currentTarget
+    const target = link.href
+    const ticket = pending = Symbol()
+    const regions = ['.intro','.halls','.atlasBoard','.vendor','.directory']
+    const current = regions.map(key => document.querySelector('main > ' + key))
+    vendor.setAttribute('aria-busy','true')
+    try {
+      const response = await fetch(target,{signal:AbortSignal.timeout(8000)})
+      if (!response.ok || response.url !== target) throw Error()
+      const incoming = new DOMParser().parseFromString(await response.text(),'text/html')
+      const next = regions.map(key => incoming.querySelector('main > ' + key))
+      if (!current.every(Boolean) || !next.every(Boolean)) throw Error()
+      if (pending !== ticket) return
+      const refocus = document.activeElement === link
+      current.forEach((el,i) => el.replaceChildren(...next[i].children))
+      mountAtlas(board)
+      visit(target, true)
+      if (refocus) halls.querySelector('[aria-current=page]')?.focus({preventScroll:true})
+      if (!reduced.matches && board.animate) board.animate([{opacity:.45},{opacity:1}],{duration:200})
+    } catch {
+      if (pending === ticket) location.assign(target)
+    } finally {
+      if (pending === ticket) vendor.removeAttribute('aria-busy')
+    }
+  }
+  for (const link of halls?.querySelectorAll('a') || []) link.addEventListener('click',switchHall)
+
   async function choose(e) {
     if (e.defaultPrevented || e.button || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
     if (dragging && e.detail) {
@@ -206,13 +281,8 @@ function mountAtlas(board) {
         if (category) category.value = ''
         filter()
       }
-      const selectedRow = rowsByURL.get(target)
-      if (selectedRow && list.scrollHeight > list.clientHeight) {
-        const item = selectedRow.getBoundingClientRect()
-        const area = list.getBoundingClientRect()
-        if (item.top < area.top || item.bottom > area.bottom) list.scrollTop += item.top - area.top
-      }
-      if (target !== location.href) history.pushState(null,'',target)
+      revealRow(target)
+      visit(target, false)
       if (!reduced.matches && vendor.animate) vendor.animate([{opacity:.45},{opacity:1}],{duration:220})
       show(pinsByURL.get(target))
     } catch {
@@ -229,5 +299,10 @@ function mountAtlas(board) {
     }
   }
   const initial = chart.querySelector('[aria-current="page"]')
-  if (initial) requestAnimationFrame(() => show(initial))
+  if (initial) requestAnimationFrame(() => {
+    if (initial.isConnected) {
+      revealRow(initial.href)
+      show(initial)
+    }
+  })
 }
