@@ -12,6 +12,8 @@ The native command carries the [Apple host](../apple/README.md). Run `jot build 
 
 For the [multi-user Fieldday example](../../examples/fieldday/live), run `jot build . --target ios-sim-app --release --wire-policy policy.rs` inside the app directory. This explicitly compiles trusted Rust code. The [JotWire adapter](../apple/README.md#live-apps-with-jotwire) handles its own scoped storage, so omit `--persist`. Only the simulator shares the Mac's loopback server.
 
+For a phone, use `jot build . -t ios-project --release --wire-policy policy.rs --wire-origin https://events.example.org`. This replaces the demo transport for that build only. The origin must have a lowercase host and optional nonzero port, without a trailing slash, credentials, query or fragment. System certificate trust is the default. For a private test server add `--wire-ca root.pem` with a single public CA certificate. Only this connection uses that CA. Neither flag loads a password. See [Fieldday HTTPS setup](../../examples/fieldday/live/README.md#connect-a-phone-and-browser-over-https).
+
 ## Start a project
 
 Run `jot init` in your terminal. The wizard asks for a folder and a display name, offers templates and examples, then lists the files it will add. Press Enter to accept a default. Type `:quit` to cancel. You can enter a path beginning with `~/` at the folder prompt. If project files conflict, `jot init` lets you choose a different folder and keeps your project name and starter. Press Enter at that retry prompt to cancel. The CLI checks the generated entry and test structure. It leaves the server stopped until you run the printed command.

@@ -40,6 +40,17 @@ private struct JotWireRoot: View {
 
 private struct JotWireProfiles: View {
     let client: JotWireClient
+    @State private var selected: JotWireConfiguration.Account?
+    @State private var password = ""
+    @FocusState private var typing: Bool
+
+    private func signIn() {
+        guard let selected, !client.joining, !password.isEmpty else { return }
+        let submitted = password
+        password = ""
+        typing = false
+        Task { await client.join(selected.id, password: submitted) }
+    }
 
     var body: some View {
         let config = client.config
@@ -52,28 +63,54 @@ private struct JotWireProfiles: View {
                     Text(config.detail).font(.callout)
                 }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
                     .foregroundStyle(.white).background(Color(red: 0.08, green: 0.23, blue: 0.19), in: .rect(cornerRadius: 22))
-                Text("Choose your role").font(.title2.bold())
+                Text(selected?.name ?? (config.requiresPassword ? "Choose your profile" : "Choose your role"))
+                    .font(.title2.bold())
                 if !client.notice.isEmpty { Text(client.notice).foregroundStyle(.red) }
-                ForEach(config.accounts, id: \.id) { account in
-                    Button { Task { await client.join(account.id) } } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: account.organizer ? "person.badge.key" : "person").frame(width: 30)
-                            Text(account.name).font(.headline)
-                            Spacer()
-                            Text(account.label).font(.footnote)
-                            Image(systemName: "chevron.right").font(.caption)
-                        }.padding(16).background(.quaternary, in: .rect(cornerRadius: 16))
-                    }
-                    .accessibilityLabel(Text(verbatim: "\(account.name), \(account.label)"))
-                    if account.organizer && client.savedEvent(account.id) != nil {
-                        Button("Open offline · " + account.name) {
-                            Task { await client.join(account.id, offline: true) }
-                        }.font(.subheadline.bold())
+                if selected != nil {
+                    SecureField("Password", text: $password)
+                        .textContentType(.password).focused($typing)
+                        .accessibilityLabel("Password")
+                        .submitLabel(.go).onSubmit(signIn)
+                        .padding(16).background(.quaternary, in: .rect(cornerRadius: 16))
+                    Button(action: signIn) {
+                        Text(client.joining ? "Signing in…" : "Sign in").frame(maxWidth: .infinity)
+                    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(password.isEmpty)
+                    Button("Choose another profile") { password = ""; selected = nil }
+                } else {
+                    ForEach(config.accounts, id: \.id) { account in
+                        profile(account)
                     }
                 }
-                Text("Local demo · Use sample details only. Anyone on this device can choose a profile.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                if let origin = config.origin {
+                    Label { Text(verbatim: origin) } icon: { Image(systemName: "lock") }
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text("Local demo · Use sample details only. Anyone on this device can choose a profile.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }.disabled(client.joining).padding(22)
+        }
+    }
+
+    @ViewBuilder
+    private func profile(_ account: JotWireConfiguration.Account) -> some View {
+        Button {
+            if client.config.requiresPassword { selected = account }
+            else { Task { await client.join(account.id) } }
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: account.organizer ? "person.badge.key" : "person").frame(width: 30)
+                Text(account.name).font(.headline)
+                Spacer()
+                Text(account.label).font(.footnote)
+                Image(systemName: "chevron.right").font(.caption)
+            }.padding(16).background(.quaternary, in: .rect(cornerRadius: 16))
+        }
+        .accessibilityLabel(Text(verbatim: "\(account.name), \(account.label)"))
+        if account.organizer && client.savedEvent(account.id) != nil {
+            Button("Open offline · " + account.name) {
+                Task { await client.join(account.id, offline: true) }
+            }.font(.subheadline.bold())
         }
     }
 }

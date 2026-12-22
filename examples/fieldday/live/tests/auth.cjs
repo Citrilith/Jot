@@ -1,5 +1,6 @@
 // IPHONE=<isolated UDID> AXE=<axe> node tests/auth.cjs
-// No simulator boot, Mac input, saved event or network outside loopback.
+// No simulator boot or Mac input. The default suite uses loopback only.
+// For HTTPS use a disposable simulator account and the exact FIELDDAY_URL.
 const assert = require('node:assert/strict')
 const {spawn, execFileSync} = require('node:child_process')
 const {once} = require('node:events')
@@ -45,7 +46,7 @@ async function tap(label) {
   const {x,y} = await until(() => {
     const rows = controls()
     const target = rows.find(n => n.AXLabel === label && n.enabled !== false &&
-      ['Button', 'PopUpButton', 'MenuItem'].includes(n.type))
+      (['Button', 'PopUpButton', 'MenuItem'].includes(n.type) || label === 'Password'))
     if (!target) return
     const f = target.frame
     const x = Math.round(f.x + f.width/2), y = Math.round(f.y + f.height/2)
@@ -96,12 +97,45 @@ async function signedOut() {
   assert.doesNotMatch(labels, /FD-\d+|@example\.test|My tickets|cancel ticket|Release this seat/i)
 }
 
+async function remote() {
+  const {origin,protocol} = new URL(process.env.FIELDDAY_URL)
+  const settings = JSON.parse(fs.readFileSync(path.join(app, 'JotWire.json'), 'utf8'))
+  assert.ok(protocol === 'https:' && settings.transport === 'https-v1' && settings.origin === origin,
+    'Build a password-required simulator app for this origin first')
+  const password = process.env.FIELDDAY_PASSWORD
+  assert.ok(password && /^[a-zA-Z0-9]{15,128}$/.test(password), 'Use an alphanumeric test password for AXe')
+  delete process.env.FIELDDAY_PASSWORD
+  sim('install', app)
+  run('xcrun', ['simctl','launch','--terminate-running-process',id,bundle])
+  try {
+    await signedOut()
+    await tap('Organizer, Event desk')
+    await see('Password')
+    async function submit(secret) {
+      await tap('Password')
+      execFileSync(process.env.AXE || 'axe', ['type','--stdin','--udid',id],
+        {input:secret,timeout:15000,stdio:['pipe','ignore','ignore']})
+      await tap('Sign in')
+    }
+    await submit('IncorrectFixturePassword')
+    await see('Sign-in failed. Check your profile and password.')
+    await submit(password)
+    await see('Work offline')
+    await tap('Navigation menu')
+    await tap('Sign out')
+    await signedOut()
+    assert.ok(!controls().some(n => n.AXLabel?.startsWith('Open offline')))
+    console.log('PASS  iOS rejected an incorrect password, signed in over HTTPS and returned to locked profiles.')
+  } finally { sim('terminate', bundle) }
+}
+
 async function main() {
   assert.ok(id && fs.existsSync(app), 'Set IPHONE and build the Fieldday simulator app first')
   const devices = JSON.parse(run('xcrun', ['simctl','list','devices','--json'])).devices
   assert.ok(Object.values(devices).flat().some(d => d.udid === id && d.state === 'Booted' &&
     d.name.startsWith('Fieldday isolated ')), 'Use a booted, isolated Fieldday simulator')
   assert.equal(run('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', path.join(app,'Info.plist')]).trim(), bundle)
+  if (process.env.FIELDDAY_URL) return remote()
   if (output) fs.mkdirSync(output, {recursive:true})
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fieldday-auth-'))
   const data = path.join(dir, 'event.json')

@@ -11,7 +11,7 @@
 </head>
 <body>
   <main id="welcome">
-    <div class="identity"><span class="wordmark">Fieldday</span><span class="label">Shared demo</span></div>
+    <div class="identity"><span class="wordmark">Fieldday</span><span id="mode" class="label">Connecting…</span></div>
     <div class="cover">
       <div>
         <span class="date">Portland, OR · July 17, 2027</span>
@@ -19,21 +19,38 @@
         <p>A day of music, art and discovery along the Willamette River.</p>
       </div>
     </div>
-    <h2>Choose your role</h2>
-    <p class="lead">Open a different profile in each tab to see reservations and check-ins update together.</p>
-    <div class="people">
-      <button data-account="rowan"><span class="avatar">R</span><span><strong>Rowan</strong>Guest</span></button>
-      <button data-account="mira"><span class="avatar">M</span><span><strong>Mira</strong>Guest</span></button>
-      <button data-account="desk"><span class="avatar"></span><span><strong>Organizer</strong>Event desk</span></button>
-      <button data-account="studio"><span class="avatar">S</span><span><strong>Studio</strong>Second organizer</span></button>
+    <section id="demo" hidden>
+      <h2>Choose your role</h2>
+      <p class="lead">Open a different profile in each tab to see reservations and check-ins update together.</p>
+      <div class="people">
+        <button data-account="rowan"><span class="avatar">R</span><span><strong>Rowan</strong>Guest</span></button>
+        <button data-account="mira"><span class="avatar">M</span><span><strong>Mira</strong>Guest</span></button>
+        <button data-account="desk"><span class="avatar"></span><span><strong>Organizer</strong>Event desk</span></button>
+        <button data-account="studio"><span class="avatar">S</span><span><strong>Studio</strong>Second organizer</span></button>
+      </div>
+      <div class="local-profiles">
+        <button id="local-desk" hidden>Open offline · Organizer</button>
+        <button id="local-studio" hidden>Open offline · Studio</button>
+      </div>
+      <p class="hint">These profiles share one local event. Anyone with access can choose a profile. Organizer drafts stay in this browser until sign-out. Use sample details only.</p>
+    </section>
+    <div id="access">
+      <template id="login-template">
+        <form id="credentials" method="post" action="/login" aria-labelledby="login-title">
+          <h2 id="login-title">Welcome back</h2>
+          <p class="lead">Sign in with the account your event organizer gave you.</p>
+          <label for="account">Account</label>
+          <input id="account" name="account" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <button id="sign-in" type="submit">Sign in</button>
+          <p class="hint">Reloading requires sign-in. Sign out on shared devices to remove local drafts.</p>
+        </form>
+      </template>
+      <p id="error" role="alert"></p>
+      <button id="check-access" type="button" hidden>Retry connection</button>
+      <noscript>Enable JavaScript to join the live event.</noscript>
     </div>
-    <div class="local-profiles">
-      <button id="local-desk" hidden>Open offline · Organizer</button>
-      <button id="local-studio" hidden>Open offline · Studio</button>
-    </div>
-    <p id="error" role="alert"></p>
-    <p class="hint">These profiles share one local event. Anyone with access can choose a profile. Organizer drafts stay in this browser until sign-out. Use sample details only.</p>
-    <noscript>Enable JavaScript to join the live event.</noscript>
   </main>
   <div id="workspace" hidden>
     <div id="bar">

@@ -19,7 +19,12 @@ impl Fixture {
         Store::open(self.path()).unwrap()
     }
     fn app(&self) -> Router {
-        routes(HOST.into(), self.0.clone(), self.open())
+        router(
+            Policy::demo(HOST.parse().unwrap()).unwrap(),
+            self.0.clone(),
+            self.open(),
+            None,
+        )
     }
 }
 impl Drop for Fixture {
@@ -30,10 +35,24 @@ impl Drop for Fixture {
 
 const HOST: &str = "127.0.0.1:12345";
 async fn call(app: &Router, path: &str, bearer: &str, body: Option<Value>) -> (u16, Value) {
+    request(app, "http", path, bearer, body).await
+}
+
+async fn secure(app: &Router, path: &str, bearer: &str, body: Option<Value>) -> (u16, Value) {
+    request(app, "https", path, bearer, body).await
+}
+
+async fn request(
+    app: &Router,
+    scheme: &str,
+    path: &str,
+    bearer: &str,
+    body: Option<Value>,
+) -> (u16, Value) {
     let request = Request::builder()
         .uri(path)
         .header("host", HOST)
-        .header("origin", format!("http://{HOST}"))
+        .header("origin", format!("{scheme}://{HOST}"))
         .header("authorization", format!("Bearer {bearer}"))
         .header("content-type", "application/json")
         .method(if body.is_some() { "POST" } else { "GET" })
@@ -41,6 +60,13 @@ async fn call(app: &Router, path: &str, bearer: &str, body: Option<Value>) -> (u
         .unwrap();
     let res = app.clone().oneshot(request).await.unwrap();
     assert_eq!(res.headers()["cache-control"], "no-store");
+    if scheme == "https" {
+        assert_eq!(res.headers()["referrer-policy"], "no-referrer");
+        assert!(res.headers().contains_key("content-security-policy"));
+    }
+    if res.status() == StatusCode::TOO_MANY_REQUESTS {
+        assert_eq!(res.headers()["retry-after"], "60");
+    }
     let status = res.status().as_u16();
     let bytes = to_bytes(res.into_body(), 65536).await.unwrap();
     (
@@ -58,6 +84,139 @@ async fn enter(app: &Router, id: &str) -> String {
     assert_eq!(status, 200);
     assert_eq!(body["organizer"], matches!(id, "desk" | "studio"));
     body["token"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn provisioning_rejects_invalid_inputs_and_keeps_secrets_private() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let folder = Fixture::new();
+    let path = folder.0.join("credentials.json");
+    let public = folder.0.join("public");
+    fs::create_dir(&public).unwrap();
+    for source in [
+        "{}".to_owned(),
+        r#"{"admin":"no such identity"}"#.to_owned(),
+        r#"{"desk":"               "}"#.to_owned(),
+        r#"{"desk":"first passphrase","desk":"second passphrase"}"#.to_owned(),
+        json!({"desk":"🦀".repeat(14)}).to_string(),
+        json!({"desk":"a".repeat(129)}).to_string(),
+    ] {
+        assert!(auth::provision(&path, source.as_bytes(), supported).is_err());
+        assert!(!path.exists());
+    }
+    let password = "é".repeat(15);
+    let source = json!({"desk":password,"studio":password}).to_string();
+    auth::provision(&path, source.as_bytes(), supported).unwrap();
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let stored = fs::read_to_string(&path).unwrap();
+    assert!(!stored.contains(&password));
+    let mut data: Value = serde_json::from_str(&stored).unwrap();
+    for field in ["salt", "tag"] {
+        assert_ne!(
+            data["accounts"]["desk"][field],
+            data["accounts"]["studio"][field]
+        );
+    }
+    assert!(auth::provision(&path, source.as_bytes(), supported).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), stored);
+    let load = || auth::Passwords::load(&path, &public, supported);
+    assert!(load().is_ok());
+    assert!(auth::Passwords::load(&path, &folder.0, supported).is_err());
+    let linked = folder.0.join("link");
+    symlink(&path, &linked).unwrap();
+    assert!(auth::Passwords::load(&linked, &public, supported).is_err());
+    symlink(&path, public.join("script.js")).unwrap();
+    assert!(asset(&public, &"/script.js".parse().unwrap()).is_err());
+    let alias = public.join("site.mjs");
+    fs::hard_link(&path, &alias).unwrap();
+    assert!(load().is_err());
+    assert!(asset(&public, &"/site.mjs".parse().unwrap()).is_err());
+    fs::remove_file(alias).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(load().is_err());
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    data["algorithm"] = json!("unknown");
+    fs::write(&path, data.to_string()).unwrap();
+    assert!(load().is_err());
+}
+
+#[tokio::test]
+async fn authenticated_sessions_use_server_roles_and_cannot_downgrade_to_demo() {
+    let folder = Fixture::new();
+    let public = folder.0.join("public");
+    fs::create_dir(&public).unwrap();
+    let path = folder.0.join("auth.json");
+    let source = br#"{"desk":"desk testing phrase","mira":"mira testing phrase"}"#;
+    auth::provision(&path, source.as_slice(), supported).unwrap();
+    let desk = json!({"account":"desk","password":"desk testing phrase"});
+    let demo = folder.app();
+    assert_eq!(
+        call(&demo, "/auth-mode", "", None).await,
+        (200, json!({"mode":"demo"}))
+    );
+    assert_eq!(call(&demo, "/login", "", Some(desk.clone())).await.0, 400);
+    let old_token = enter(&demo, "desk").await;
+    drop(demo);
+    let make = || {
+        let passwords = auth::Passwords::load(&path, &public, supported).unwrap();
+        let store = Store::protected(folder.0.join("remote.json")).unwrap();
+        let policy = Policy::https(&format!("https://{HOST}"), 12345).unwrap();
+        router(policy, public.clone(), store, Some(passwords)).layer(axum::Extension(
+            axum::extract::ConnectInfo(HOST.parse::<SocketAddr>().unwrap()),
+        ))
+    };
+    let app = make();
+    assert_eq!(secure(&app, "/login", "", None).await.0, 405);
+    assert_eq!(
+        secure(&app, "/auth-mode", "", None).await,
+        (200, json!({"mode":"password-v1"}))
+    );
+    assert_eq!(call(&app, "/login", "", Some(desk.clone())).await.0, 403);
+    assert_eq!(secure(&app, "/snapshot", &old_token, None).await.0, 401);
+    for wrong in [
+        json!({"account":"desk"}),
+        json!({"account":"desk","password":"mira testing phrase"}),
+        json!({"account":"studio","password":"desk testing phrase"}),
+        json!({"account":"unknown","password":"desk testing phrase"}),
+    ] {
+        assert_eq!(
+            secure(&app, "/login", "", Some(wrong)).await,
+            (
+                401,
+                json!({"code":"session","message":"Sign in to continue."})
+            )
+        );
+    }
+    let mut forged = desk.clone();
+    forged["organizer"] = json!(true);
+    assert_eq!(secure(&app, "/login", "", Some(forged)).await.0, 400);
+    let (status, owner) = secure(&app, "/login", "", Some(desk)).await;
+    assert_eq!(status, 200);
+    assert_eq!(owner["organizer"], true);
+    assert_eq!(owner["expiresInSeconds"], 43200);
+    assert_eq!(owner["idleSeconds"], 1800);
+    let token = owner["token"].as_str().unwrap();
+    assert_eq!(token.len(), 48);
+    assert_ne!(token, owner["event"]);
+    let guest = json!({"account":"mira","password":"mira testing phrase"});
+    let (status, guest) = secure(&app, "/login", "", Some(guest)).await;
+    assert_eq!(status, 200);
+    assert_eq!(guest["organizer"], false);
+    let guest_token = guest["token"].as_str().unwrap();
+    let edit = || Some(json!(schedule("valid", 1, 1, 12)));
+    assert_eq!(secure(&app, "/commit", guest_token, edit()).await.0, 403);
+    assert_eq!(secure(&app, "/commit", token, edit()).await.0, 200);
+    assert_eq!(secure(&app, "/snapshot?after=1", token, None).await.0, 200);
+    assert_eq!(secure(&app, "/snapshot?after=2", token, None).await.0, 204);
+    assert_eq!(secure(&app, "/logout", token, Some(json!({}))).await.0, 204);
+    assert_eq!(secure(&app, "/snapshot?after=2", token, None).await.0, 401);
+    assert_eq!(secure(&app, "/snapshot", token, None).await.0, 401);
+    assert_eq!(secure(&app, "/snapshot", guest_token, None).await.0, 200);
+    drop(app);
+    assert_eq!(secure(&make(), "/snapshot", guest_token, None).await.0, 401);
 }
 
 fn command(key: &str, kind: &str, id: u32) -> Commit {
@@ -115,6 +274,57 @@ async fn an_event_has_one_durable_identity_even_before_its_first_edit() {
     forged["command"]["event"] = json!("a".repeat(48));
     assert_eq!(call(&app, "/commit", &token, Some(forged)).await.0, 400);
     assert_eq!(identity(&app, "desk").await, event);
+}
+
+#[test]
+fn protected_boards_survive_restart_and_reject_demo_downgrade() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Fixture::new();
+    let read = || fs::read(folder.path()).unwrap();
+    let open = || Store::protected(folder.path());
+    let mut db = open().unwrap();
+    let id = db.current.event.clone();
+    let update = || schedule("signed-in", 1, 1, 12);
+    db.commit(Desk, update()).unwrap();
+    drop(db);
+    let bytes = read();
+    let json: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(json["authMode"], "password-v1");
+    assert_eq!(json["board"]["event"], id);
+    assert!(serde_json::from_slice::<festival::Festival>(&bytes).is_err());
+    assert!(Store::open(folder.path()).is_err());
+    assert_eq!(read(), bytes);
+    let mut db = open().unwrap();
+    assert_eq!(db.current.event, id);
+    assert_eq!(db.commit(Desk, update()).unwrap()["cursor"], 2);
+    drop(db);
+    fs::set_permissions(folder.path(), fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(open().is_err());
+    assert_eq!(read(), bytes);
+}
+
+#[test]
+fn legacy_and_demo_events_are_never_promoted_to_password_authentication() {
+    let folder = Fixture::new();
+    let db = folder.open();
+    let id = db.current.event.clone();
+    drop(db);
+    let read = || fs::read(folder.path()).unwrap();
+    let demo = read();
+    let mut data: Value = serde_json::from_slice(&demo).unwrap();
+    assert_eq!(data["authMode"], "demo");
+    assert!(Store::protected(folder.path()).is_err());
+    assert_eq!(read(), demo);
+    data.as_object_mut().unwrap().remove("authMode");
+    fs::write(folder.path(), data.to_string()).unwrap();
+    assert!(Store::protected(folder.path()).is_err());
+    assert_eq!(folder.open().current.event, id);
+    for invalid in [Value::Null, json!("unknown"), json!("password-v1")] {
+        data["authMode"] = invalid;
+        fs::write(folder.path(), data.to_string()).unwrap();
+        assert!(Store::open(folder.path()).is_err());
+        assert!(Store::protected(folder.path()).is_err());
+    }
 }
 
 #[test]

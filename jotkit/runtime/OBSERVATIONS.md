@@ -178,6 +178,14 @@ The transport receives `/snapshot`, `/snapshot?after=N`, `/receipt` and `/commit
 
 On Apple platforms, construct a [JotWireOutbox](../apple/JotModel.swift) from the handle, scope, current durable items and optional pending save. Rebuild this value after each suspension. Use `stage` before sending, `verify` before accepting the immediate reply, and `receiptBody` and `recover` for an interruption. Install a newer snapshot when asked to refresh. Use `shouldClearDraft` with the current edit and persist the result before acknowledging the original warning. [JotWireStore](../apple/JotWireStore.swift) shows the atomic file transaction.
 
+## Password sessions over HTTPS
+
+The [JotWire server crate](../wire-server) supplies the request guard, TLS listener, password verifiers and revocable session store. The [Fieldday server](../../examples/fieldday/live/server/src/main.rs) binds those pieces to its application roles. The transport and origin come from trusted configuration. A server response cannot downgrade a client to the demo.
+
+Fieldday's same-origin browser checks `GET /auth-mode` for `password-v1` on HTTPS. Native apps select `https-v1` at build time. Both send `POST /login` with `account` and `password` in the JSON body. Success includes `id`, `name`, `organizer`, `event`, `token`, `expiresInSeconds` and `idleSeconds`. The last two must be positive integers, capped at 43,200 and 1,800 respectively, with idle no greater than the absolute lifetime. A token is scoped to its service. Clients keep it in memory, use the Authorization bearer header and refuse redirects. The event and token are separate 48-character lowercase hex strings.
+
+Only full connections, writes and receipt requests renew the idle deadline. Conditional snapshot polls never do. A 401, identity mismatch or expiry retires the workspace. Reauthenticate at the same origin, account and event to continue an offline draft. Explicit sign-out removes local work for the current owner and attempts `POST /logout`. When the network is unavailable, server revocation can only be guaranteed by expiry or server-side intervention.
+
 ## Shared Rust outbox
 
 The [outbox module](src/outbox.rs) ships with `observe-preview`. Implement `jotkit::outbox::Policy` once to define the allowed command projection, request payload, snapshot checks, merge and confirmation rules. See the [Fieldday policy](../../examples/fieldday/live/policy.rs) and its [endpoint](../../examples/fieldday/live/group.rs). A second, minimal policy in the [runtime tests](tests/outbox.rs) works without any festival data.

@@ -72,7 +72,8 @@ Add --previews for a standalone light and dark screen preview in previews.html.
 Add --report to a browser build for per-file bytes and SHA-256 in bundle.json.
 Use --target ios-sim-app on a Mac with Xcode to build a standalone JotApp.app for Simulator.
 Use --target ios-project to create a device project for signing in Xcode.
-For a local JotWire iOS app, add --wire-policy path/to/policy.rs to compile a trusted Rust policy.
+For a JotWire iOS app, add --wire-policy path/to/policy.rs to compile a trusted Rust policy.
+Use --wire-origin https://host[:port] for sign-in over HTTPS. For a private CA add --wire-ca root.pem.
 Use --persist for browser storage on preview or web, or on-device storage on iOS.
 Run jot dev with --target web for imported components and stores.
 Serve a template with --data for HTML at / and rendered IR at /document.json.
@@ -93,6 +94,8 @@ struct Options {
     port: u16,
     offline: bool,
     wire_policy: Option<PathBuf>,
+    wire_origin: Option<String>,
+    wire_ca: Option<PathBuf>,
     persist: bool,
     prerender: bool,
     diagnostics: bool,
@@ -119,6 +122,8 @@ impl Options {
         let mut shell = None;
         let mut port = None;
         let mut wire_policy = None;
+        let mut wire_origin = None;
+        let mut wire_ca = None;
         let (mut release, mut offline, mut persist) = (false, false, false);
         let mut prerender = false;
         let mut diagnostics = false;
@@ -152,6 +157,12 @@ impl Options {
                 "--offline" if build => offline = true,
                 "--wire-policy" if command == "build" && wire_policy.is_none() => {
                     wire_policy = Some(PathBuf::from(value()?));
+                }
+                "--wire-origin" if command == "build" && wire_origin.is_none() => {
+                    wire_origin = Some(value()?)
+                }
+                "--wire-ca" if command == "build" && wire_ca.is_none() => {
+                    wire_ca = Some(PathBuf::from(value()?))
                 }
                 "--persist" if build => persist = true,
                 "--images" if command == "build" => images = Some(PathBuf::from(value()?)),
@@ -210,6 +221,9 @@ impl Options {
         ) || server && !matches!(target.as_str(), "preview" | "web")
         {
             return Err("Invalid target. Run jot --help.".into());
+        }
+        if (wire_origin.is_some() || wire_ca.is_some()) && wire_policy.is_none() {
+            return Err("Use --wire-origin and --wire-ca only with --wire-policy for iOS.".into());
         }
         if wire_policy.is_some()
             && (!matches!(target.as_str(), "ios-sim-app" | "ios-project") || persist)
@@ -318,6 +332,8 @@ impl Options {
             port: port.unwrap_or(4173),
             offline,
             wire_policy,
+            wire_origin,
+            wire_ca,
             persist,
             prerender,
             diagnostics,
@@ -430,7 +446,8 @@ fn run() -> Result<()> {
                     println!("Checked {}.", opts.file.display());
                 }
             } else {
-                let p = Project::open(&opts.file, &Inputs::default())?;
+                let mut p = Project::open(&opts.file, &Inputs::default())?;
+                wire::configure(&mut p, &opts)?;
                 let build::Built { html, selection } = build::page(&p, &opts, build::Mode::Build)?;
                 let out = opts.output(&p)?;
                 if !html.is_empty() {

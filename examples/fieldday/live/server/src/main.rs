@@ -1,6 +1,5 @@
-//! Loopback-only playground for the Fieldday sample accounts.
-//! Selecting a demo identity is deliberately public. Never expose this as a
-//! production login service. Sessions and credentials stay out of the board.
+//! Demo profiles stay on loopback. Every remote connection requires TLS,
+//! provisioned credentials and an explicit origin. No fallback to demo.
 mod festival;
 mod store;
 #[cfg(test)]
@@ -15,16 +14,22 @@ use axum::{
     Json, Router,
 };
 use festival::{Account, Commit};
+use jotwire_server::{
+    auth::{self, Activity},
+    guard::Policy,
+    tls,
+};
 use serde::Deserialize;
 use serde_json::json;
 use std::{
-    collections::HashMap,
     env,
     fs::{self, File},
     io::{self, Read, Write},
+    net::SocketAddr,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Instant,
 };
 use store::Store;
 
@@ -41,15 +46,15 @@ impl IntoResponse for Error {
             .into_response()
     }
 }
-const LOGIN: Error = Error(401, "session", "Choose a demo account to reconnect.");
+const LOGIN: Error = Error(401, "session", "Sign in to continue.");
 const BAD: Error = Error(
     400,
     "invalid",
     "The request does not match the Fieldday contract.",
 );
-const LOCAL: Error = Error(403, "origin", "Use the local Fieldday address.");
+const LOCAL: Error = Error(403, "origin", "Use the configured Fieldday address.");
 const MISSING: Error = Error(404, "missing", "Page not found.");
-const BUSY: Error = Error(503, "unavailable", "The demo server is unavailable.");
+const BUSY: Error = Error(503, "unavailable", "The server is unavailable.");
 
 fn random_id() -> io::Result<String> {
     let mut bytes = [0u8; 24];
@@ -59,66 +64,92 @@ fn random_id() -> io::Result<String> {
 
 struct StateData {
     site: PathBuf,
-    host: String,
+    passwords: Option<Arc<auth::Passwords>>,
     db: Mutex<Database>,
 }
 struct Database {
-    sessions: HashMap<String, (Account, Instant)>,
+    sessions: auth::Sessions<Account>,
     store: Store,
 }
 type App = Arc<StateData>;
 impl Database {
-    fn account(&self, headers: &HeaderMap) -> Result<Account> {
-        let (user, expiry) = self.sessions.get(token(headers)?).ok_or(LOGIN)?;
-        if Instant::now() >= *expiry {
-            return Err(LOGIN);
-        }
-        Ok(*user)
+    fn account(&mut self, headers: &HeaderMap, activity: Activity) -> Result<Account> {
+        self.sessions
+            .account(token(headers)?, Instant::now(), activity)
+            .ok_or(LOGIN)
     }
 }
 
 fn token(headers: &HeaderMap) -> Result<&str> {
-    headers
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.strip_prefix("Bearer "))
-        .ok_or(LOGIN)
+    auth::bearer(headers).ok_or(LOGIN)
+}
+
+fn account(id: &str) -> Option<Account> {
+    serde_json::from_value(json!(id)).ok()
+}
+fn supported(id: &str) -> bool {
+    account(id).is_some()
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Login {
-    account: Account,
+    account: String,
+    password: Option<String>,
 }
 
 type Body<T> = std::result::Result<Json<T>, JsonRejection>;
 
-async fn login(State(app): State<App>, body: Body<Login>) -> Result<Response> {
-    let account = body.map_err(|_| BAD)?.0.account;
-    let mut db = app.db.lock().map_err(|_| BUSY)?;
-    let now = Instant::now();
-    db.sessions.retain(|_, (_, expiration)| *expiration > now);
-    if db.sessions.len() >= 256 {
-        return Err(BUSY);
+async fn auth_mode(State(app): State<App>) -> Response {
+    Json(json!({"mode":if app.passwords.is_some() { "password-v1" } else { "demo" }}))
+        .into_response()
+}
+
+async fn login(
+    State(app): State<App>,
+    peer: Option<axum::Extension<axum::extract::ConnectInfo<SocketAddr>>>,
+    body: Body<Login>,
+) -> Result<Response> {
+    let login = body.map_err(|_| BAD)?.0;
+    if let Some(passwords) = &app.passwords {
+        let axum::Extension(axum::extract::ConnectInfo(peer)) = peer.ok_or(BUSY)?;
+        passwords
+            .verify(
+                peer.ip(),
+                &login.account,
+                login.password.unwrap_or_default(),
+            )
+            .await
+            .map_err(|error| match error {
+                auth::Denied::Invalid => LOGIN,
+                auth::Denied::Unavailable => BUSY,
+                auth::Denied::Throttled => Error(429, "rate-limit", "Wait before trying again."),
+            })?;
+    } else if login.password.is_some() {
+        return Err(BAD);
     }
-    let token = random_id().map_err(|_| BUSY)?;
-    db.sessions.insert(
-        token.clone(),
-        (account, now + Duration::from_secs(12 * 3600)),
-    );
-    Ok(Json(json!({
+    let account = account(&login.account).ok_or(BAD)?;
+    let mut db = app.db.lock().map_err(|_| BUSY)?;
+    let token = db.sessions.issue(account, Instant::now()).ok_or(BUSY)?;
+    let mut reply = json!({
         "id": account,
         "name": account.name(),
         "organizer": account.organizer(),
         "token": token,
         "event": db.store.current.event,
-    }))
-    .into_response())
+    });
+    if app.passwords.is_some() {
+        reply["expiresInSeconds"] = json!(auth::LIFETIME.as_secs());
+        reply["idleSeconds"] = json!(auth::IDLE.as_secs());
+    }
+    Ok(Json(reply).into_response())
 }
 
 async fn logout(State(app): State<App>, headers: HeaderMap) -> Result<StatusCode> {
     let mut db = app.db.lock().map_err(|_| BUSY)?;
-    db.sessions.remove(token(&headers)?).ok_or(LOGIN)?;
+    if !db.sessions.remove(token(&headers)?) {
+        return Err(LOGIN);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -127,8 +158,15 @@ async fn snapshot(
     headers: HeaderMap,
     RawQuery(query): RawQuery,
 ) -> Result<Response> {
-    let db = app.db.lock().map_err(|_| BUSY)?;
-    let user = db.account(&headers)?;
+    let mut db = app.db.lock().map_err(|_| BUSY)?;
+    // Conditional polls cannot keep an unattended workspace open, even
+    // when another organizer publishes a change on every interval.
+    let activity = if query.is_some() {
+        Activity::Poll
+    } else {
+        Activity::Request
+    };
+    let user = db.account(&headers, activity)?;
     let state = &db.store.current;
     if let Some(query) = query {
         let after = query
@@ -149,8 +187,8 @@ async fn receipt(
     headers: HeaderMap,
     body: Body<Commit>,
 ) -> Result<Response> {
-    let db = app.db.lock().map_err(|_| BUSY)?;
-    let user = db.account(&headers)?;
+    let mut db = app.db.lock().map_err(|_| BUSY)?;
+    let user = db.account(&headers, Activity::Request)?;
     let state = &db.store.current;
     let applied = state.applied(user, &body.map_err(|_| BAD)?.0)?;
     Ok(Json(json!({"applied":applied,"cursor":state.cursor})).into_response())
@@ -165,7 +203,7 @@ async fn commit(
     // critical section. Keep fsync off the async executor.
     tokio::task::spawn_blocking(move || {
         let mut db = app.db.lock().map_err(|_| BUSY)?;
-        let user = db.account(&headers)?;
+        let user = db.account(&headers, Activity::Request)?;
         let value = db.store.commit(user, body.map_err(|_| BAD)?.0)?;
         Ok(Json(value).into_response())
     })
@@ -195,7 +233,11 @@ fn asset(root: &Path, uri: &Uri) -> Result<(PathBuf, &'static str)> {
         _ => return Err(MISSING),
     };
     let path = root.join(name);
-    if path.canonicalize().ok().as_ref() != Some(&path) || !path.is_file() {
+    let metadata = path.symlink_metadata().map_err(|_| MISSING)?;
+    if !metadata.is_file()
+        || metadata.nlink() != 1
+        || path.canonicalize().ok().as_ref() != Some(&path)
+    {
         return Err(MISSING);
     }
     Ok((path, content_type))
@@ -207,52 +249,30 @@ async fn file(State(app): State<App>, uri: Uri) -> Result<Response> {
     Ok(([(header::CONTENT_TYPE, mime)], bytes).into_response())
 }
 
-async fn guard(State(app): State<App>, request: Request, next: Next) -> Response {
-    let headers = request.headers();
-    // A link from another page may navigate to the public welcome screen.
-    // Do not grant that exception to fetches, APIs, assets, frames or POSTs.
-    let welcome = request.method() == "GET"
-        && request.uri().path() == "/"
-        && headers
-            .get("sec-fetch-mode")
-            .is_some_and(|v| v == "navigate")
-        && headers
-            .get("sec-fetch-dest")
-            .is_some_and(|v| v == "document");
-    let local = headers.get_all(header::HOST).iter().count() == 1
-        && headers
-            .get(header::HOST)
-            .is_some_and(|v| v == app.host.as_str())
-        && headers
-            .get_all(header::ORIGIN)
-            .iter()
-            .all(|v| v == format!("http://{}", app.host).as_str())
-        && (welcome
-            || !headers
-                .get("sec-fetch-site")
-                .is_some_and(|v| v == "cross-site"));
-    let mut response = if local {
-        next.run(request).await
-    } else {
-        LOCAL.into_response()
-    };
-    let headers = response.headers_mut();
-    headers.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
-    headers.insert(header::X_CONTENT_TYPE_OPTIONS, "nosniff".parse().unwrap());
-    headers.insert(header::X_FRAME_OPTIONS, "DENY".parse().unwrap());
-    response
+async fn guard(State(policy): State<Policy>, request: Request, next: Next) -> Response {
+    policy.run(request, next, LOCAL).await
 }
 
-fn routes(host: String, site: PathBuf, store: Store) -> Router {
+fn router(
+    policy: Policy,
+    site: PathBuf,
+    store: Store,
+    passwords: Option<auth::Passwords>,
+) -> Router {
+    let remote = passwords.is_some();
+    assert_eq!(policy.is_https(), remote);
+    assert_eq!(store.is_protected(), remote);
+
     let app = Arc::new(StateData {
         site,
-        host,
+        passwords: passwords.map(Arc::new),
         db: Mutex::new(Database {
-            sessions: HashMap::new(),
+            sessions: auth::Sessions::new(remote),
             store,
         }),
     });
     Router::new()
+        .route("/auth-mode", get(auth_mode))
         .route("/login", post(login))
         .route("/logout", post(logout))
         .route("/snapshot", get(snapshot))
@@ -260,21 +280,41 @@ fn routes(host: String, site: PathBuf, store: Store) -> Router {
         .route("/receipt", post(receipt))
         .fallback(get(file))
         .layer(DefaultBodyLimit::max(8 * 1024))
-        .layer(middleware::from_fn_with_state(app.clone(), guard))
+        .layer(middleware::from_fn_with_state(policy, guard))
         .with_state(app)
 }
 
 #[tokio::main(worker_threads = 2)]
 async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
-    let mut args = env::args().skip(1);
-    let (mut port, mut site, mut data) = (0u16, None, None);
-    let usage = "Usage: fieldday-server --site PUBLIC_DIRECTORY --data STATE_FILE [--port PORT]";
+    let mut args = env::args().skip(1).peekable();
+    if args.peek().is_some_and(|value| value == "provision") {
+        let usage="Usage: fieldday-server provision --auth-file NEW_FILE (read a JSON account/password map from stdin)";
+        args.next();
+        if args.next().as_deref() != Some("--auth-file") {
+            return Err(usage.into());
+        }
+        let path = PathBuf::from(args.next().ok_or(usage)?);
+        if args.next().is_some() {
+            return Err(usage.into());
+        }
+        auth::provision(&path, io::stdin().lock(), supported)?;
+        return Ok(());
+    }
+    let (mut port, mut site, mut data) = (None, None, None);
+    let (mut listen, mut origin, mut cert, mut key, mut credentials) =
+        (None, None, None, None, None);
+    let usage = "Usage: fieldday-server --site PUBLIC_DIRECTORY --data STATE_FILE [--port DEMO_PORT | --listen IP:PORT --origin https://HOST:PORT --tls-cert CERT --tls-key KEY --auth-file PRIVATE_FILE]";
     while let Some(name) = args.next() {
         let value = args.next().ok_or(usage)?;
         match name.as_str() {
-            "--site" => site = Some(PathBuf::from(value)),
-            "--data" => data = Some(PathBuf::from(value)),
-            "--port" => port = value.parse()?,
+            "--site" if site.is_none() => site = Some(PathBuf::from(value)),
+            "--data" if data.is_none() => data = Some(PathBuf::from(value)),
+            "--port" if port.is_none() => port = Some(value.parse::<u16>()?),
+            "--listen" if listen.is_none() => listen = Some(value.parse::<SocketAddr>()?),
+            "--origin" if origin.is_none() => origin = Some(value),
+            "--tls-cert" if cert.is_none() => cert = Some(PathBuf::from(value)),
+            "--tls-key" if key.is_none() => key = Some(PathBuf::from(value)),
+            "--auth-file" if credentials.is_none() => credentials = Some(PathBuf::from(value)),
             _ => return Err(usage.into()),
         }
     }
@@ -288,11 +328,33 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     if parent.canonicalize()?.starts_with(&site) || data.is_symlink() {
         return Err("Choose a regular state file outside the public site.".into());
     }
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
-    let host = listener.local_addr()?.to_string();
-    let app = routes(host.clone(), site, Store::open(data)?);
-    println!("http://{host}/");
-    io::stdout().flush()?;
-    axum::serve(listener, app).await?;
+    match (listen, origin, cert, key, credentials) {
+        (None, None, None, None, None) => {
+            let listener = tokio::net::TcpListener::bind(("127.0.0.1", port.unwrap_or(0))).await?;
+            let policy = Policy::demo(listener.local_addr()?)?;
+            let app = router(policy.clone(), site, Store::open(data)?, None);
+            println!("{}/", policy.origin());
+            io::stdout().flush()?;
+            axum::serve(listener, app).await?;
+        }
+        (Some(address), Some(origin), Some(cert), Some(key), Some(credentials))
+            if port.is_none() =>
+        {
+            let policy = Policy::https(&origin, address.port())?;
+            let passwords = auth::Passwords::load(&credentials, &site, supported)?;
+            let tls = tls::load(&cert, &key, &site)?;
+            let app = router(
+                policy.clone(),
+                site,
+                Store::protected(data)?,
+                Some(passwords),
+            );
+            let listener = tokio::net::TcpListener::bind(address).await?;
+            println!("{}/", policy.origin());
+            io::stdout().flush()?;
+            tls::serve(listener, tls, app).await?;
+        }
+        _ => return Err(usage.into()),
+    }
     Ok(())
 }

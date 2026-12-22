@@ -1,6 +1,6 @@
 # Fieldday with JotWire
 
-One festival shared between the browser and a native iPhone simulator app. The guest and organizer screens run in compiled Jot and JotScript. Each browser tab owns one WebAssembly session. JotKit builds the iOS group and supplies the SwiftUI controls, profile chooser, network client and offline storage. This app has no Swift source files. A local Rust process owns bookings, check-in, permissions and session details. The [standalone version](../) still works without a server.
+One festival shared between a browser and a native iPhone app. The guest and organizer screens run in compiled Jot and JotScript. Each browser tab owns one WebAssembly session. JotKit builds the iOS group and supplies the SwiftUI controls, sign-in, network client and offline storage. This app has no Swift source files. A Rust process owns bookings, check-in, permissions and session details. The [standalone version](../) still works without a server.
 
 To reuse this pattern, start with the [JotWire connection guide](../../../jotkit/runtime/OBSERVATIONS.md#connect-a-screen). [group.rs](group.rs) registers the screen with one policy. [client.mjs](client.mjs) uses `connectWire` for observation, online saves and offline delivery. The [JotKit store](../../../jotkit/apple/JotWireStore.swift) calls `JotWireOutbox` on the same compiled Rust endpoint.
 
@@ -15,6 +15,48 @@ python3 build.py --serve
 Open the loopback address printed by the server. Use **New tab** in the account bar for each additional profile. To select another port or start a fresh event without deleting the first, use `python3 build.py --serve --port 4390 --data data/second.json`. Stop the server with Control-C. Add `--offline` for a build with cached dependencies. Use `JOT=/path/to/jot` to select a particular CLI.
 
 The four sample accounts are intentionally selectable by anyone with access to this local server. Use fictional names and addresses. There is no password check. Each login issues a distinct in-memory bearer session, expiring after 12 hours or a restart. The browser keeps that credential in session storage for reloads. Signing out clears the current profile. Guest profiles see only their own tickets. Both organizers can view all reservations and check guests in. Users of the same demo profile share that profile's tickets.
+
+## Connect a phone and browser over HTTPS
+
+Use a dedicated HTTPS origin reachable from both devices. The server hosts the web app and API together. Choose a certificate whose names include that host, with the full certificate chain in PEM format. The example address below is illustrative. Replace it with your interface IP and matching DNS name. Keep private files outside the repository and web directory.
+
+From this directory, build the site and provision accounts once. On macOS or Linux use a private terminal. Choose a different password for each profile, with 15–128 characters each. Provision only the IDs you intend to use. `desk` (Organizer) and `studio` (Studio) can manage the festival. `rowan` and `mira` are guests.
+
+~~~sh
+umask 077
+python3 build.py
+private="$HOME/.fieldday"
+mkdir -m 700 -p "$private"
+python3 provision.py "$private/accounts.json" desk studio rowan mira
+~~~
+
+Place the certificate chain and key in the private directory as `chain.pem` and `key.pem`. The key, account file and event must be regular private files. Use a fresh event file. The server refuses to read protected events in demo mode and treats legacy events as demo data.
+
+~~~sh
+chmod 600 "$private/key.pem"
+origin=https://events.example.org:8443
+build/fieldday-server --listen 192.168.1.25:8443 --origin "$origin" \
+  --tls-cert "$private/chain.pem" --tls-key "$private/key.pem" \
+  --auth-file "$private/accounts.json" --data "$private/event.json" --site build/public
+~~~
+
+Open that origin in the browser and sign in as `desk`. In a second terminal on the Mac, generate the iOS project from this directory.
+
+~~~sh
+rustup target add aarch64-apple-ios
+jot build . -t ios-project --release --wire-policy policy.rs \
+  --wire-origin https://events.example.org:8443
+~~~
+
+Use Xcode to sign and run `build/ios-project/JotApp.xcodeproj`. Choose **Studio**, enter its password and allow local networking if iOS asks. The phone and browser must reach the exact same origin. Keep the server running. To use a private test CA, pass `--wire-ca /path/to/public-root.pem` to the build and arrange trust separately for the test browser. Do not put a password or private key in a build. With a publicly trusted certificate omit the CA flag.
+
+Try **Organizer → Edit session → Work offline** on the phone. Change the location, select **Save offline**, then **Reconnect**. Wait for the browser to show that location. Change the title on the web, save and reopen the editor on the phone. Both changes should be present. The linked [protocol](../../../jotkit/runtime/OBSERVATIONS.md#password-sessions-over-https) describes the session rules.
+
+### Session and deployment limits
+
+- Remote clients require online sign-in after a reload, app restart or expiry. While signed in, organizers can work offline. Reauthentication recovers saved changes only for the same origin, account and event. Explicit sign-out removes local work. The demo's **Open offline** option is disabled over HTTPS.
+- The server expires sessions after 30 minutes without a full connection, write or receipt request, or after 12 hours total. Background polls cannot extend the deadline. Login attempts and concurrent password checks are limited. For password changes or account removal, provision a new verifier file with the desired accounts and restart the server using that file. Restarting revokes every session.
+- This is a single-process reference deployment for four predefined identities. The [server crate](../../../jotkit/wire-server) supplies password verification, TLS and session management. There is no enrollment, self-service recovery, MFA, SSO or distributed revocation. Event files and device drafts have no application-level encryption. Protect the host, browser profile and backups. Before handling real attendee data, review access policy, retention, backups, monitoring, credential lifecycle and certificate renewal for your deployment.
 
 ## Run the native iPhone simulator app
 
@@ -70,7 +112,7 @@ Use two separate browsers or browser profiles on the same computer. Choose **Org
 
 **Typing saves a draft on this device. Save offline authorizes delivery.** A queued editor stays locked while the outcome is uncertain. Ordinary drafts remain editable and private to this browser profile. The automatic queue accepts organizer session creation and edits. Ticket sales, check-in, cancellation and pausing reservations still require a live connection.
 
-## Close and reopen offline
+## Close and reopen offline in the loopback demo
 
 First visit online and let the service worker install. After closing the browser, reopen the same address in the same browser profile. Choose **Open offline** to resume a draft or edit the cached program. When the connection returns, sign back in to sync. While an authenticated app is open, a real network reconnection starts sync automatically. If you used **Work offline**, choose **Reconnect** to end the simulation.
 
@@ -98,7 +140,7 @@ Both clients apply the same [Rust policy](policy.rs). The [browser](client.mjs) 
 - [group.rs](group.rs) opts the compiled screen into JotKit's experimental [observation protocol](../../../jotkit/runtime/OBSERVATIONS.md). The [browser host](client.mjs) handles the profile chooser and HTTP. The [adapter](../../../jotkit/host/wire.mjs) observes a scoped snapshot and polls for a newer revision every 500 ms while connected. Quiet responses are empty. It never forwards arbitrary wire messages to the runtime.
 - [The server](server/src/main.rs) serves only the local site and five endpoints. A guest cannot supply their role, owner ID or authoritative totals. Capacity, paused sessions, duplicate emails, ticket ownership, organizer actions and edit versions are checked on every relevant write. State and request receipts are saved together to a replacement file before an update becomes visible. One server can own a data file at a time.
 - The server assigns a durable event ID when opening a new or legacy data file. Each login returns that ID. Changing event files on the same port cannot transfer the previous event's queue to a new festival.
-- [draft.mjs](draft.mjs) stores an allowlist of editable session fields, the original version, drafts and a pending manual receipt. The tab retains its login separately. The [service worker](offline-worker.js) installs an integrity-checked application shell. It never caches API responses, credentials, tickets or the roster.
+- [draft.mjs](draft.mjs) stores an allowlist of editable session fields, the original version, drafts and a pending manual receipt. The tab retains its login separately. In the loopback demo the [service worker](offline-worker.js) installs an integrity-checked application shell. It never caches API responses, credentials, tickets or the roster.
 - The [JotWire outbox](../../../jotkit/runtime/src/outbox.rs) and [Fieldday policy](policy.rs) compile to both native Rust and WebAssembly. They validate saved commands, select the next item, construct the write body, decide whether to merge, retry or pause, and check confirmations. The [web adapter](../../../jotkit/host/wire-queue.mjs) and [iOS store](../../../jotkit/apple/JotWireStore.swift) retain existing v1 queue files and browser entries, including request IDs. Each host owns its local storage and connection. The build links the Rust runtime from the same JotKit checkout as those adapters.
 - Every queued save checks its exact receipt before delivery. Failed attempts retain their request ID. A confirmed stale version can be merged against the original draft and sent under a fresh ID. A conflict pauses just that row. If both clients picked the same value, the second client can finish without a duplicate write. The editor waits for the observed board to catch up before showing success.
 - A manual save persists its request ID and original draft before dispatch. A full store declines the save locally. Rust validates both the submitted fields and the returned program. A lost reply or mismatched success triggers an exact receipt lookup. An accepted save clears only its matching draft once the program has caught up, even if someone has since changed the same field.
@@ -113,6 +155,7 @@ python3 build.py
 cargo test --locked --manifest-path ../../../jotkit/Cargo.toml --features observe-preview --test outbox
 cargo test --locked --manifest-path build/Cargo.toml
 cargo test --locked --manifest-path server/Cargo.toml
+cargo test --locked --manifest-path ../../../jotkit/wire-server/Cargo.toml
 node --test ../../../jotkit/tests/wire.mjs ../../../jotkit/tests/wire-dom.mjs ../../../jotkit/tests/outbox.mjs
 node --test tests/compiled.mjs tests/drafts.mjs tests/worker.mjs tests/sync.mjs
 ~~~
@@ -127,6 +170,10 @@ Run `node tests/devices.cjs` for one organizer with two independent Chromium pro
 
 ### Native regression checks
 
+On macOS, `ios/build.sh` followed by `ios/check.sh` runs the native adapter and certificate tests. Then run `python3 ../../../jotkit/tests/fieldday/remoteRoundTrip.py`. This creates temporary accounts, a private CA and a protected loopback event. It runs the HTTPS browser tests, then pairs Chromium with the Apple client linked against the compiled Rust group. It checks that one offline location edit and one title edit produce exactly two receipts. No simulator or phone is needed.
+
+For secure simulator sign-in, build the `ios-sim-app` target with the HTTPS settings above and point `JOT_APP` to the generated bundle. Supply `FIELDDAY_URL` and a disposable alphanumeric desk password in `FIELDDAY_PASSWORD` through the test environment. Run `node tests/auth.cjs` with the isolated simulator settings below. Remove both variables before running the loopback tests.
+
 Run `node tests/navigation.cjs` with the isolated simulator and environment described below. Run simulator tests one at a time. This check exercises the system toolbar, Back, edge swipe and menu, then compares the organizer draft, queue and server data with their expected values. A separate guest session opens tickets, leaves a reservation and reopens it with the name intact. Neither journey should publish a change.
 
 Run `node tests/auth.cjs` to check two guest accounts with the same event revision, sign-out, an empty 401 during ticket cancellation and an explicit retry after signing in. It uses the generated simulator bundle, as do the other two simulator tests. To override the bundle path for all three, set `JOT_APP`.
@@ -137,4 +184,4 @@ For the paired test use a disposable, already booted iPhone 17 simulator named w
 
 ## Limits
 
-This local preview targets browsers and iPhone Simulator. Physical phones, remote access, real identity providers, email delivery, payments and background delivery while closed are outside the example. Offline delivery covers organizer session edits and creation. Reservations and check-in require a connection. Each device can queue one pending change per session and one new session at a time. The transport uses JSON over HTTP with full authorized snapshots and a revision check. It does not require a WebSocket connection. The server limits the largest complete board to 63 KiB, retains at most 10,000 successful request receipts per event and accepts up to 256 concurrent sessions. The runtime limit is 64 KiB per observed value. An oversized change is rejected without publishing partial state. Larger events need narrower, separately authorized views or a new projection strategy.
+The HTTPS path supports physical iPhones and browsers. External identity providers, email delivery, payments and background delivery while closed are outside the example. Offline delivery covers organizer session edits and creation. Reservations and check-in require a connection. Each device can queue one pending change per session and one new session at a time. The transport uses JSON over HTTPS (HTTP on loopback for the demo) with full authorized snapshots and a revision check. It does not require a WebSocket connection. The server limits the largest complete board to 63 KiB, retains at most 10,000 successful request receipts per event and accepts up to 256 concurrent sessions. The runtime limit is 64 KiB per observed value. An oversized change is rejected without publishing partial state. Larger events need narrower, separately authorized views or a new projection strategy.

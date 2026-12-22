@@ -5,14 +5,26 @@ import {mountGroup} from './host/dom.mjs'
 
 const byId = id => document.getElementById(id)
 const profiles = [...document.querySelectorAll('[data-account]')]
-const choices = [...document.querySelectorAll('#welcome button')]
+const demo = location.protocol==='http:' && location.hostname==='127.0.0.1'
 const label = {connecting:'Connecting…',live:'Live',saving:'Saving…',offline:'Offline',error:'Sync interrupted'}
 const storageKey = 'fieldday:session'
-let current
-const namespace = 'fieldday:device:v2:'
+let current, joining=false, pageGeneration=0
+// Browser storage is already origin-specific. Keep authenticated drafts
+// separate from legacy demo data even when upgrading an existing origin.
+const namespace = demo ? 'fieldday:device:v2:' : 'fieldday:password:v1:'
 const validEvent = value=>typeof value==='string' && /^[0-9a-f]{48}$/.test(value)
+const expired = demo ? 'Your session ended. Choose a profile to reconnect.' : 'Your session ended. Sign in again to continue.'
+
+function checkExpiry() {
+  if (!current) return
+  clearTimeout(current.expiry)
+  const remaining = Math.min(current.identity.expires,current.idleUntil) - Date.now()
+  if (!Number.isFinite(remaining) || remaining <= 0) leave(expired)
+  else current.expiry = setTimeout(checkExpiry,remaining)
+}
 
 function localProfiles() {
+  if (!demo) return
   for (const account of ['desk','studio']) {
     const button=byId('local-'+account)
     button.hidden=true
@@ -48,29 +60,42 @@ async function device(owner,scope) {
 
 function remember(owner) {
   try {
-    if (owner) sessionStorage.setItem(storageKey,JSON.stringify(owner))
+    if (demo && owner) sessionStorage.setItem(storageKey,JSON.stringify(owner))
     else sessionStorage.removeItem(storageKey)
   } catch { /* Tab storage is optional. */ }
 }
 
 async function http(path, {token,body,signal}={}) {
+  const sent = Date.now()
   const controller = new AbortController()
   const cancel = () => controller.abort()
   if (signal?.aborted) cancel()
   signal?.addEventListener('abort',cancel,{once:true})
   const timeout = setTimeout(cancel,8000)
   try {
-    const response = await fetch(path,{
+    const response = await fetch(new URL(path,location.origin),{
       method:body ? 'POST' : 'GET',
-      signal:controller.signal, cache:'no-store', credentials:'omit', redirect:'error',
+      signal:controller.signal, cache:'no-store', credentials:'omit', redirect:'error', mode:'same-origin',
+      referrerPolicy:'no-referrer', keepalive:path==='/logout',
       headers:{...(token && {Authorization:'Bearer '+token}),...(body && {'Content-Type':'application/json'})},
       body:body ? JSON.stringify(body) : undefined
     })
     // Revocation takes precedence over parsing. An empty or non-JSON
     // authentication response must also retire this owner's private view.
     if (response.status === 401 && token && current?.token === token) {
-      leave('Your session ended. Choose a profile to reconnect.')
+      leave(expired)
       throw Error('Session ended')
+    }
+    if (!demo && path==='/login') {
+      if ([400,401,403].includes(response.status)) throw Error('credentials')
+      if (response.status===429) throw Error('rate-limit')
+    }
+    // A background poll, even one containing new changes, is not user
+    // activity. Match the server's idle deadline without extending its cap.
+    if (!demo && response.ok && token && current?.token===token &&
+        ['/snapshot','/commit','/receipt'].includes(path)) {
+      current.idleUntil = Math.max(current.idleUntil,sent + current.idleMs)
+      checkExpiry()
     }
     if (response.status === 204) return null
     const length = Number(response.headers.get('Content-Length'))
@@ -113,7 +138,11 @@ function leave(message='',preserve=Boolean(message)) {
   byId('error').textContent = message
   byId('who').textContent = ''
   document.title = 'Fieldday · Common Ground'
-  profiles[0].focus()
+  if (demo) profiles[0].focus()
+  else {
+    byId('credentials')?.reset()
+    byId('account')?.focus()
+  }
   if (!preserve && old?.token) {
     http('/logout',{token:old.token,body:{}}).catch(()=>{
       if (!current && !message) byId('error').textContent = 'Signed out here. The server could not confirm sign-out.'
@@ -121,31 +150,61 @@ function leave(message='',preserve=Boolean(message)) {
   }
 }
 
-async function join(account,saved,expectedEvent) {
-  if (current || profiles[0].disabled) return
+// Retire only the owner that made the request. A late reply must never
+// revoke a replacement session or clear unpublished local work.
+function retire(owner,message='') {
+  if (!owner || current!==owner) return
+  leave(message,true)
+  if (owner.token) http('/logout',{token:owner.token,body:{}}).catch(()=>{})
+}
+
+async function join(account,saved,expectedEvent,password) {
+  if (current || joining || !demo && (saved || !password || !byId('credentials'))) return
+  const generation=pageGeneration
+  joining=true
+  const choices=document.querySelectorAll('#welcome button, #welcome input')
   for (const p of choices) p.disabled = true
+  if (!demo) byId('sign-in').textContent='Signing in…'
   byId('error').textContent = ''
   let model,issued
   try {
-    const bytes = await fetch('/fieldday.wasm',{redirect:'error'}).then(r=>r.arrayBuffer())
+    const bytes = await fetch('/fieldday.wasm',{redirect:'error',credentials:'omit',mode:'same-origin',
+      signal:AbortSignal.timeout(15000)}).then(r=>r.arrayBuffer())
     model = await openModel(bytes)
+    if (generation!==pageGeneration) return model.close()
     const organizer = account==='desk' || account==='studio'
-    const {id,organizer:role,token,name,event} = saved || await http('/login',{body:{account}})
+    const started=Date.now()
+    const reply = saved || await http('/login',{body:demo ? {account} : {account,password}})
+    password=undefined
+    const {id,organizer:role,token,name,event}=reply
     if (!saved) {
+      if (!validEvent(token)) throw Error('Invalid session')
       issued=token
       if (id!==account || role!==organizer) throw Error('Unexpected login identity')
     }
+    if (generation!==pageGeneration) throw Error('Page closed')
     const local=Boolean(saved?.local)
     if ((!token && !local) || !name || !validEvent(event)) throw Error('Missing session')
     if (expectedEvent && expectedEvent!==event) {
       throw Error('wrong-event')
     }
-    const expires = saved?.expires ?? Date.now()+12*3600*1000
+    const {expiresInSeconds,idleSeconds}=reply
+    if (!demo && (!Number.isSafeInteger(expiresInSeconds) || expiresInSeconds<=0 || expiresInSeconds>43200 ||
+        !Number.isSafeInteger(idleSeconds) || idleSeconds<=0 || idleSeconds>1800 || idleSeconds>expiresInSeconds)) {
+      throw Error('Invalid lifetime')
+    }
+    const expires = saved?.expires ?? started+(demo ? 43200 : expiresInSeconds)*1000
     const identity={account,token,name,event,expires,local,paused:organizer && saved?.paused===true}
-    const owner = current = {token,online:false,identity}
-    owner.expiry = setTimeout(()=>leave('Your session ended. Choose a profile to reconnect.'),Math.max(0,expires-Date.now()))
+    const idleMs=demo ? Infinity : idleSeconds*1000
+    const owner = current = {token,online:false,identity,idleMs,idleUntil:started+idleMs}
     const scope=namespace+account+':'+event
     const storage=organizer && await device(owner,scope)
+    if (owner!==current || generation!==pageGeneration) {
+      owner.release?.()
+      return model.close()
+    }
+    if (Math.min(expires,owner.idleUntil)<=Date.now()) throw Error('Expired')
+    checkExpiry()
     if (local && !storage) throw Error('Missing storage')
     const drafts=owner.drafts=organizer ? openDrafts(storage,scope,scope+':edits') : null
     const program=owner.program=storage ? openProgram(storage,scope) : null
@@ -249,8 +308,11 @@ async function join(account,saved,expectedEvent) {
     })
     async function receive(path,body,signal) {
       const reply = await http(path,{token,body,signal})
-      if (reply && !reply.error && (reply.value?.id !== account ||
-          reply.value.organizer !== organizer)) throw Error('Wrong account')
+      if (reply!==null && !(path==='/commit' && reply.error) &&
+          (reply.value?.id!==account || reply.value?.organizer!==organizer)) {
+        retire(owner,'Your account or access changed. Sign in again to continue.')
+        throw Error('Wrong account')
+      }
       return reply
     }
     owner.wire = connectWire(session,{
@@ -308,20 +370,32 @@ async function join(account,saved,expectedEvent) {
     if (issued) http('/logout',{token:issued,body:{}}).catch(()=>{})
     leave(e.message==='writer-busy' ? 'This organizer is already editing in another tab. Use that tab or close it first.'
       : e.message==='wrong-event' ? 'The event changed. Your previous drafts remain on this device.'
+      : e.message==='credentials' ? 'Check your account and password and try again.'
+      : e.message==='rate-limit' ? 'Too many sign-in attempts. Wait a few minutes and try again.'
+      : !demo ? 'Could not sign in. Check your connection and try again.'
       : 'Fieldday could not connect. Check the local server and device storage, then try again.')
     model?.close()
   } finally {
+    password=undefined
+    joining=false
     for (const p of choices) p.disabled = false
+    if (!demo) {
+      byId('sign-in').textContent='Sign in'
+      if (!current && generation===pageGeneration) {
+        byId('account').value=account
+        byId('password').focus()
+      }
+    }
   }
 }
 
-for (const p of profiles) p.onclick = ()=>join(p.dataset.account)
 byId('logout').onclick = ()=>{
-  if (current?.outbox?.items.some(row=>!row.reason) &&
+  if ((current?.drafts?.saved.length || current?.drafts?.pending || current?.outbox?.items.length) &&
       !confirm('Sign out and remove unsynced changes and drafts from this device? Changes already sent may still publish.')) return
   leave()
 }
 function reconnect() {
+  checkExpiry()
   byId('retry').disabled = !navigator.onLine
   if (current?.token) current.wire?.setOnline(navigator.onLine && !current.identity.paused)
 }
@@ -346,15 +420,72 @@ byId('retry').onclick = ()=>{
 window.addEventListener('offline',reconnect)
 window.addEventListener('online',reconnect)
 window.addEventListener('pageshow',e=>{if (e.persisted) reconnect()})
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/offline-worker.js').catch(()=>{
-    byId('error').textContent='Offline reload is unavailable. Keep this tab open while editing.'
+document.addEventListener('visibilitychange',checkExpiry)
+
+function openDemo() {
+  byId('mode').textContent='Shared demo'
+  byId('demo').hidden=false
+  for (const p of profiles) p.onclick = ()=>join(p.dataset.account)
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/offline-worker.js').catch(()=>{
+      byId('error').textContent='Offline reload is unavailable. Keep this tab open while editing.'
+    })
+  }
+  localProfiles()
+  let saved
+  try { saved = JSON.parse(sessionStorage.getItem(storageKey)) } catch {}
+  if ((saved?.token || saved?.local) && profiles.some(p=>p.dataset.account===saved.account)) {
+    if (saved.expires && saved.expires<=Date.now()) leave(expired)
+    else join(saved.account,saved)
+  }
+}
+
+async function openSignIn() {
+  const retry=byId('check-access')
+  retry.hidden=true
+  byId('error').textContent=''
+  byId('mode').textContent='Connecting…'
+  try {
+    if ((await http('/auth-mode'))?.mode!=='password-v1') throw Error('Unsupported service')
+  } catch {
+    byId('mode').textContent='Unavailable'
+    byId('error').textContent='Could not verify the sign-in service. Check your connection and try again.'
+    retry.hidden=false
+    retry.onclick=openSignIn
+    return
+  }
+  byId('mode').textContent='Account access'
+  byId('login-template').replaceWith(byId('login-template').content.cloneNode(true))
+  byId('sign-in').before(byId('error'))
+  byId('credentials').onsubmit=event=>{
+    event.preventDefault()
+    const account=byId('account').value.trim().toLowerCase()
+    const password=byId('password').value
+    byId('password').value=''
+    // Count Unicode scalars as the service does. Never truncate a password.
+    const length=password.length>256 ? Infinity : [...password].length
+    if (!profiles.some(p=>p.dataset.account===account) ||
+        length<15 || length>128 || /[\ud800-\udfff]/u.test(password)) {
+      byId('error').textContent='Check your account and password and try again.'
+      byId('password').focus()
+      return
+    }
+    join(account,null,null,password)
+  }
+  window.addEventListener('pagehide',()=>{
+    pageGeneration++
+    byId('credentials').reset()
+    retire(current)
   })
 }
-localProfiles()
-let saved
-try { saved = JSON.parse(sessionStorage.getItem(storageKey)) } catch {}
-if ((saved?.token || saved?.local) && profiles.some(p=>p.dataset.account===saved.account)) {
-  if (saved.expires && saved.expires<=Date.now()) leave('Your session ended. Choose a profile to reconnect.')
-  else join(saved.account,saved)
+
+if (demo) openDemo()
+else {
+  remember(null)
+  byId('welcome').classList.add('password')
+  if (location.protocol==='https:' && window.isSecureContext) openSignIn()
+  else {
+    byId('mode').textContent='Unavailable'
+    byId('error').textContent='Use the HTTPS address provided by your event organizer.'
+  }
 }

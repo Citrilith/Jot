@@ -107,3 +107,19 @@ body {font:16px/1.5 var(--sans)}
 #app [data-part=deviceProgram] {max-width:760px;margin:32px auto}
 #app [data-part=deviceProgram] h2 {font-size:24px}
 #app [data-part=newCached] {margin-top:20px}
+#access #error:empty {margin:0}
+#credentials {display:grid;min-width:0}
+#credentials label {font-weight:620;font-size:14px;margin:18px 0 6px;color:#234b41}
+#credentials input,#access button {font:inherit;min-width:0;min-height:48px;padding:10px 14px;border:1px solid #aebab0;border-radius:12px}
+#credentials input {color:#152f2a;background:#fffefa;width:100%;box-sizing:border-box}
+#access button {cursor:pointer;background:#164534;color:white;font-weight:650;border-color:#164534;margin:20px 0 16px}
+#access button:hover {background:#215e49}
+#access button:disabled {opacity:.65;cursor:wait}
+#access :is(input,button):focus-visible {outline:3px solid #39785d;outline-offset:3px}
+#welcome.password #access {width:min(100%,430px);margin:0 auto}
+@media (min-width:880px) {
+ #welcome.password {display:grid;grid-template-columns:1.35fr 1fr;gap:0 5%;align-items:center}
+ #welcome.password .identity {grid-column:1/-1}
+ #welcome.password .cover {min-height:510px;align-items:start;padding:9%;background:linear-gradient(#152f2a 27%,transparent 75%),var(--fd-festival) center bottom/auto 71% no-repeat #152f2a}
+ #welcome.password h2 {margin-top:0}
+}

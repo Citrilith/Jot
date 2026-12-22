@@ -80,8 +80,69 @@ fn live_wire_requires_an_explicit_policy_and_validates_the_project_before_cargo(
         let message = String::from_utf8_lossy(&output.stderr);
         assert!(message.contains(needle), "{message}");
     };
+    let remote = original.replace("loopback-demo-v1", "https-v1").replace(
+        "port: 4388\n    portVariable: FIELDDAY_PORT",
+        "origin: \"https://events.example.org:8443\"",
+    );
+    w.write("jotkit.jd", &remote);
+    w.run(&["check", "."], true);
+    for (before, after, expected) in [
+        ("https://", "http://", "HTTPS wire origin"),
+        (
+            "events.example.org",
+            "user@events.example.org",
+            "HTTPS wire origin",
+        ),
+        ("origin:", "port: 4388\n    origin:", "demo port"),
+        (
+            "origin:",
+            "caCertificate: bad\n    origin:",
+            "caCertificate",
+        ),
+    ] {
+        w.write("jotkit.jd", &remote.replacen(before, after, 1));
+        reject(&["check", "."], expected);
+    }
+    w.write("jotkit.jd", &original);
+    w.write(
+        "key.pem",
+        "-----BEGIN PRIVATE KEY-----\nexample\n-----END PRIVATE KEY-----",
+    );
     for target in ["ios-project", "ios-sim-app"] {
         reject(&["build", ".", "-t", target], "--wire-policy");
+        reject(
+            &[
+                "build",
+                ".",
+                "-t",
+                target,
+                "--wire-origin",
+                "https://example.org",
+            ],
+            "--wire-policy",
+        );
+        let build = ["build", ".", "-t", target, "--wire-policy", "policy.rs"];
+        reject(
+            &[&build[..], &["--wire-ca", "key.pem"]].concat(),
+            "needs an HTTPS wire origin",
+        );
+        reject(
+            &[&build[..], &["--wire-origin", "http://localhost"]].concat(),
+            "HTTPS wire origin",
+        );
+        reject(
+            &[
+                &build[..],
+                &[
+                    "--wire-origin",
+                    "https://example.org",
+                    "--wire-ca",
+                    "key.pem",
+                ],
+            ]
+            .concat(),
+            "public PEM CA",
+        );
         reject(
             &[
                 "build",

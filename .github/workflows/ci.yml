@@ -80,6 +80,7 @@ jobs:
       - name: Test JotWire reservations and offline organizer edits
         run: |
           export PATH="$PWD/jotkit/cli/target/debug:$PATH"
+          cargo test --locked --manifest-path jotkit/wire-server/Cargo.toml
           cargo test --locked --manifest-path examples/fieldday/live/server/Cargo.toml
           python3 examples/fieldday/live/build.py --offline
           cargo test --locked --offline --manifest-path examples/fieldday/live/build/Cargo.toml

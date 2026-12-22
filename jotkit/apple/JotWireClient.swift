@@ -1,10 +1,50 @@
+import CryptoKit
 import Foundation
 import Observation
+import Security
 
-/// Local demo profile protocol. Neither the manifest nor the server can
-/// specify another origin, redirect a bearer token, or supply a model op.
-private final class Loopback: NSObject, URLSessionTaskDelegate {
-    enum Failure: Error { case expired, invalid, differentEvent }
+/// A single ephemeral URL session owns one immutable trust configuration.
+/// Leave standard HTTPS to the system. An optional private CA is scoped
+/// only to this exact host and the original TLS hostname policy is retained.
+private final class WireTrust: NSObject, URLSessionTaskDelegate {
+    private let host: String
+    private let authority: Data?
+
+    init(_ server: JotWireConfiguration.Connection) {
+        host = server.origin.host() ?? ""
+        authority = server.authority
+    }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let space = challenge.protectionSpace
+        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              space.host == host || (host.contains(":") && space.host == "[\(host)]")
+        else { return completionHandler(.cancelAuthenticationChallenge, nil) }
+        guard let authority else { return completionHandler(.performDefaultHandling, nil) }
+        guard let trust = space.serverTrust,
+              let anchor = SecCertificateCreateWithData(nil, authority as CFData),
+              SecTrustSetAnchorCertificates(trust, [anchor] as CFArray) == errSecSuccess,
+              SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess,
+              SecTrustSetNetworkFetchAllowed(trust, false) == errSecSuccess,
+              SecTrustEvaluateWithError(trust, nil)
+        else { return completionHandler(.cancelAuthenticationChallenge, nil) }
+        completionHandler(.useCredential, URLCredential(trust: trust))
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        urlSession(session, didReceive: challenge, completionHandler: completionHandler)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? { nil }
+}
+
+/// Only the configured service and these fixed operations are reachable.
+private final class WireHTTP: Sendable {
+    enum Failure: Error { case expired, invalid, differentEvent, throttled }
     enum Endpoint {
         case login, logout, snapshot(after: Int?), commit, receipt
 
@@ -19,10 +59,11 @@ private final class Loopback: NSObject, URLSessionTaskDelegate {
         }
     }
 
-    private let port: UInt16
+    private let origin: URL
     private let session: URLSession
-    init(port: UInt16, protocolClass: URLProtocol.Type?) {
-        self.port = port
+    private let trust: WireTrust
+    init(server: JotWireConfiguration.Connection, protocolClass: URLProtocol.Type?) {
+        origin = server.origin
         let config = URLSessionConfiguration.ephemeral
         if let protocolClass { config.protocolClasses = [protocolClass] }
         config.timeoutIntervalForRequest = 7
@@ -31,16 +72,16 @@ private final class Loopback: NSObject, URLSessionTaskDelegate {
         config.httpCookieStorage = nil
         config.urlCache = nil
         config.urlCredentialStorage = nil
-        session = URLSession(configuration: config)
+        config.tlsMinimumSupportedProtocolVersion = .TLSv12
+        trust = WireTrust(server)
+        session = URLSession(configuration: config, delegate: trust, delegateQueue: nil)
     }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask,
-                    willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest) async -> URLRequest? { nil }
+    deinit { session.invalidateAndCancel() }
 
     func call(_ endpoint: Endpoint, token: String? = nil, body: JotValue? = nil) async throws -> JotValue {
         try Task.checkCancellation()
-        guard let url = URL(string: "http://127.0.0.1:\(port)/\(endpoint.path)") else { throw Failure.invalid }
+        guard let url = URL(string: origin.absoluteString + "/" + endpoint.path) else { throw Failure.invalid }
         var request = URLRequest(url: url)
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body {
@@ -48,12 +89,13 @@ private final class Loopback: NSObject, URLSessionTaskDelegate {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(body)
         }
-        let (bytes, response) = try await session.bytes(for: request, delegate: self)
+        let (bytes, response) = try await session.bytes(for: request, delegate: trust)
         try Task.checkCancellation()
         defer { bytes.task.cancel() }
         guard let http = response as? HTTPURLResponse, response.url == url else { throw Failure.invalid }
         // Revocation also applies to empty and non-JSON responses.
         if http.statusCode == 401 { throw Failure.expired }
+        if http.statusCode == 429 { throw Failure.throttled }
         if http.statusCode == 204 { return .null }
         let limit = 66560
         guard http.mimeType == "application/json", http.expectedContentLength <= limit else {
@@ -81,10 +123,14 @@ final class JotWireClient {
     private var resource: String { config.resource }
     private let folder: URL
     private let defaults: UserDefaults
-    private let port: UInt16
-    private let api: Loopback
+    private let port: Int
+    private let api: WireHTTP
     private var scope = UUID().uuidString
-    private var token: String?
+    @ObservationIgnored private var token: String?
+    @ObservationIgnored private var expiry: Task<Void, Never>?
+    @ObservationIgnored private var sessionDeadline: ContinuousClock.Instant?
+    @ObservationIgnored private var idleDeadline: ContinuousClock.Instant?
+    @ObservationIgnored private var idleSeconds = 0
     private var store: JotWireStore?
     @ObservationIgnored private var worker: Task<Void, Never>?
     @ObservationIgnored private var lastProps: [String: JotValue] = [:]
@@ -106,22 +152,40 @@ final class JotWireClient {
     var organizer: Bool { config.accounts.first { $0.id == account }?.organizer == true }
     var name: String { config.accounts.first { $0.id == account }?.name ?? "" }
     private func key(_ id: String) -> String { "event.\(port).\(id)" }
-    func savedEvent(_ id: String) -> String? { defaults.string(forKey: key(id)) }
-
-    init(config: JotWireConfiguration, directory: URL = .applicationSupportDirectory,
-         defaults: UserDefaults = .standard, protocolClass: URLProtocol.Type? = nil) {
-        self.config = config
-        self.defaults = defaults
-        let port = ProcessInfo.processInfo.environment[config.portVariable].flatMap(UInt16.init) ?? config.port
-        self.port = port
-        // Keep the original per-port directory and event locator across upgrades.
-        let storage = config.storage.prefix(1).uppercased() + config.storage.dropFirst()
-        folder = directory.appending(path: "\(storage)-\(port)")
-        api = Loopback(port: port, protocolClass: protocolClass)
+    func savedEvent(_ id: String) -> String? {
+        config.requiresPassword ? nil : defaults.string(forKey: key(id))
     }
 
-    func join(_ id: String, offline: Bool = false) async {
+    init(config: JotWireConfiguration, directory: URL = .applicationSupportDirectory,
+         defaults: UserDefaults = .standard, protocolClass: URLProtocol.Type? = nil) throws {
+        let server = try config.connection()
+        self.config = config
+        self.defaults = defaults
+        port = server.origin.port ?? 443
+        // Never carry a draft to an unrelated API on the same port.
+        // The store further partitions by application, profile and event.
+        if config.requiresPassword {
+            let digest = SHA256.hash(data: Data(server.origin.absoluteString.utf8))
+            let key = digest.map { String(format: "%02x", $0) }.joined()
+            folder = directory.appending(path: "JotWire-" + key)
+        } else {
+            let storage = config.storage.prefix(1).uppercased() + config.storage.dropFirst()
+            folder = directory.appending(path: "\(storage)-\(port)")
+        }
+        api = WireHTTP(server: server, protocolClass: protocolClass)
+    }
+
+    func join(_ id: String, password: String? = nil, offline: Bool = false) async {
         guard !joining, group == nil, config.accounts.contains(where: { $0.id == id }) else { return }
+        if config.requiresPassword {
+            guard !offline, let password, !password.isEmpty, password.unicodeScalars.count <= 128 else {
+                notice = "Enter your password to sign in."
+                return
+            }
+        } else if password != nil {
+            notice = "This demo does not accept passwords."
+            return
+        }
         joining = true
         notice = ""
         defer { joining = false }
@@ -129,9 +193,9 @@ final class JotWireClient {
             scope = UUID().uuidString
             account = id
             if offline {
-                guard organizer, let cached = savedEvent(id) else { throw Loopback.Failure.invalid }
+                guard organizer, let cached = savedEvent(id) else { throw WireHTTP.Failure.invalid }
                 event = cached
-            } else { try await login() }
+            } else { try await login(password: password) }
             if organizer {
                 store = try JotWireStore(directory: folder, account: id, event: event, config: config)
             }
@@ -144,51 +208,106 @@ final class JotWireClient {
                           self.organizer, fresh.sessionActive else { return }
                     self.record(intent, store: store)
                 }
-                defaults.set(event, forKey: key(id))
+                if !config.requiresPassword { defaults.set(event, forKey: key(id)) }
             }
             paused = offline
             setConnection(offline ? .offline : .connecting, offline ? "Offline" : "Connecting")
             if !paused { resume() }
         } catch {
             close()
-            notice = "Couldn’t open \(config.title). Check the local server and saved data."
+            if !config.requiresPassword {
+                notice = "Couldn’t open \(config.title). Check the local server and saved data."
+            } else {
+                switch error {
+                case WireHTTP.Failure.expired: notice = "Sign-in failed. Check your profile and password."
+                case WireHTTP.Failure.throttled: notice = "Too many attempts. Wait a moment and try again."
+                case is URLError: notice = "Couldn’t connect securely. Check the server and your network."
+                default: notice = "Couldn’t open \(config.title). Check the server and saved data."
+                }
+            }
         }
     }
 
-    private func login() async throws {
-        let reply = try await api.call(.login, body:.object(["account":.string(account)]))
+    private func login(password: String? = nil) async throws {
+        var body = ["account": JotValue.string(account)]
+        if config.requiresPassword {
+            guard let password else { throw WireHTTP.Failure.expired }
+            body["password"] = .string(password)
+        }
+        let start = ContinuousClock.now
+        let reply = try await api.call(.login, body: .object(body))
         try Task.checkCancellation()
         func identifier(_ value: JotValue) -> String? {
             guard case .string(let id) = value, id.utf8.count == 48,
                   id.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
             return id
         }
-        guard let issued = identifier(reply["token"]) else { throw Loopback.Failure.invalid }
+        guard let issued = identifier(reply["token"]) else { throw WireHTTP.Failure.invalid }
         guard let identity = identifier(reply["event"]), reply["id"] == .string(account),
               reply["organizer"] == .bool(organizer) else {
             _ = try? await api.call(.logout, token: issued, body: .object([:]))
-            throw Loopback.Failure.invalid
+            throw WireHTTP.Failure.invalid
         }
         guard event.isEmpty || identity == event else {
             _ = try? await api.call(.logout, token: issued, body: .object([:]))
-            throw Loopback.Failure.differentEvent
+            throw WireHTTP.Failure.differentEvent
+        }
+        if config.requiresPassword {
+            guard let absolute = reply["expiresInSeconds"].integer, (1...43200).contains(absolute),
+                  let idle = reply["idleSeconds"].integer, (1...min(absolute, 1800)).contains(idle),
+                  start.advanced(by: .seconds(idle)) > .now else {
+                _ = try? await api.call(.logout, token: issued, body: .object([:]))
+                throw WireHTTP.Failure.invalid
+            }
+            sessionDeadline = start.advanced(by: .seconds(absolute))
+            idleSeconds = idle
+            refreshDeadline(since: start)
         }
         token = issued
         event = identity
+    }
+
+    // Use monotonic time including sleep. An offline editor cannot outlive
+    // either authorization deadline. Expiry keeps the scoped drafts intact.
+    private func refreshDeadline(since start: ContinuousClock.Instant) {
+        guard let sessionDeadline else { return }
+        let deadline = min(sessionDeadline, start.advanced(by: .seconds(idleSeconds)))
+        idleDeadline = deadline
+        expiry?.cancel()
+        expiry = Task { [weak self] in
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            guard !Task.isCancelled, let self, self.idleDeadline == deadline else { return }
+            self.expire()
+        }
+    }
+
+    private func expire() {
+        close()
+        notice = "Session ended. Sign back in to resume saved changes."
     }
 
     func signOut() {
         guard !joining, !sending, group != nil else { return }
         do {
             try store?.clear()
-            defaults.removeObject(forKey:key(account))
+            if !config.requiresPassword { defaults.removeObject(forKey:key(account)) }
             close()
-        } catch { notice = "Couldn’t clear this device. Check storage and retry sign-out." }
+        } catch {
+            if config.requiresPassword {
+                close()
+                notice = "Signed out. Couldn’t remove local drafts. Sign back in to retry."
+            } else { notice = "Couldn’t clear this device. Check storage and retry sign-out." }
+        }
     }
 
     private func close() {
         worker?.cancel()
         worker = nil
+        expiry?.cancel()
+        expiry = nil
+        sessionDeadline = nil
+        idleDeadline = nil
+        idleSeconds = 0
         if let token {
             Task { [api] in _ = try? await api.call(.logout,token:token,body:.object([:])) }
         }
@@ -271,12 +390,11 @@ final class JotWireClient {
                     try await self.cycle(group)
                     failures = 0
                 } catch is CancellationError { return }
-                catch Loopback.Failure.expired {
+                catch WireHTTP.Failure.expired {
                     guard !Task.isCancelled, self.group === group else { return }
-                    self.close()
-                    self.notice = "Session ended. Sign back in to resume saved changes."
+                    self.expire()
                     return
-                } catch Loopback.Failure.differentEvent {
+                } catch WireHTTP.Failure.differentEvent {
                     guard !Task.isCancelled, self.group === group else { return }
                     self.pause()
                     self.notice = "This server has different data. Your drafts remain here."
@@ -297,25 +415,32 @@ final class JotWireClient {
         }
     }
 
-    private func call(_ endpoint: Loopback.Endpoint, _ body: JotValue? = nil) async throws -> JotValue {
-        guard let token else { throw Loopback.Failure.expired }
+    private func call(_ endpoint: WireHTTP.Endpoint, _ body: JotValue? = nil) async throws -> JotValue {
+        let start = ContinuousClock.now
+        if let idleDeadline, start >= idleDeadline { throw WireHTTP.Failure.expired }
+        guard let token else { throw WireHTTP.Failure.expired }
         let reply = try await api.call(endpoint,token:token,body:body)
         // A paused worker may already have received its HTTP response while
         // waiting to resume on the main actor. Retire it before UI or disk I/O.
         try Task.checkCancellation()
         guard self.token == token else { throw CancellationError() }
+        if let idleDeadline, ContinuousClock.now >= idleDeadline { throw WireHTTP.Failure.expired }
+        // Passive watch traffic never extends authorization, even if there
+        // are new changes from another organizer.
+        if case .snapshot(after: .some) = endpoint { return reply }
+        refreshDeadline(since: start)
         return reply
     }
 
     private func version(_ reply: JotValue) throws -> Int {
         let value = reply["value"]
         guard value["id"] == .string(account), value["organizer"] == .bool(organizer) else {
-            throw Loopback.Failure.expired
+            throw WireHTTP.Failure.expired
         }
         guard let cursor = reply["cursor"].integer, cursor > 0, case .array = value[config.collection]
-        else { throw Loopback.Failure.invalid }
+        else { throw WireHTTP.Failure.invalid }
         for list in config.lists {
-            guard case .array = value[list] else { throw Loopback.Failure.invalid }
+            guard case .array = value[list] else { throw WireHTTP.Failure.invalid }
         }
         return cursor
     }
@@ -326,11 +451,11 @@ final class JotWireClient {
         if let watch {
             guard group.watch(resource:resource) == watch, let last = group.cursor(resource:resource),
                   cursor >= last, cursor == last || group.update(watch,cursor:cursor,value:value)
-            else { throw Loopback.Failure.invalid }
+            else { throw WireHTTP.Failure.invalid }
         } else {
             guard let read = group.pendingReads.first(where:{ $0.resource == resource }),
                   group.observe(read,scope:scope,layout:config.layout,cursor:cursor,value:value)
-            else { throw Loopback.Failure.invalid }
+            else { throw WireHTTP.Failure.invalid }
         }
         store?.updateProgram(value[config.collection])
     }
@@ -348,7 +473,7 @@ final class JotWireClient {
         let snapshot = try await call(.snapshot(after: full ? nil : cursor))
         guard group.watch(resource:resource) == watch, group.pendingWrites.isEmpty else { return }
         if snapshot != .null { try install(snapshot,group:group,watch:watch) }
-        else if full { throw Loopback.Failure.invalid }
+        else if full { throw WireHTTP.Failure.invalid }
         if let store, snapshot != .null, let manual = store.pending {
             guard let ticket = group.watch(resource: resource) else { return }
             let request = manual["request"].text
@@ -370,10 +495,10 @@ final class JotWireClient {
             }
             switch plan {
             case .wait: break
-            case .refresh: throw Loopback.Failure.invalid
+            case .refresh: throw WireHTTP.Failure.invalid
             case .done, .refused:
                 guard store.finish(request, applied: plan == .done, visible: store.visible) else {
-                    throw Loopback.Failure.invalid
+                    throw WireHTTP.Failure.invalid
                 }
                 if let uncertain, uncertain.request == request {
                     if plan == .done { _ = group.acknowledgeWrite(uncertain.write) }
@@ -387,8 +512,9 @@ final class JotWireClient {
         guard let queued, let store, let ticket = group.watch(resource:resource) else { return }
         sending = true
         setConnection(.saving, "Syncing")
-        defer { sending = false }
+        defer { if self.group === group { sending = false } }
         try await deliver(queued, snapshot:snapshot, store:store, group:group, watch:ticket)
+        guard self.group === group, !Task.isCancelled else { return }
         setConnection(.live, "Live")
     }
 
@@ -412,7 +538,7 @@ final class JotWireClient {
         if plan.done, let head = plan.cursor, let seen = group.cursor(resource:resource), head > seen {
             let fresh = try await call(.snapshot(after: nil))
             guard current() else { return }
-            guard try version(fresh) >= head else { throw Loopback.Failure.invalid }
+            guard try version(fresh) >= head else { throw WireHTTP.Failure.invalid }
             try install(fresh,group:group,watch:watch)
         }
         guard current(), let cursor = group.cursor(resource:resource) else { return }
@@ -420,10 +546,10 @@ final class JotWireClient {
     }
 
     private func foreground(_ write:JotWrite, _ group:JotSessionGroup) async throws {
-        guard let command = write.arguments.first, write.resource == resource else { throw Loopback.Failure.invalid }
+        guard let command = write.arguments.first, write.resource == resource else { throw WireHTTP.Failure.invalid }
         sending = true
         syncIssue = ""
-        defer { sending = false }
+        defer { if self.group === group { sending = false } }
         let body: JotValue
         do {
             body = try store?.stage(command) ?? .object(["request": .string(UUID().uuidString), "command": command])
@@ -445,7 +571,7 @@ final class JotWireClient {
                 store?.finish(request,applied:false,visible:store?.visible)
             } else {
                 _ = try version(result)
-                guard group.complete(write,with:.value(result["value"])) else { throw Loopback.Failure.invalid }
+                guard group.complete(write,with:.value(result["value"])) else { throw WireHTTP.Failure.invalid }
                 if let store, config.edits.contains(command["kind"].text) {
                     store.leaveEditor()
                     if !store.finish(request, applied: true, visible: nil) {

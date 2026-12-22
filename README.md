@@ -86,7 +86,7 @@ jot build examples/fieldday/pocket --target ios-project --persist
 
 The first build produces a simulator app. The second produces a device project ready for team selection in Xcode. See the [iOS guide](jotkit/apple/README.md) for setup, navigation, persistence, deployment limits and the features that still need a custom host.
 
-[Multi-user Fieldday](examples/fieldday/live) uses JotKit's native JotWire adapter for demo sign-in, network requests and offline edits. Its app has no Swift files. The iPhone simulator and browser share a local Rust server, a Jot screen and the same Rust conflict policy. See the [run instructions](examples/fieldday/live/README.md#run-the-native-iphone-simulator-app) to try a conflicting edit on both clients.
+[Multi-user Fieldday](examples/fieldday/live) runs on iPhone and the web with no app-specific Swift. Both clients use the same Jot screen and Rust conflict policy. Try the [loopback simulator demo](examples/fieldday/live/README.md#run-the-native-iphone-simulator-app) or [connect a phone and browser over HTTPS](examples/fieldday/live/README.md#connect-a-phone-and-browser-over-https) using password-protected accounts and the [JotWire server](jotkit/wire-server).
 
 ## Build the Jot command
 

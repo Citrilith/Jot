@@ -36,6 +36,7 @@ pub fn generate(
         }
     };
     let id = apple::bundle_id(project);
+    let network = apple::local_network(project);
     let flags = if opts.persist {
         "JOT_PERSIST JOT_SCOPED_SAVES"
     } else {
@@ -65,6 +66,7 @@ pub fn generate(
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
   <key>CFBundleDisplayName</key><string>{title}</string>
+  {network}
 </dict></plist>
 "#
         ),

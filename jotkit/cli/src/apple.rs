@@ -80,7 +80,19 @@ pub fn check_platform() -> Result<()> {
     Ok(())
 }
 
-fn plist(name: &str, id: &str) -> String {
+pub fn local_network(project: &Project) -> &'static str {
+    if project
+        .wire
+        .as_ref()
+        .is_some_and(crate::wire::Config::remote)
+    {
+        "<key>NSLocalNetworkUsageDescription</key><string>Connect to the configured JotWire server on your network to sign in and sync changes.</string>"
+    } else {
+        ""
+    }
+}
+
+fn plist(name: &str, id: &str, network: &str) -> String {
     let name = name
         .replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -90,6 +102,7 @@ fn plist(name: &str, id: &str) -> String {
 <plist version="1.0"><dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleExecutable</key><string>JotApp</string>
+  {network}
   <key>CFBundleIdentifier</key><string>{id}</string>
   <key>CFBundleName</key><string>{name}</string>
   <key>CFBundleDisplayName</key><string>{name}</string>
@@ -202,7 +215,10 @@ fn compile(
         .as_ref()
         .map(|nav| nav.title.as_str())
         .unwrap_or(&project.title);
-    fs::write(app.join("Info.plist"), plist(name, &id))?;
+    fs::write(
+        app.join("Info.plist"),
+        plist(name, &id, local_network(project)),
+    )?;
     if let Some(wire) = &project.wire {
         fs::write(app.join("JotWire.json"), serde_json::to_vec(wire)?)?;
     }
@@ -337,7 +353,7 @@ mod tests {
 
     #[test]
     fn app_names_are_plist_text() {
-        let xml = plist("A & <B>", "dev.jotkit.preview.test");
+        let xml = plist("A & <B>", "dev.jotkit.preview.test", "");
         assert!(xml.contains("<string>A &amp; &lt;B&gt;</string>"));
         assert!(xml.contains("<string>iPhoneSimulator</string>"));
     }

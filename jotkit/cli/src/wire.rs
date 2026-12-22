@@ -1,6 +1,7 @@
-//! Public settings for the opt-in native JotWire demo. Only the command
+//! Public settings for the opt-in native JotWire host. Only the command
 //! line can select Rust input. A manifest never names executable code.
 use crate::{project::Project, Options, Result};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,8 +10,16 @@ use std::collections::{BTreeMap, BTreeSet};
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Config {
     transport: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    origin: Option<String>,
+    // A private trust anchor must be an explicit build input, never a
+    // path loaded from a manifest or a certificate chosen by the server.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    ca_certificate: Option<String>,
     pub bundle_id: String,
+    #[serde(default)]
     port: u16,
+    #[serde(default)]
     port_variable: String,
     pub screen: String,
     pub resource: String,
@@ -59,10 +68,28 @@ fn unique(keys: &[String]) -> bool {
     keys.iter().all(|s| key(s) && known.insert(s))
 }
 
+// Share the parser without linking the server's TLS stack into the CLI.
+#[path = "../../wire-server/src/origin.rs"]
+mod origin;
+use origin::origin_valid;
+
+const ORIGIN_ERROR: &str = "Use an HTTPS wire origin like https://example.org:4433 with a lowercase host, no credentials, path, query or fragment.";
+
 pub fn parse(value: &Value) -> std::result::Result<Config, String> {
     let w: Config =
         serde_json::from_value(value.clone()).map_err(|e| format!("Invalid wire settings. {e}"))?;
-    if w.transport != "loopback-demo-v1"
+    if w.transport == "https-v1" {
+        if !w.origin.as_deref().is_some_and(origin_valid) {
+            return Err(ORIGIN_ERROR.into());
+        }
+        if value.get("port").is_some() || value.get("portVariable").is_some() {
+            return Err(
+                "Set the HTTPS port in wire.origin and remove the demo port and portVariable."
+                    .into(),
+            );
+        }
+    } else if w.transport != "loopback-demo-v1"
+        || w.origin.is_some()
         || w.port == 0
         || !w.port_variable.ends_with("_PORT")
         || !w
@@ -70,7 +97,7 @@ pub fn parse(value: &Value) -> std::result::Result<Config, String> {
             .bytes()
             .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
     {
-        return Err("Use wire.transport loopback-demo-v1, a nonzero port and a portVariable ending in _PORT.".into());
+        return Err("Use wire.transport https-v1 with an origin, or loopback-demo-v1 with a nonzero port and portVariable ending in _PORT.".into());
     }
     if !w.bundle_id.contains('.')
         || w.bundle_id.len() > 155
@@ -134,6 +161,107 @@ pub fn parse(value: &Value) -> std::result::Result<Config, String> {
         }
     }
     Ok(w)
+}
+
+impl Config {
+    pub fn remote(&self) -> bool {
+        self.transport == "https-v1"
+    }
+}
+
+pub fn configure(project: &mut Project, opts: &Options) -> Result<()> {
+    if opts.wire_origin.is_none() && opts.wire_ca.is_none() {
+        return Ok(());
+    }
+    let wire = project
+        .wire
+        .as_mut()
+        .ok_or("Declare wire in the project manifest first.")?;
+    if let Some(origin) = &opts.wire_origin {
+        if !origin_valid(origin) {
+            return Err(ORIGIN_ERROR.into());
+        }
+        wire.transport = "https-v1".into();
+        wire.origin = Some(origin.clone());
+        wire.port = 0;
+        wire.port_variable.clear();
+    }
+    if let Some(path) = &opts.wire_ca {
+        if !wire.remote() {
+            return Err("--wire-ca needs an HTTPS wire origin.".into());
+        }
+        let pem = project.inputs.read(path)?;
+        let error = "Use one public PEM CA certificate for --wire-ca. Never supply a private key.";
+        let encoded = pem
+            .trim()
+            .strip_prefix("-----BEGIN CERTIFICATE-----")
+            .and_then(|s| s.strip_suffix("-----END CERTIFICATE-----"))
+            .ok_or(error)?;
+        let encoded = encoded.split_ascii_whitespace().collect::<String>();
+        if encoded.len() > 65536 || encoded.is_empty() || STANDARD.decode(&encoded).is_err() {
+            return Err(error.into());
+        }
+        // Check the same bytes that we bundle. Never re-open the path.
+        use std::{
+            io::Write,
+            process::{Command, Stdio},
+        };
+        let mut openssl = Command::new("/usr/bin/openssl")
+            .args(["x509", "-noout", "-text", "-checkend", "0"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        openssl.stdin.take().unwrap().write_all(pem.as_bytes())?;
+        let output = openssl.wait_with_output()?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        let mut lines = text.lines();
+        let ca = lines.any(|line| line.trim().starts_with("X509v3 Basic Constraints:"))
+            && lines
+                .next()
+                .is_some_and(|line| line.trim().split(',').next() == Some("CA:TRUE"));
+        if !output.status.success() || !ca {
+            return Err(error.into());
+        }
+        wire.ca_certificate = Some(encoded);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn remote_only_accepts_exact_https_authorities() {
+        for good in [
+            "https://app.test",
+            "https://127.0.0.1:4433",
+            "https://[::1]:4433",
+        ] {
+            assert!(origin_valid(good), "{good}");
+        }
+        for bad in [
+            "http://host",
+            "https://",
+            "https://user@a.test",
+            "https://user:password@host:443",
+            "https://host/",
+            "https://host?secret",
+            "https://host#x",
+            "https://host:0",
+            "https://host:099",
+            "https://host:65536",
+            "https://A.test",
+            "https://127.1",
+            "https://0x7f000001",
+            "https://host%2fother",
+            "https://bad_host",
+            "https://host.",
+            "https://a.test\\@b.test",
+        ] {
+            assert!(!origin_valid(bad), "{bad}");
+        }
+    }
 }
 
 /// The policy is explicitly trusted in the same way as compiling a local
