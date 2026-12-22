@@ -45,8 +45,17 @@ pub struct Config {
 #[serde(deny_unknown_fields)]
 struct ServerViews {
     root: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    updates: Option<UpdateMode>,
     actions: Vec<String>,
     inputs: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum UpdateMode {
+    Automatic,
+    Notify,
 }
 
 impl ServerViews {
@@ -266,9 +275,19 @@ mod tests {
     fn screen_capabilities_are_local_and_restricted() {
         let mut views = ServerViews {
             root: "/desk".into(),
+            updates: None,
             actions: vec!["book".into()],
             inputs: vec!["name".into()],
         };
+        let mut json = serde_json::to_value(&views).unwrap();
+        assert!(json.get("updates").is_none());
+        for mode in ["notify", "automatic", "invalid"] {
+            json["updates"] = mode.into();
+            assert_eq!(
+                serde_json::from_value::<ServerViews>(json.clone()).is_ok(),
+                mode != "invalid"
+            );
+        }
         assert!(views.valid());
         for path in [
             "//elsewhere",

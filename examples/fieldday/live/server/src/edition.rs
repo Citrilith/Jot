@@ -6,9 +6,11 @@ use crate::{festival::HOURS, Result, BUSY, MISSING};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::VecDeque,
     fs,
     io::{ErrorKind, Read},
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
 };
 
 fn read(root: &Path, name: &str) -> Result<String> {
@@ -205,59 +207,157 @@ fn project(
     Ok(data)
 }
 
-pub(super) struct Page {
-    directory: PathBuf,
+// Only trusted files are retained. Projections, user input, rendered documents
+// and per-request tokens must never enter the shared layout history.
+pub(super) struct Layout {
+    pub revision: String,
     source: String,
+    css: String,
+    styles: Value,
+}
+
+impl Layout {
+    fn load(root: &Path) -> Result<Self> {
+        let directory = active(root)?;
+        let source = read(&directory, "page.jot")?;
+        let css = read(&directory, "page.css")?;
+        let style = optional(&directory, "native.json")?.unwrap_or_else(|| "{}".into());
+        let release = optional(&directory, "release.txt")?.unwrap_or_default();
+        let styles: Value = serde_json::from_str(&style).map_err(|_| BUSY)?;
+        if css.contains('<')
+            || !styles
+                .as_object()
+                .is_some_and(|parts| parts.values().all(Value::is_object))
+        {
+            return Err(BUSY);
+        }
+        // Count bytes to delimit fields unambiguously. A release marker lets
+        // the operator announce changes that don't affect the view files.
+        let mut hash = Sha256::new();
+        for bytes in [&source, &css, &style, &release] {
+            hash.update((bytes.len() as u64).to_be_bytes());
+            hash.update(bytes.as_bytes());
+        }
+        Ok(Self {
+            revision: format!("{:x}", hash.finalize()),
+            source,
+            css,
+            styles,
+        })
+    }
+
+    pub(super) fn render(
+        self: &Arc<Self>,
+        page: &str,
+        selected: u32,
+        filter: &str,
+        board: Option<&Value>,
+        https: bool,
+        notice: &str,
+    ) -> Result<Page> {
+        let data = project(page, selected, filter, board, https, notice)?;
+        let document = jot_server_views::render(&self.source, &data).map_err(|_err| {
+            #[cfg(debug_assertions)]
+            eprintln!("Fieldday template: {_err:?}");
+            BUSY
+        })?;
+        Ok(Page {
+            layout: self.clone(),
+            document,
+        })
+    }
+}
+
+pub(super) fn valid_revision(revision: &str) -> bool {
+    revision.len() == 64
+        && revision
+            .bytes()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+}
+
+pub(super) struct Catalog {
+    root: PathBuf,
+    recent: Mutex<VecDeque<Arc<Layout>>>,
+}
+
+impl Catalog {
+    pub(super) fn new(root: PathBuf) -> Self {
+        Self {
+            root,
+            recent: Mutex::default(),
+        }
+    }
+
+    pub(super) fn latest(&self) -> Result<Arc<Layout>> {
+        // Resolve the selector and read files outside the history lock.
+        let layout = Layout::load(&self.root)?;
+        let recent = self.recent.lock().map_err(|_| BUSY)?;
+        Ok(recent
+            .iter()
+            .find(|v| v.revision == layout.revision)
+            .cloned()
+            .unwrap_or_else(|| Arc::new(layout)))
+    }
+
+    // Only remember rendered snapshots. Broken deployments must not evict
+    // working layouts or become admissible pins for future mutations.
+    pub(super) fn remember(&self, layout: &Arc<Layout>) -> Result<()> {
+        let mut recent = self.recent.lock().map_err(|_| BUSY)?;
+        recent.retain(|v| v.revision != layout.revision);
+        recent.push_front(layout.clone());
+        recent.truncate(8);
+        Ok(())
+    }
+
+    pub(super) fn lookup(&self, revision: &str) -> Result<Arc<Layout>> {
+        if !valid_revision(revision) {
+            return Err(crate::BAD);
+        }
+        self.recent
+            .lock()
+            .map_err(|_| BUSY)?
+            .iter()
+            .find(|v| v.revision == revision)
+            .cloned()
+            .ok_or(crate::Error(
+                409,
+                "layout-expired",
+                "This version is no longer available. Update to continue.",
+            ))
+    }
+}
+
+pub(super) struct Page {
+    layout: Arc<Layout>,
     document: Value,
 }
 
-pub(super) fn render(
-    root: &Path,
-    page: &str,
-    selected: u32,
-    filter: &str,
-    board: Option<&Value>,
-    https: bool,
-    notice: &str,
-) -> Result<Page> {
-    let directory = active(root)?;
-    let source = read(&directory, "page.jot")?;
-    let data = project(page, selected, filter, board, https, notice)?;
-    let doc = jot_server_views::render(&source, &data).map_err(|_err| {
-        #[cfg(debug_assertions)]
-        eprintln!("Fieldday template: {_err:?}");
-        BUSY
-    })?;
-    Ok(Page {
-        directory,
-        source,
-        document: doc,
-    })
+pub(super) struct Update<'a> {
+    pub target: &'a str,
+    pub dismissed: bool,
+    pub page: &'a str,
+    pub filter: &'a str,
 }
 
 impl Page {
-    pub(super) fn html(&self, csrf: &str) -> Result<String> {
-        html::document(&self.document, &read(&self.directory, "page.css")?, csrf)
+    pub(super) fn html(&self, csrf: &str, update: Option<Update<'_>>) -> Result<String> {
+        html::document(
+            &self.document,
+            &self.layout.css,
+            csrf,
+            &self.layout.revision,
+            update,
+        )
     }
 
-    pub(super) fn native(self, path: &str) -> Result<Value> {
-        let style = optional(&self.directory, "native.json")?.unwrap_or_else(|| "{}".into());
-        let styles: Value = serde_json::from_str(&style).map_err(|_| BUSY)?;
-        let Some(parts) = styles.as_object() else {
-            return Err(BUSY);
-        };
-        if !parts.values().all(Value::is_object) {
-            return Err(BUSY);
+    pub(super) fn native(self, path: &str, available: Option<&str>) -> Result<Value> {
+        let mut response = json!({
+            "version":1, "path":path, "revision":self.layout.revision,
+            "styles":self.layout.styles, "document":self.document
+        });
+        if let Some(revision) = available {
+            response["availableRevision"] = json!(revision);
         }
-        // The layout revision deliberately excludes account and event data.
-        // It is not a cache validator for the personalized document.
-        let mut hash = Sha256::new();
-        hash.update((self.source.len() as u64).to_be_bytes());
-        hash.update(self.source.as_bytes());
-        hash.update(style.as_bytes());
-        Ok(json!({
-            "version":1, "path":path, "revision":format!("{:x}", hash.finalize()),
-            "styles":styles, "document":self.document
-        }))
+        Ok(response)
     }
 }

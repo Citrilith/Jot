@@ -79,6 +79,8 @@ struct Database {
     pages: auth::Sessions<pages::Owner>,
     #[cfg(feature = "server-ui")]
     notices: pages::Notices,
+    #[cfg(feature = "server-ui")]
+    layouts: pages::Layouts,
     store: Store,
 }
 type App = Arc<StateData>;
@@ -292,7 +294,7 @@ fn router_with_views(
     site: PathBuf,
     store: Store,
     passwords: Option<auth::Passwords>,
-    #[cfg(feature = "server-ui")] views: Option<PathBuf>,
+    #[cfg(feature = "server-ui")] views: Option<pages::Settings>,
 ) -> Router {
     let remote = passwords.is_some();
     assert_eq!(policy.is_https(), remote);
@@ -309,6 +311,8 @@ fn router_with_views(
             pages: auth::Sessions::new(remote),
             #[cfg(feature = "server-ui")]
             notices: pages::Notices::default(),
+            #[cfg(feature = "server-ui")]
+            layouts: pages::Layouts::default(),
             store,
         }),
     });
@@ -349,13 +353,18 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     }
     let (mut port, mut site, mut data) = (None, None, None);
     #[cfg(feature = "server-ui")]
-    let mut views = None;
+    let (mut views, mut confirm_layouts) = (None, false);
     let (mut listen, mut origin, mut cert, mut key, mut credentials) =
         (None, None, None, None, None);
     let usage = "Usage: fieldday-server --site PUBLIC_DIRECTORY --data STATE_FILE [--port DEMO_PORT | --listen IP:PORT --origin https://HOST:PORT --tls-cert CERT --tls-key KEY --auth-file PRIVATE_FILE]";
     #[cfg(feature = "server-ui")]
-    let usage = &*format!("{usage} [--views TEMPLATE_DIRECTORY]");
+    let usage = &*format!("{usage} [--views TEMPLATE_DIRECTORY [--confirm-layouts]]");
     while let Some(name) = args.next() {
+        #[cfg(feature = "server-ui")]
+        if name == "--confirm-layouts" && !confirm_layouts {
+            confirm_layouts = true;
+            continue;
+        }
         let value = args.next().ok_or(usage)?;
         match name.as_str() {
             "--site" if site.is_none() => site = Some(PathBuf::from(value)),
@@ -376,9 +385,15 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         return Err("Build the Fieldday site first.".into());
     }
     #[cfg(feature = "server-ui")]
-    let views = views
-        .map(|root| pages::directory(root, &site))
-        .transpose()?;
+    let views = match views {
+        Some(root) => {
+            let mut settings = pages::directory(root, &site)?;
+            settings.confirm_layouts = confirm_layouts;
+            Some(settings)
+        }
+        None if confirm_layouts => return Err(usage.into()),
+        None => None,
+    };
     let data = env::current_dir()?.join(data.ok_or(usage)?);
     let parent = data.parent().ok_or(usage)?;
     fs::create_dir_all(parent)?;

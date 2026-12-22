@@ -53,9 +53,12 @@ enum LiveViewsJourney {
         }
         func poll(until revision: String, equal: Bool, step: Step) async throws {
             let end = ContinuousClock.now + .seconds(7)
+            let currentRevision = session.page?.revision
             repeat {
                 try await Task.sleep(for: .milliseconds(300))
                 await session.load(poll: true)
+                guard session.page?.revision == currentRevision else { throw step }
+                if let offer = session.toast { await session.applyUpdate(offer) }
                 if session.issue.isEmpty, (session.page?.revision == revision) == equal { return }
             } while ContinuousClock.now < end
             throw step

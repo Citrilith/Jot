@@ -24,8 +24,10 @@ struct JotWireConfiguration: Decodable, Sendable {
     let accounts: [Account]
     let fields: [String: Field]
     struct ServerViews: Decodable, Sendable {
+        enum Updates: String, Decodable, Sendable { case automatic, notify }
         let root: String
         let actions, inputs: [String]
+        let updates: Updates?
     }
     let serverViews: ServerViews?
 

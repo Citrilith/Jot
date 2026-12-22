@@ -205,16 +205,61 @@ fn node(
     Ok(())
 }
 
-pub(super) fn document(doc: &Value, style: &str, csrf: &str) -> Result<String> {
+const TOAST: &str = r#"
+html{scroll-padding-bottom:calc(6rem + env(safe-area-inset-bottom))}
+body:has(.fd-update:not(.compact)){padding-bottom:calc(6rem + env(safe-area-inset-bottom))}
+.fd-update{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;align-self:flex-end;
+position:fixed;bottom:max(1rem,env(safe-area-inset-bottom));right:1.5rem;z-index:10;
+width:max-content;max-width:calc(100vw - 1.5rem);padding:.375rem .5rem .375rem .875rem;border:1px solid #455466;
+background:#172334;color:white;box-shadow:0 5px 22px #0003;border-radius:1rem;font-size:.9rem}
+.fd-update button{border-radius:.75rem;min-height:2.5rem;padding:.4rem .625rem;font-weight:600;color:white}
+.fd-update button:first-of-type{background:#dbf5e6;color:#172334}
+.fd-update button:focus-visible{outline:2px solid white;outline-offset:2px}
+.fd-update.compact{position:static;margin:.75rem 0;padding:.25rem}
+@media(max-width:40rem){.fd-update:not(.compact){inset-inline:0;margin-inline:auto;justify-content:center}}
+@media(max-width:23rem){body:has(.fd-update:not(.compact)){padding-bottom:calc(9rem + env(safe-area-inset-bottom))}}
+"#;
+
+fn toast(out: &mut String, csrf: &str, current: &str, update: super::Update<'_>) {
+    let compact = if update.dismissed { " compact" } else { "" };
+    out.push_str(&format!(
+        r#"<form class="fd-update{compact}" method=post action="/desk/layout">"#
+    ));
+    hidden(out, "csrf", csrf);
+    hidden(out, "current", current);
+    hidden(out, "target", update.target);
+    hidden(out, "page", update.page);
+    hidden(out, "filter", update.filter);
+    if !update.dismissed {
+        out.push_str(r#"<span role="status">Update available</span>"#);
+    }
+    out.push_str("<button type=submit>Update</button>");
+    if !update.dismissed {
+        out.push_str("<button type=submit name=dismiss value=true>Dismiss</button>");
+    }
+    out.push_str("</form>");
+}
+
+pub(super) fn document(
+    doc: &Value,
+    style: &str,
+    csrf: &str,
+    current: &str,
+    update: Option<super::Update<'_>>,
+) -> Result<String> {
     if doc["jotl"] != "0.6" || style.contains('<') {
         return Err(BUSY);
     }
+    let toast_css = if update.is_some() { TOAST } else { "" };
     let title = esc(doc["meta"]["title"].as_str().unwrap_or("Fieldday"));
     let mut out = format!(
-        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title><style>{style}</style></head><body>"#
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title><style>{style}{toast_css}</style></head><body>"#
     );
     for item in doc["children"].as_array().ok_or(BUSY)? {
         node(&mut out, item, csrf, false, false, 0)?;
+    }
+    if let Some(update) = update {
+        toast(&mut out, csrf, current, update);
     }
     out.push_str("</body></html>");
     Ok(out)

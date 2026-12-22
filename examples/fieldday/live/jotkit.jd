@@ -34,6 +34,7 @@
     > edits | edit | create
     # serverViews
       root: "/desk"
+      updates: notify
       > actions | book | cancel | checkin | undo | find | pause | open | create | edit
       > inputs | name | email | search | title | place | detail | time | category | seats
     # fields

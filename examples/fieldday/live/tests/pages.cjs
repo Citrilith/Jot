@@ -1,5 +1,5 @@
-// Run with an SSR-enabled Fieldday server. Only the disposable server's
-// template and stylesheet change. Neither browser context can run scripts.
+// Run with an SSR-enabled Fieldday server. Pass --confirm-layouts for the
+// update toast journey. Only disposable views and data change, with no scripts.
 const assert = require('node:assert/strict')
 const {spawn} = require('node:child_process')
 const {createHash} = require('node:crypto')
@@ -43,13 +43,14 @@ async function html(response, status=200) {
   return text
 }
 
-async function post(page, target) {
-  const [response] = await Promise.all([page.waitForNavigation(), target.locator('button').click()])
+async function post(page, target, name) {
+  const button = name ? target.getByRole('button',{name,exact:true}) : target.locator('button')
+  const [response] = await Promise.all([page.waitForNavigation(), button.click()])
   return response
 }
 
-async function submit(page, target) {
-  const response = await post(page, target)
+async function submit(page, target, name) {
+  const response = await post(page, target, name)
   const request = response.request()
   assert.equal(request.method(), 'GET', 'Successful forms must redirect to a safe reload')
   const previous = request.redirectedFrom()
@@ -63,7 +64,70 @@ async function submit(page, target) {
   return html(response)
 }
 
+async function confirmUpdates({views, guest, staff, go, data}) {
+  const prompt = page => page.getByRole('status').filter({hasText:'Update available'})
+  const choose = (page, name) => submit(page, form(page, 'layout'), name)
+  const capture = async (page, name) => {
+    if (process.env.FIELDDAY_SHOTS) await page.screenshot({path:path.join(process.env.FIELDDAY_SHOTS,name+'.png')})
+  }
+  // The earlier reservation and check-in changed data only.
+  await go(guest, 'program&filter=Outdoors')
+  assert.equal(await form(guest, 'layout').count(), 0)
+  await go(staff, 'edit&id=1')
+  const editor = form(staff, 'edit')
+  await editor.locator('input[name=place]').fill('North Pier')
+  fs.writeFileSync(path.join(views,'edition.txt'), 'afterhours\n')
+  await submit(staff, editor)
+  await go(staff, 'edit&id=1')
+  assert.equal(await editor.locator('input[name=place]').inputValue(), 'North Pier')
+  assert.equal(await form(staff, 'layout').count(), 0, 'Keep update actions out of the editor')
+
+  const before = digest(data)
+  await html(await guest.reload())
+  assert.equal(await guest.locator('h1').textContent(), 'Common Ground')
+  assert.match(await guest.locator('main').innerText(), /North Pier/)
+  assert.equal(await prompt(guest).isVisible(), true)
+  await capture(guest, 'update-phone')
+  await choose(guest, 'Dismiss')
+  await html(await guest.reload())
+  assert.equal(await prompt(guest).count(), 0)
+  assert.equal(await form(guest, 'layout').getByRole('button',{name:'Update',exact:true}).isVisible(), true)
+  assert.equal(await guest.locator('h1').textContent(), 'Common Ground')
+  await form(guest, 'layout').scrollIntoViewIfNeeded()
+  await capture(guest, 'dismissed-phone')
+  await go(staff, 'program')
+  assert.equal(await prompt(staff).isVisible(), true, 'Dismissal belongs to one session')
+  await capture(staff, 'update-desktop')
+  await choose(guest, 'Update')
+  assert.equal(new URL(guest.url()).searchParams.get('filter'), 'Outdoors')
+  assert.equal(await guest.locator('h1').textContent(), 'After Hours')
+  assert.equal(await form(guest, 'layout').count(), 0)
+  await capture(guest, 'updated-phone')
+  await html(await staff.reload())
+  assert.equal(await staff.locator('h1').textContent(), 'Common Ground')
+
+  // A new release can have the same presentation. Dismiss only that revision.
+  const release = path.join(views,'afterhours','release.txt')
+  fs.writeFileSync(release, 'new-release')
+  await go(guest, 'tickets')
+  assert.equal(await prompt(guest).isVisible(), true)
+  await capture(guest, 'update-tickets')
+  await choose(guest, 'Dismiss')
+  fs.writeFileSync(release, 'next-release')
+  await html(await guest.reload())
+  assert.equal(await prompt(guest).isVisible(), true)
+  await choose(guest, 'Update')
+  assert.equal(await guest.locator('h1').textContent(), 'My tickets')
+  assert.equal(await form(guest, 'layout').count(), 0)
+  await choose(staff, 'Update')
+  assert.equal(await staff.locator('h1').textContent(), 'Common Ground', 'A stale button cannot accept a later release')
+  assert.equal(await prompt(staff).isVisible(), true)
+  assert.equal(digest(data), before)
+  console.log('Update toast passed with live event edits, dismissal, independent sessions and release changes.')
+}
+
 async function run() {
+  const confirm = process.argv.includes('--confirm-layouts')
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fieldday-ssr-'))
   const views = path.join(root, 'views')
   const template = path.join(views, 'page.jot')
@@ -76,8 +140,11 @@ async function run() {
   let child, browser
   try {
     fs.cpSync(path.join(live, 'views'), views, {recursive:true})
+    fs.rmSync(path.join(views, 'edition.txt'), {force:true})
     const original = artifacts()
-    child = spawn(server, ['--site',site,'--views',views,'--data',data,'--port','0'],
+    const args = ['--site',site,'--views',views,'--data',data,'--port','0']
+    if (confirm) args.push('--confirm-layouts')
+    child = spawn(server, args,
       {stdio:['ignore','pipe','inherit']})
     const url = await start(child)
     assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/)
@@ -144,6 +211,13 @@ async function run() {
     assert.doesNotMatch(checked, /marin@example\.test/)
     assert.equal(state().tickets.find(t => t.id === record.id).inside, true)
     console.log('Server HTML handled sign-in, booking and check-in with scripts disabled in both browsers.')
+
+    if (confirm) {
+      await confirmUpdates({views,guest,staff,go,data})
+      assert.deepEqual(forbidden, [])
+      assert.deepEqual(artifacts(), original)
+      return
+    }
 
     const title = 'River <script> & "Sound"'
     await go(staff, 'edit&id=1')

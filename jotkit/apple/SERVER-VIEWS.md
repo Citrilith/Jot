@@ -9,17 +9,31 @@ Add a capability declaration inside the app's existing `# wire` block. [Fieldday
 ~~~jd
 # serverViews
   root: "/desk"
+  updates: notify
   > actions | book | cancel
   > inputs | name | email
 ~~~
 
 The root is a single local path segment. The compiler limits input and action names to simple identifiers. The local sign-in UI, configured origin, TLS policy, session, credential storage, sign-out confirmation and fallback controls remain under app control. Only enable views for a trusted first-party service. Labels and requests for information still depend on that service.
 
+## Let people choose when to update
+
+Use `updates: notify` to keep the signed-in workspace on its current release. **Update available** offers **Update** and a close button. Closing the toast or waiting ten seconds leaves **Update** in the **Live view** menu. The timer is off with VoiceOver. The host holds the toast during edits, private search results and unconfirmed submissions. Updating from the menu with a dirty form requires confirming that the draft can be discarded. The next sign-in opens the latest release. Omit the setting or use `updates: automatic` to keep the existing immediate behavior.
+
+The server owns the release identifier. Give a release a new revision even when only the content or configuration changed if people should be notified. Keep ordinary records, bookings and availability out of this identifier. This option controls server views only. It cannot postpone changes to live server code or install a new app binary.
+
+1. Open the latest version on the initial GET. For subsequent GETs and POSTs the host sends `JotWire-Layout` with the displayed revision. Resolve that exact version against current authorized data. Always enforce current permissions and validation.
+2. Keep `revision` equal to the version actually rendered. When a different release is available, add `availableRevision` with its 64-character lowercase hex identifier. Omit this field when the release is withdrawn. Never include a different user's pre-rendered page in a version cache.
+3. Choosing **Update** requests the same path without the pin. The host checks the result before switching. If a third version has superseded the offer, the host offers that version separately.
+4. If the requested version is unavailable, return HTTP 409 with `{"code":"layout-expired"}` **before dispatching a form**. The client preserves the last screen and offers an update. For a lost response, continue to honor the original request ID on retry.
+
+Upgrade the server first. A server that ignores the header can leave the workspace waiting for a manual update before data or navigation can refresh.
+
 ## Server contract
 
 1. A successful JotWire login can advertise `"serverViews": 1`. Both sides must opt in. Omit this field to keep the bundled app. Pending offline work takes priority.
 2. The native host sends authorized `GET /view` with `JOTL-Accept: 0.6`. A link to `/desk?page=tickets` becomes `GET /view?page=tickets`. Only the root and simple query pairs are accepted. Avoid secrets and personal details in link URLs.
-3. Return a JSON response with status 200, `JOTL-Version: 0.6` and `Cache-Control: no-store`. Supply the canonical path, a 64-character lowercase hexadecimal layout revision, an object of styles and a resolved document. The revision identifies the layout and can stay unchanged as data changes.
+3. Return a JSON response with status 200, `JOTL-Version: 0.6` and `Cache-Control: no-store`. Supply the canonical path, a 64-character lowercase hexadecimal release revision, an object of styles and a resolved document. The revision stays unchanged as event data changes.
 4. A form with `on.submit=@post("/desk/book", 1, 0)` sends a bearer-authenticated `POST /view` with the logical path, integer `id`, integer `version`, 48-hex `request` and a `fields` object of named string values. Only an explicit submit button can send it. The host intercepts `/desk/logout`. The server must verify identity, role, operation, fields and current record version for every submission. Persist the request ID and payload with the mutation so retrying a lost response is safe.
 5. Return the next screen in the same envelope. For validation errors or conflicts, include the submitted values and `"keepInput": true`. For a private search result use `"transient": true` to prevent automatic GETs from replacing it. Authentication expiry returns HTTP 401, which retires the session.
 

@@ -24,11 +24,11 @@ Start in this directory. If `build/public` is missing, first run `python3 build.
 
 ~~~sh
 cargo build --locked --release --features server-ui --manifest-path server/Cargo.toml
-server/target/release/fieldday-server --site build/public --views views \
+server/target/release/fieldday-server --site build/public --views views --confirm-layouts \
   --data data/desk.json --port 4393
 ~~~
 
-Sign in as Mira at `/desk`, reserve a place, then open `/` as Organizer and check in the guest. Reload **My tickets** at `/desk`. Change the headline in [page.jot](views/page.jot) and the colors in [page.css](views/page.css), then reload the program. The server reads both files on each request. No rebuild or restart is needed for layout or style changes. The [HTML adapter](server/src/edition/html.rs) supports a limited set of elements and form actions. New operations still require server code.
+Sign in as Mira at `/desk`, reserve a place, then open `/` as Organizer and check in the guest. Reload **My tickets** at `/desk`. Change the headline in [page.jot](views/page.jot) and the colors in [page.css](views/page.css), then reload the program and select **Update**. The server reads both files on each request. No rebuild or restart is needed for layout or style changes. The [HTML adapter](server/src/edition/html.rs) supports a limited set of elements and form actions. New operations still require server code.
 
 Keep the trusted views directory outside the public site. The server only supplies data authorized for the session. Invalid templates return an error. The desk uses a separate HTTP-only session cookie, same-origin form checks and per-session request tokens. To use the HTTPS setup below, use the feature-enabled server binary above and add `--views views` to its launch arguments. Use the same configured endpoint for a paired phone.
 
@@ -36,6 +36,7 @@ With Playwright and Chromium installed, run the headless regression against a di
 
 ~~~sh
 FIELDDAY_SERVER="$PWD/server/target/release/fieldday-server" node tests/pages.cjs
+FIELDDAY_SERVER="$PWD/server/target/release/fieldday-server" node tests/pages.cjs --confirm-layouts
 ~~~
 
 ### Change both layouts during a session
@@ -49,7 +50,11 @@ printf 'afterhours\n' > edition.next
 mv edition.next edition.txt
 ~~~
 
-The active iPhone workspace checks for changes every three seconds. Reload the browser. To restore Common Ground, move `edition.txt` out of the views directory. The server selects a single edition for each request. It expands the same Jot template into HTML with `page.css` or native controls with `native.json` styles. The phone preserves edits during automatic refresh. The **Live view** menu offers **Use built-in app** for offline work.
+The [Fieldday manifest](jotkit.jd) sets `updates: notify`. The active iPhone checks every three seconds. The current screen stays in place until you choose **Update**. Close **Update available** or let it time out and find **Update** again in the **Live view** menu. The same menu offers **Use built-in app** for offline work.
+
+For the script-free browser desk, add `--confirm-layouts` alongside `--views views` when starting the server, including over HTTPS. Reload or navigate to Program or My tickets to see the toast. After **Dismiss**, use **Update** at the bottom of the page. Decisions apply to the current browser session. Other sessions can update independently. Omitting the flag retains immediate web updates. A fresh sign-in starts on the latest release.
+
+To restore Common Ground, move `edition.txt` out of the views directory. The release combines `page.jot`, `page.css`, `native.json` and an optional `release.txt` in the active edition's directory. Change the contents of `release.txt` to offer an update with no visual changes. A booking or an edit to the program never triggers a release. The server keeps the last eight revisions in memory for native clients. It requests an explicit update if a pinned revision expires. Only templates and styles are versioned. Server-side operations and permissions always run against current code and data.
 
 For the headless Apple client and browser test on macOS, run the native regression setup below first. Keep the same `CARGO_TARGET_DIR` as the native checks and point `FIELDDAY_SERVER` to the feature-enabled executable. From this directory run
 

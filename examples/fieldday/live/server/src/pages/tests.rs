@@ -10,6 +10,7 @@ use std::fs;
 use tower::ServiceExt;
 
 mod native;
+mod updates;
 
 const HOST: &str = "127.0.0.1:12345";
 
@@ -37,6 +38,10 @@ fn field(body: &str, name: &str) -> String {
 
 impl Fixture {
     fn new(https: bool) -> Self {
+        Self::configured(https, false)
+    }
+
+    fn configured(https: bool, confirm_layouts: bool) -> Self {
         let root = std::env::temp_dir().join(format!("fieldday-pages-{}", random_id().unwrap()));
         fs::create_dir(&root).unwrap();
         let root = root.canonicalize().unwrap();
@@ -48,7 +53,8 @@ impl Fixture {
         for file in ["page.jot", "page.css"] {
             fs::copy(source.join(file), views.join(file)).unwrap();
         }
-        let views = directory(views, &site).unwrap();
+        let mut views = directory(views, &site).unwrap();
+        views.confirm_layouts = confirm_layouts;
         let path = root.join("event.json");
         let addr = HOST.parse().unwrap();
         let (policy, store, passwords) = if https {

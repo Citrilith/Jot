@@ -8,6 +8,8 @@ struct JotRemoteWorkspace: View {
     let signOut: () -> Void
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var pending: (() -> Void)?
 
     private func leaving(_ action: @escaping () -> Void) {
@@ -26,6 +28,41 @@ struct JotRemoteWorkspace: View {
         }
     }
 
+    private func install(_ offer: JotRemoteSession.Update) {
+        let discard = session.dirty
+        leaving { Task { await session.applyUpdate(offer, discard: discard) } }
+    }
+
+    private func toast(_ offer: JotRemoteSession.Update) -> some View {
+        let stack = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return stack {
+            Label("Update available", systemImage: "arrow.down.circle")
+                .font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 2) {
+                Button("Update") { install(offer) }
+                    .font(.subheadline.bold()).padding(.horizontal, 8).frame(minHeight: 44)
+                    .foregroundStyle(Color.mint)
+                Button { session.dismiss(offer) } label: {
+                    Image(systemName: "xmark").font(.footnote.bold())
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("Dismiss update")
+            }
+        }
+        .buttonStyle(.plain).foregroundStyle(.white)
+        .padding(.leading, 16).padding(.trailing, 4).padding(.vertical, 4)
+        .background(Color(red: 0.11, green: 0.12, blue: 0.17), in: .rect(cornerRadius: 18))
+        .shadow(color: .black.opacity(0.17), radius: 9, y: 4)
+        .padding(.horizontal, 12).padding(.bottom, 10)
+        .disabled(session.busy)
+        .task(id: offer) {
+            guard !voiceOver else { return }
+            do { try await Task.sleep(for: .seconds(10)) } catch { return }
+            session.dismiss(offer)
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if let page = session.page {
@@ -39,6 +76,9 @@ struct JotRemoteWorkspace: View {
                 })
                 .id(epoch)
                 .disabled(session.busy || session.retryBody != nil)
+                .overlay(alignment: .bottom) {
+                    if phase == .active, let offer = session.toast { toast(offer) }
+                }
             } else if session.issue.isEmpty {
                 ProgressView("Opening live view…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -63,12 +103,21 @@ struct JotRemoteWorkspace: View {
                     leaving { Task { await session.load() } }
                 }.labelStyle(.iconOnly).disabled(session.retryBody != nil)
                 Menu {
+                    if let offer = session.update {
+                        Button("Update", systemImage: "arrow.down.circle") { install(offer) }
+                            .disabled(session.retryBody != nil)
+                    }
                     Button("Use built-in app", systemImage: "iphone") { leaving(fallback) }
                     Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                         leaving(signOut)
                     }
                 } label: {
                     Label("Live view", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+                        .overlay(alignment: .topTrailing) {
+                            if session.update != nil {
+                                Circle().fill(.tint).frame(width: 7, height: 7).offset(x: 3, y: -2)
+                            }
+                        }
                 }
             }
             .frame(minHeight: 46).padding(.horizontal).background(.bar)

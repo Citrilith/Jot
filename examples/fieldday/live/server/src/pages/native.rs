@@ -20,25 +20,30 @@ fn accepts_ir(headers: &HeaderMap) -> Result<()> {
     Ok(())
 }
 
+// An explicit pin is a lookup, never a file name or a request to
+// upgrade. Hold the snapshot through the entire request, including commits.
+fn pinned(views: &Views, headers: &HeaderMap) -> Result<Option<Arc<edition::Layout>>> {
+    let mut values = headers.get_all("jotwire-layout").iter();
+    let Some(value) = values.next() else {
+        return Ok(None);
+    };
+    if values.next().is_some() {
+        return Err(BAD);
+    }
+    views
+        .catalog
+        .lookup(value.to_str().map_err(|_| BAD)?)
+        .map(Some)
+}
+
 pub(super) fn response(
     page: edition::Page,
+    available: Option<&str>,
     selection: Selection,
     keep_input: bool,
     transient: bool,
 ) -> Result<Response> {
-    // URLs are made from authorized routes, IDs and fixed filter names.
-    // Never echo a POST path, a success notice, a search term or a draft.
-    let mut path = "/desk".to_owned();
-    if selection.page != "program" || selection.id > 0 || !selection.filter.is_empty() {
-        path.push_str(&format!("?page={}", selection.page));
-        if selection.id > 0 {
-            path.push_str(&format!("&id={}", selection.id));
-        }
-        if !selection.filter.is_empty() {
-            path.push_str(&format!("&filter={}", selection.filter));
-        }
-    }
-    let mut envelope = page.native(&path)?;
+    let mut envelope = page.native(&selection.path(), available)?;
     if keep_input {
         envelope["keepInput"] = Value::Bool(true);
     }
@@ -46,7 +51,10 @@ pub(super) fn response(
         envelope["transient"] = Value::Bool(true);
     }
     Ok((
-        [("JOTL-Version", "0.6"), ("Vary", "JOTL-Accept")],
+        [
+            ("JOTL-Version", "0.6"),
+            ("Vary", "JOTL-Accept, JotWire-Layout"),
+        ],
         Json(envelope),
     )
         .into_response())
@@ -75,7 +83,8 @@ pub(super) async fn show(
         selection.message.clear();
         Document::workspace(&db, user, selection)
     };
-    document.render(views, Format::Native).await
+    let pin = pinned(&views, &headers)?;
+    document.render(views, Format::Native(pin)).await
 }
 
 // An untagged struct variant requires a JSON object. A plain serde struct
@@ -177,16 +186,19 @@ pub(super) async fn submit(
     RawQuery(query): RawQuery,
     body: crate::Body<Submission>,
 ) -> Result<Response> {
-    let document = tokio::task::spawn_blocking(move || {
+    let server = views.clone();
+    let (document, pin) = tokio::task::spawn_blocking(move || {
         let mut db = app.db.lock().map_err(|_| BUSY)?;
         let user = db.account(&headers, auth::Activity::Request)?;
         accepts_ir(&headers)?;
         if query.is_some() {
             return Err(BAD);
         }
-        body.map_err(|_| BAD)?.0.save(&mut db, user)
+        let pin = pinned(&server, &headers)?;
+        let document = body.map_err(|_| BAD)?.0.save(&mut db, user)?;
+        Ok((document, pin))
     })
     .await
     .map_err(|_| BUSY)??;
-    document.render(views, Format::Native).await
+    document.render(views, Format::Native(pin)).await
 }

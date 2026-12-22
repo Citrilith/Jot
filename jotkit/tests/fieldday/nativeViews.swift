@@ -4,7 +4,7 @@ import Foundation
 /// document validator and navigation controller, including delayed responses.
 @main @MainActor
 struct NativeViews {
-    static let policy = JotRemotePage.Policy(root: "/desk", actions: ["book"], inputs: ["name"])
+    static let policy = JotRemotePage.Policy(root: "/desk", actions: ["book"], inputs: ["name"], updates: nil)
     static let title = #"{"tag":"heading","variant":"1","content":["Today"]}"#
     static let field = #"{"tag":"field","attrs":{"name":"name","label":"Name"}}"#
     static func form(_ contents: String, _ path: String = "/desk/book") -> String {
@@ -43,7 +43,8 @@ struct NativeViews {
         var count = 0
         var writes: [JotValue] = []
         var delayed: CheckedContinuation<JotValue,Never>?
-        let session = JotRemoteSession(policy:policy) { query, body, poll in
+        let session = JotRemoteSession(policy:policy) { query, body, poll, revision in
+            precondition(revision == nil)
             count += 1
             if let body {
                 writes.append(body)
@@ -85,6 +86,84 @@ struct NativeViews {
         delayed?.resume(returning:make(revision:"e"))
         await late.value
         precondition(session.page == nil)
+        await notifications()
         print("Remote screen restrictions, late responses, editing, retry and session changes passed.")
+    }
+
+    @MainActor final class Feed {
+        var response = make()
+        var expired = false
+        var pins: [String?] = []
+        func offer(_ symbol: String?, title: String = NativeViews.title) {
+            var reply = NativeViews.make(title).object
+            if let symbol { reply["availableRevision"] = .string(String(repeating: symbol, count: 64)) }
+            response = .object(reply)
+        }
+    }
+
+    static func notifications() async {
+        let a = String(repeating: "a", count: 64)
+        let b = String(repeating: "b", count: 64)
+        let feed = Feed()
+        let policy = JotRemotePage.Policy(root: "/desk", actions: ["book"], inputs: ["name"], updates: .notify)
+        let session = JotRemoteSession(policy:policy) { _, _, _, revision in
+            feed.pins.append(revision)
+            if feed.expired { throw JotRemoteSession.VersionExpired() }
+            return feed.response
+        }
+        await session.load()
+        let epoch = session.epoch
+        feed.offer("b")
+        await session.load(poll:true)
+        precondition(feed.pins == [nil,a] && session.epoch == epoch)
+        precondition(session.toast == .version(b) && session.page?.revision == a)
+        session.dismiss(.version(b))
+        await session.load(poll:true)
+        precondition(session.toast == nil && session.update != nil && session.epoch == epoch)
+        feed.offer("b", title: #"{"tag":"text","content":["1 spot left"]}"#)
+        await session.load(poll:true)
+        precondition(session.epoch == epoch+1 && session.page?.revision == a && session.toast == nil)
+        await session.submit(path:"/desk/book", id:1, version:0, fields:["name":"Riley"])
+        precondition(feed.pins.last == a && session.page?.revision == a)
+        feed.offer(nil)
+        await session.load(poll:true)
+        precondition(session.update == nil)
+        feed.offer("b")
+        await session.load(poll:true)
+        precondition(session.toast == .version(b))
+        session.dirty = true
+        let sent = feed.pins.count
+        await session.applyUpdate(.version(b))
+        precondition(session.toast == nil && session.dirty && feed.pins.count == sent)
+        session.dirty = false
+        feed.response = make(version:9)
+        await session.applyUpdate(.version(b))
+        precondition(session.update == .version(b) && session.page?.revision == a && !session.issue.isEmpty)
+        // A second deployment superseded the version the user tapped.
+        feed.response = make(revision:"c")
+        await session.applyUpdate(.version(b))
+        let latest = JotRemoteSession.Update.version(String(repeating:"c", count:64))
+        precondition(session.page?.revision == a && session.toast == latest)
+        await session.applyUpdate(.version(b))
+        precondition(session.page?.revision == a && session.toast == latest)
+        await session.applyUpdate(latest)
+        precondition(session.page?.revision == String(repeating:"c",count:64) && session.update == nil)
+        precondition(feed.pins.last! == nil)
+        feed.expired = true
+        await session.load(poll:true)
+        precondition(session.update == .required && session.page != nil)
+        session.retire()
+        precondition(session.update == nil && session.page == nil)
+
+        let legacy = JotRemoteSession(policy:self.policy) { _, _, _, revision in
+            precondition(revision == nil)
+            return feed.response
+        }
+        feed.response = make()
+        await legacy.load()
+        feed.response = make(revision:"b")
+        await legacy.load(poll:true)
+        precondition(legacy.page?.revision == b && legacy.update == nil)
+        print("PASS Update toast, dismissal, fresh data, safe acceptance, rollback, expiry and automatic mode")
     }
 }

@@ -17,6 +17,9 @@ use std::{io, path::PathBuf, sync::Arc, time::Instant};
 use tokio::sync::Semaphore;
 
 mod native;
+mod updates;
+pub(super) use updates::Layouts;
+use updates::{Choice, Pin};
 
 #[cfg(test)]
 mod tests;
@@ -48,15 +51,21 @@ impl Notices {
     }
 }
 
-struct Views {
+pub(super) struct Settings {
     root: PathBuf,
+    pub confirm_layouts: bool,
+}
+
+struct Views {
+    catalog: edition::Catalog,
+    confirm_layouts: bool,
     origin: String,
     secure: bool,
     cookie: String,
     slots: Arc<Semaphore>,
 }
 
-pub(super) fn directory(root: PathBuf, site: &std::path::Path) -> io::Result<PathBuf> {
+pub(super) fn directory(root: PathBuf, site: &std::path::Path) -> io::Result<Settings> {
     let root = root.canonicalize()?;
     if !root.is_dir() || root.starts_with(site) || site.starts_with(&root) {
         return Err(io::Error::other(
@@ -72,10 +81,13 @@ pub(super) fn directory(root: PathBuf, site: &std::path::Path) -> io::Result<Pat
             ));
         }
     }
-    Ok(root)
+    Ok(Settings {
+        root,
+        confirm_layouts: false,
+    })
 }
 
-pub(super) fn routes(policy: &Policy, root: PathBuf) -> Router<App> {
+pub(super) fn routes(policy: &Policy, settings: Settings) -> Router<App> {
     let secure = policy.is_https();
     let prefix = if secure { "__Secure-" } else { "" };
     // Browser cookies do not distinguish ports. Stagger names for concurrent
@@ -87,7 +99,8 @@ pub(super) fn routes(policy: &Policy, root: PathBuf) -> Router<App> {
         .and_then(|uri| uri.port_u16())
         .unwrap_or(443);
     let views = Views {
-        root,
+        catalog: edition::Catalog::new(settings.root),
+        confirm_layouts: settings.confirm_layouts,
         origin: policy.origin().to_owned(),
         secure,
         cookie: format!("{prefix}fieldday-desk-{port}"),
@@ -164,13 +177,33 @@ struct Selection {
 }
 
 impl Selection {
+    fn valid_filter(&self) -> bool {
+        matches!(
+            self.filter.as_str(),
+            "" | "All" | "Music" | "Workshop" | "Outdoors"
+        )
+    }
+
+    fn path(&self) -> String {
+        // URLs are made from authorized routes, IDs and fixed filter names.
+        // Never echo a POST path, a success notice, a search term or a draft.
+        let mut path = "/desk".to_owned();
+        if self.page != "program" || self.id > 0 || !self.filter.is_empty() {
+            path.push_str(&format!("?page={}", self.page));
+            if self.id > 0 {
+                path.push_str(&format!("&id={}", self.id));
+            }
+            if !self.filter.is_empty() {
+                path.push_str(&format!("&filter={}", self.filter));
+            }
+        }
+        path
+    }
+
     fn parse(query: Option<&str>) -> Result<Self> {
         let mut selection: Self =
             serde_urlencoded::from_str(query.unwrap_or("")).map_err(|_| BAD)?;
-        if !matches!(
-            selection.filter.as_str(),
-            "" | "All" | "Music" | "Workshop" | "Outdoors"
-        ) {
+        if !selection.valid_filter() {
             return Err(BAD);
         }
         if selection.page.is_empty() {
@@ -213,8 +246,8 @@ struct Document {
 }
 
 enum Format {
-    Html(Option<Owner>),
-    Native,
+    Html(Option<Owner>, Option<Pin>),
+    Native(Option<Arc<edition::Layout>>),
 }
 
 impl Document {
@@ -246,26 +279,69 @@ impl Document {
         self
     }
 
+    fn page(&self, layout: &Arc<edition::Layout>, secure: bool) -> Result<edition::Page> {
+        layout.render(
+            &self.selection.page,
+            self.selection.id,
+            &self.selection.filter,
+            self.board.as_ref(),
+            secure,
+            self.notice,
+        )
+    }
+
+    // Probe the actual destination with authorized data before offering a
+    // different edition. Never retain the resulting HTML, IR or form tokens.
+    fn preview(&self, layout: &Arc<edition::Layout>, secure: bool, html: bool) -> Result<()> {
+        let page = self.page(layout, secure)?;
+        if html {
+            page.html("preview", None)?;
+        }
+        Ok(())
+    }
+
     async fn render(self, views: Arc<Views>, format: Format) -> Result<Response> {
         let permit = views.slots.clone().try_acquire_owned().map_err(|_| BUSY)?;
         tokio::task::spawn_blocking(move || {
             let _permit = permit;
-            let page = edition::render(
-                &views.root,
-                &self.selection.page,
-                self.selection.id,
-                &self.selection.filter,
-                self.board.as_ref(),
-                views.secure,
-                self.notice,
-            )?;
-            let Format::Html(owner) = format else {
+            let pin = match &format {
+                Format::Native(layout) => layout.as_ref(),
+                Format::Html(_, pin) => pin.as_ref().map(|pin| &pin.layout),
+            };
+            let html = matches!(format, Format::Html(..));
+            let eligible = !html || (self.status.is_success() && self.selection.update_allowed());
+            let (page, available) = if let Some(pin) = pin {
+                let page = self.page(pin, views.secure)?;
+                // A broken or incomplete deployment must not interrupt a
+                // working session. Keep editing paths free of notices.
+                let next = if eligible {
+                    views
+                        .catalog
+                        .latest()
+                        .ok()
+                        .filter(|v| v.revision != pin.revision)
+                        .filter(|v| self.preview(v, views.secure, html).is_ok())
+                } else {
+                    None
+                };
+                if let Some(layout) = &next {
+                    views.catalog.remember(layout)?;
+                }
+                (page, next.map(|v| v.revision.clone()))
+            } else {
+                let layout = views.catalog.latest()?;
+                let page = self.page(&layout, views.secure)?;
+                views.catalog.remember(&layout)?;
+                (page, None)
+            };
+            let Format::Html(owner, pin) = format else {
                 let transient = self
                     .board
                     .as_ref()
                     .is_some_and(|b| b.get("search").is_some());
                 return native::response(
                     page,
+                    available.as_deref(),
                     self.selection,
                     !self.status.is_success(),
                     transient,
@@ -274,7 +350,16 @@ impl Document {
             let csrf = owner.as_ref().map_or("", |owner| {
                 std::str::from_utf8(&owner.csrf).expect("hex CSRF value")
             });
-            let mut response = (self.status, Html(page.html(csrf)?)).into_response();
+            let update =
+                pin.as_ref()
+                    .zip(available.as_deref())
+                    .map(|(pin, target)| edition::Update {
+                        target,
+                        dismissed: pin.dismissed.as_deref() == Some(target),
+                        page: &self.selection.page,
+                        filter: &self.selection.filter,
+                    });
+            let mut response = (self.status, Html(page.html(csrf, update)?)).into_response();
             response.extensions_mut().insert(Page);
             Ok(response)
         })
@@ -291,25 +376,29 @@ async fn show(
 ) -> Result<Response> {
     let mut selection = Selection::parse(query.as_deref())?;
     let credential = views.credential(&headers)?;
-    let (document, owner) = {
+    let (document, format) = {
         let mut db = app.db.lock().map_err(|_| BUSY)?;
         match credential.and_then(|token| {
             db.pages
                 .account(token, Instant::now(), auth::Activity::Request)
         }) {
-            None => (Document::login(), None),
+            None => (Document::login(), Format::Html(None, None)),
             Some(owner) if selection.allowed(owner.user) => {
                 if !selection.message.is_empty()
                     && !db.notices.consume(owner, query.as_deref().unwrap_or(""))
                 {
                     selection.message.clear();
                 }
-                (Document::workspace(&db, owner.user, selection), Some(owner))
+                let pin = db.layouts.get(owner, views.confirm_layouts)?;
+                (
+                    Document::workspace(&db, owner.user, selection),
+                    Format::Html(Some(owner), pin),
+                )
             }
             _ => return Err(MISSING),
         }
     };
-    document.render(views, Format::Html(owner)).await
+    document.render(views, format).await
 }
 
 #[derive(Default, Deserialize)]
@@ -351,9 +440,18 @@ async fn sign_in(
             }
             return Document::login()
                 .error(error)
-                .render(views, Format::Html(None))
+                .render(views, Format::Html(None, None))
                 .await;
         }
+    };
+    let layout = if views.confirm_layouts {
+        let program = {
+            let db = app.db.lock().map_err(|_| BUSY)?;
+            Document::workspace(&db, user, Selection::parse(None)?)
+        };
+        Some(views.checked_layout(program).await?)
+    } else {
+        None
     };
     let csrf = random_id()
         .map_err(|_| BUSY)?
@@ -362,12 +460,21 @@ async fn sign_in(
         .map_err(|_| BUSY)?;
     let mut db = app.db.lock().map_err(|_| BUSY)?;
     if let Some(previous) = previous {
+        if let Some(owner) = db
+            .pages
+            .account(previous, Instant::now(), auth::Activity::Poll)
+        {
+            db.layouts.remove(owner);
+        }
         db.pages.remove(previous);
     }
     let token = db
         .pages
         .issue(Owner { user, csrf }, Instant::now())
         .ok_or(BUSY)?;
+    if let Some(layout) = layout {
+        db.layouts.insert(csrf, layout);
+    }
     views.redirect(Some(&token))
 }
 
@@ -505,7 +612,7 @@ async fn submit(
 ) -> Result<Response> {
     enum BrowserAction {
         Redirect(String),
-        Display(Document, Owner),
+        Display(Document, Owner, Option<Pin>),
         Logout,
     }
     if query.is_some()
@@ -515,9 +622,13 @@ async fn submit(
     {
         return Err(LOCAL);
     }
-    let fields: Fields =
-        serde_urlencoded::from_bytes(&body.map_err(|_| BAD)?.0).map_err(|_| BAD)?;
+    let body = body.map_err(|_| BAD)?.0;
     let credential = views.credential(&headers)?;
+    if op == "layout" && views.confirm_layouts {
+        let choice: Choice = serde_urlencoded::from_bytes(&body).map_err(|_| BAD)?;
+        return choice.submit(app, views, credential.ok_or(LOGIN)?).await;
+    }
+    let fields: Fields = serde_urlencoded::from_bytes(&body).map_err(|_| BAD)?;
     if op == "login" {
         return sign_in(app, views, credential, peer, fields).await;
     }
@@ -527,6 +638,7 @@ async fn submit(
     let token = credential.ok_or(LOGIN)?.to_owned();
     // Session and CSRF validation, authorization, version check, idempotency
     // and durable commit are one transaction. Render the response off-lock.
+    let confirm_layouts = views.confirm_layouts;
     let action = tokio::task::spawn_blocking(move || {
         let mut db = app.db.lock().map_err(|_| BUSY)?;
         let owner = db
@@ -537,11 +649,13 @@ async fn submit(
             return Err(LOCAL);
         }
         if op == "logout" {
+            db.layouts.remove(owner);
             db.pages.remove(&token);
             return Ok(BrowserAction::Logout);
         }
+        let pin = db.layouts.get(owner, confirm_layouts)?;
         match save(&mut db, owner.user, &op, fields)? {
-            Outcome::Display(document) => Ok(BrowserAction::Display(document, owner)),
+            Outcome::Display(document) => Ok(BrowserAction::Display(document, owner, pin)),
             Outcome::Saved(s) => {
                 let query = format!("page={}&id={}&message={}", s.page, s.id, s.message);
                 let url = format!("/desk?{query}");
@@ -556,12 +670,12 @@ async fn submit(
         Err(Error(401, _, _)) => {
             Document::login()
                 .error(LOGIN)
-                .render(views, Format::Html(None))
+                .render(views, Format::Html(None, None))
                 .await
         }
         Err(error) => Err(error),
-        Ok(BrowserAction::Display(document, owner)) => {
-            document.render(views, Format::Html(Some(owner))).await
+        Ok(BrowserAction::Display(document, owner, pin)) => {
+            document.render(views, Format::Html(Some(owner), pin)).await
         }
         Ok(BrowserAction::Logout) => views.redirect(None),
         Ok(BrowserAction::Redirect(url)) => Ok(Redirect::to(&url).into_response()),

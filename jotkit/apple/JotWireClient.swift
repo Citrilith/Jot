@@ -47,7 +47,7 @@ private final class WireHTTP: Sendable {
     enum Failure: Error { case expired, invalid, differentEvent, throttled }
     enum Endpoint {
         case login, logout, snapshot(after: Int?), commit, receipt
-        case view(query: String, poll: Bool)
+        case view(query: String, poll: Bool, revision: String?)
 
         var path: String {
             switch self {
@@ -56,7 +56,7 @@ private final class WireHTTP: Sendable {
             case .snapshot(let after): after.map { "snapshot?after=\($0)" } ?? "snapshot"
             case .commit: "commit"
             case .receipt: "receipt"
-            case .view(let query, _): "view" + query
+            case .view(let query, _, _): "view" + query
             }
         }
     }
@@ -85,9 +85,10 @@ private final class WireHTTP: Sendable {
         try Task.checkCancellation()
         guard let url = URL(string: origin.absoluteString + "/" + endpoint.path) else { throw Failure.invalid }
         var request = URLRequest(url: url)
-        if case .view(_, let poll) = endpoint {
+        if case .view(_, let poll, let revision) = endpoint {
             request.setValue("0.6", forHTTPHeaderField: "JOTL-Accept")
             if poll { request.setValue("1", forHTTPHeaderField: "JotWire-Poll") }
+            if let revision { request.setValue(revision, forHTTPHeaderField: "JotWire-Layout") }
         }
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body {
@@ -105,7 +106,8 @@ private final class WireHTTP: Sendable {
         if http.statusCode == 204 { return .null }
         let limit: Int
         if case .view = endpoint {
-            guard http.statusCode == 200, http.value(forHTTPHeaderField: "JOTL-Version") == "0.6" else {
+            guard http.statusCode == 409 || (http.statusCode == 200 &&
+                http.value(forHTTPHeaderField: "JOTL-Version") == "0.6") else {
                 throw Failure.invalid
             }
             limit = 512 * 1024
@@ -121,6 +123,10 @@ private final class WireHTTP: Sendable {
         try Task.checkCancellation()
         let payload = try JSONDecoder().decode(JotValue.self, from: data)
         if http.statusCode == 200 { return payload }
+        if case .view(_, _, .some) = endpoint, http.statusCode == 409,
+           payload["code"] == .string("layout-expired") {
+            throw JotRemoteSession.VersionExpired()
+        }
         if ["commit","receipt"].contains(endpoint.path), [400,403,404,409,422,507].contains(http.statusCode),
            !payload["code"].text.isEmpty, !payload["message"].text.isEmpty {
             return .object(["error": payload])
@@ -279,10 +285,10 @@ final class JotWireClient {
         token = issued
         event = identity
         if let policy = config.serverViews, reply["serverViews"] == .int(1) {
-            remote = JotRemoteSession(policy: policy) { [weak self] query, body, poll in
+            remote = JotRemoteSession(policy: policy) { [weak self] query, body, poll, revision in
                 guard let self, self.token == issued, !self.paused else { throw CancellationError() }
                 do {
-                    return try await self.call(.view(query: query, poll: poll), body)
+                    return try await self.call(.view(query: query, poll: poll, revision: revision), body)
                 } catch WireHTTP.Failure.expired {
                     if self.token == issued { self.expire() }
                     throw CancellationError()
@@ -454,7 +460,7 @@ final class JotWireClient {
         // Passive watch traffic never extends authorization, even if there
         // are new changes from another organizer.
         if case .snapshot(after: .some) = endpoint { return reply }
-        if case .view(_, true) = endpoint { return reply }
+        if case .view(_, true, _) = endpoint { return reply }
         refreshDeadline(since: start)
         return reply
     }

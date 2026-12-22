@@ -3,8 +3,28 @@ use serde_json::json;
 use std::os::unix::fs::symlink;
 
 impl Fixture {
-    async fn api(&self, path: &str, token: &str, data: Option<Value>, status: u16) -> Value {
+    pub(super) async fn api(
+        &self,
+        path: &str,
+        token: &str,
+        data: Option<Value>,
+        status: u16,
+    ) -> Value {
+        self.api_pinned(path, token, data, status, &[]).await
+    }
+
+    pub(super) async fn api_pinned(
+        &self,
+        path: &str,
+        token: &str,
+        data: Option<Value>,
+        status: u16,
+        pins: &[&str],
+    ) -> Value {
         let mut request = Request::builder().uri(path).header("host", HOST);
+        for pin in pins {
+            request = request.header("JotWire-Layout", *pin);
+        }
         if !token.is_empty() {
             request = request.header("authorization", format!("Bearer {token}"));
         }
@@ -44,7 +64,7 @@ impl Fixture {
         reply
     }
 
-    async fn bearer(&self, account: &str) -> String {
+    pub(super) async fn bearer(&self, account: &str) -> String {
         let mut body = json!({"account":account});
         if self.origin.starts_with("https://") {
             body["password"] = json!("example test passphrase");
@@ -55,7 +75,7 @@ impl Fixture {
     }
 }
 
-fn action(op: &str, id: u32, version: u32, fields: Value) -> Value {
+pub(super) fn action(op: &str, id: u32, version: u32, fields: Value) -> Value {
     json!({"path":format!("/desk/{op}"), "id":id,"version":version,
         "fields":fields,"request":random_id().unwrap()})
 }

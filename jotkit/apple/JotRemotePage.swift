@@ -9,6 +9,13 @@ struct JotRemotePage: Equatable, Sendable {
     let path, revision: String
     private static let invalid = JotFailure.invalidResponse
 
+    static func revision(_ raw: JotValue) throws -> String {
+        guard case .string(let text) = raw, text.utf8.count == 64,
+              text.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+        else { throw invalid }
+        return text
+    }
+
     static func query(_ path: String, root: String) throws -> String {
         if path == root { return "" }
         guard path.hasPrefix(root + "?"), path.utf8.count <= 512 else { throw invalid }
@@ -26,8 +33,6 @@ struct JotRemotePage: Equatable, Sendable {
     init(_ raw: JotValue, policy: Policy) throws {
         let invalid = Self.invalid
         guard raw["version"] == .int(1), case .string(let path) = raw["path"],
-              case .string(let revision) = raw["revision"], revision.utf8.count == 64,
-              revision.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
               raw["document"]["jotl"] == .string("0.6"),
               case .array(let items) = raw["document"]["children"], !items.isEmpty,
               case .object(let styles) = raw["styles"], styles.count <= 128 else { throw invalid }
@@ -121,7 +126,7 @@ struct JotRemotePage: Equatable, Sendable {
         try validate(items, depth: 0, inForm: false, inline: false)
         document = raw["document"]
         self.styles = raw["styles"]
-        self.revision = revision
+        self.revision = try Self.revision(raw["revision"])
         self.path = path
     }
 }
@@ -131,7 +136,9 @@ struct JotRemotePage: Equatable, Sendable {
 @MainActor @Observable
 final class JotRemoteSession {
     typealias Policy = JotRemotePage.Policy
-    typealias Fetch = @MainActor (String, JotValue?, Bool) async throws -> JotValue
+    typealias Fetch = @MainActor (String, JotValue?, Bool, String?) async throws -> JotValue
+    struct VersionExpired: Error {}
+    enum Update: Equatable { case version(String), required }
     let policy: Policy
     private let fetch: Fetch
     private(set) var page: JotRemotePage?
@@ -140,6 +147,24 @@ final class JotRemoteSession {
     private(set) var issue = ""
     private(set) var epoch = 0
     private(set) var retryBody: JotValue?
+    // Keep availability separate from the page so a notice never remounts
+    // a view, changes its scroll position, or invalidates a focused field.
+    private(set) var update: Update?
+    private var dismissed: Update?
+    var toast: Update? {
+        guard !dirty, !hold, retryBody == nil, update != dismissed else { return nil }
+        return update
+    }
+
+    func dismiss(_ notice: Update) {
+        if update == notice { dismissed = notice }
+    }
+
+    func applyUpdate(_ offer: Update, discard: Bool = false) async {
+        guard offer == update, (discard || !dirty), retryBody == nil else { return }
+        await load(applying: true)
+    }
+
     private var generation = 0
     private var stopped = false
     private var hold = false
@@ -156,6 +181,8 @@ final class JotRemoteSession {
         stopped = true
         generation += 1
         page = nil
+        update = nil
+        dismissed = nil
         retryBody = nil
         history.removeAll()
     }
@@ -180,9 +207,11 @@ final class JotRemoteSession {
         await load(previous, back: true)
     }
 
-    func load(_ path: String? = nil, poll: Bool = false, back: Bool = false, body: JotValue? = nil) async {
+    func load(_ path: String? = nil, poll: Bool = false, back: Bool = false, body: JotValue? = nil,
+              applying: Bool = false) async {
         guard !stopped, !busy, !poll || (!dirty && !hold && page != nil),
               retryBody == nil || retryBody == body else { return }
+        let pinned = policy.updates == .notify && !applying ? page?.revision : nil
         generation += 1
         let attempt = generation
         if !poll { busy = true }
@@ -190,10 +219,28 @@ final class JotRemoteSession {
         do {
             let query = try JotRemotePage.query(body == nil ? (path ?? page?.path ?? policy.root) : policy.root,
                                                 root: policy.root)
-            let raw = try await fetch(query, body, poll)
+            let raw = try await fetch(query, body, poll, pinned)
             guard attempt == generation, !stopped, !Task.isCancelled else { return }
             let fresh = try JotRemotePage(raw, policy: policy)
-            if poll && page?.path != fresh.path { throw JotFailure.invalidResponse }
+            if (poll || applying) && page?.path != fresh.path { throw JotFailure.invalidResponse }
+            if let pinned, fresh.revision != pinned {
+                // A previous server may ignore the request header. Never
+                // install a different revision without an explicit choice.
+                update = .version(fresh.revision)
+                issue = poll ? "" : "Update to continue on this server."
+                return
+            }
+            if policy.updates == .notify {
+                let offered = try raw.object["availableRevision"].map(JotRemotePage.revision)
+                if applying, case .version(let expected) = update,
+                   fresh.revision != expected && fresh.revision != page?.revision {
+                    // The release changed while the toast was on screen.
+                    update = .version(fresh.revision)
+                    return
+                }
+                update = offered.flatMap { $0 == fresh.revision ? nil : .version($0) }
+                if update != dismissed { dismissed = nil }
+            }
             issue = ""
             retryBody = nil
             if poll && page == fresh { return }
@@ -208,6 +255,12 @@ final class JotRemoteSession {
             dirty = raw["keepInput"] == .bool(true)
             epoch += 1
             page = fresh
+        } catch is VersionExpired {
+            guard attempt == generation, !stopped else { return }
+            // This response precedes dispatch. No submission was accepted.
+            update = .required
+            retryBody = nil
+            issue = poll ? "" : "This version is no longer available. Update to continue."
         } catch {
             guard attempt == generation, !stopped else { return }
             if let body {
