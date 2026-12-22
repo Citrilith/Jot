@@ -7,8 +7,8 @@ struct JotWireApp: App {
     }
 }
 
-// Additional services come only from the signed app bundle. Switching
-// before sign-in starts a fresh client and clears account and password fields.
+// Additional services come only from the signed app bundle. The unique
+// storage key identifies one client per event within this window.
 private struct BundledEvent: Decodable {
     let config: JotWireConfiguration
     let navigation: JotNavigation?
@@ -36,28 +36,39 @@ private struct JotWireRoot: View {
     @Environment(\.scenePhase) private var phase
     @State private var events: [BundledEvent] = []
     @State private var faces: [String:JotTypefaces] = [:]
+    @State private var clients: [String:JotWireClient] = [:]
     @State private var client: JotWireClient?
     @State private var navigation: JotNavigation?
     @State private var failed = false
+    @State private var switchFailed = false
 
-    private func select(_ event: BundledEvent, remember: Bool) {
-        guard client?.screen == nil, client?.joining != true else { return }
+    private func select(_ event: BundledEvent, from source: JotWireClient? = nil) {
+        let key = event.config.storage
+        guard client === source, source?.config.storage != key, source?.canSwitchEvent != false else { return }
         do {
-            if client?.config.storage != event.config.storage {
-                client = try JotWireClient(config: event.config)
-                navigation = event.navigation
-            }
+            // Resolve the destination before suspending a working event.
+            let next = try clients[key] ?? JotWireClient(config: event.config)
+            guard source?.suspendForEventSwitch() != false else { return }
+            next.prepareForDisplay()
+            clients[key] = next
+            navigation = event.navigation
+            client = next
             // Only remember a signed catalog key. Sign-ins are scoped separately.
-            if remember { UserDefaults.standard.set(event.config.storage, forKey: Self.lastEventKey) }
+            if source != nil { UserDefaults.standard.set(key, forKey: Self.lastEventKey) }
             failed = false
-        } catch { failed = true; client = nil }
+        } catch {
+            if client == nil { failed = true }
+            else { switchFailed = true }
+        }
     }
 
     var body: some View {
         Group {
             if let client {
                 if let screen = client.screen {
-                    JotWireWorkspace(client: client, screen: screen, navigation: navigation)
+                    JotWireWorkspace(client: client, screen: screen, navigation: navigation, events: events) { event in
+                        if client.screen === screen { select(event, from: client) }
+                    }
                         .safeAreaInset(edge: .bottom, spacing: 0) {
                             if client.rememberUnavailable {
                                 TemporarySignInNotice()
@@ -67,7 +78,7 @@ private struct JotWireRoot: View {
                         .id(ObjectIdentifier(screen))
                 } else {
                     JotWireProfiles(client: client, events: events, faces: faces) { event in
-                        select(event, remember: true)
+                        if client.screen == nil { select(event, from: client) }
                     }.id(client.config.storage)
                 }
             } else if failed {
@@ -87,12 +98,20 @@ private struct JotWireRoot: View {
                 })
                 let preferred = UserDefaults.standard.string(forKey: Self.lastEventKey)
                 let initial = catalog.first { $0.config.storage == preferred } ?? catalog[0]
-                select(initial, remember: false)
+                select(initial)
             } catch { failed = true }
         }
         .onChange(of: phase == .active ? client.map(ObjectIdentifier.init) : nil, initial: true) { _, active in
             guard let active, let client, ObjectIdentifier(client) == active else { return }
-            Task { await client.restore() }
+            Task {
+                guard self.client === client else { return }
+                await client.activateEvent()
+            }
+        }
+        .alert("Couldn’t switch events", isPresented: $switchFailed) {
+            Button("OK") {}
+        } message: {
+            Text("Your current event is still open. Check the app’s event settings.")
         }
     }
 }
@@ -385,6 +404,8 @@ private struct JotWireWorkspace: View {
     let client: JotWireClient
     let screen: JotSession
     let navigation: JotNavigation?
+    let events: [BundledEvent]
+    let choose: (BundledEvent) -> Void
     @State private var confirmRemoval = false
     @State private var editingOffline = false
 
@@ -400,7 +421,7 @@ private struct JotWireWorkspace: View {
                 if client.screen === screen { client.pause() }
             } : nil, signOut: {
                 if client.screen === screen { client.signOut() }
-            })
+            }, eventMenu: { eventMenu })
             .sheet(isPresented: Binding(get: { editing }, set: { value in
                 if value || canFinish { editingOffline = value }
             })) {
@@ -421,14 +442,35 @@ private struct JotWireWorkspace: View {
         }
     }
 
+    @ViewBuilder private var eventMenu: some View {
+        if events.count > 1 {
+            Section("Switch event") {
+                ForEach(events, id: \.config.storage) { event in
+                    let current = event.config.storage == client.config.storage
+                    Button {
+                        choose(event)
+                    } label: {
+                        Label(event.config.title, systemImage: current ? "checkmark" : event.config.symbol)
+                    }
+                    .accessibilityIdentifier("switch." + event.config.storage)
+                    .disabled(current || !client.canSwitchEvent || confirmRemoval)
+                }
+            }
+        }
+    }
+
     private var bundled: some View {
         VStack(spacing: 0) {
             Group {
                 if let navigation {
                     JotNavigationHost(session: screen, navigation: navigation) {
+                        eventMenu
                         Section(client.name) { signOut }
                     }
                 } else {
+                    if events.count > 1 {
+                        Menu("Switch event", systemImage: "calendar") { eventMenu }
+                    }
                     signOut
                     JotScreen(session: screen)
                 }

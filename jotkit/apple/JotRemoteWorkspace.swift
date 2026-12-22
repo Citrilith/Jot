@@ -2,13 +2,14 @@ import SwiftUI
 
 /// Host chrome stays reachable even when the service is unavailable.
 /// The bundled JotScript app continues to own the existing offline queue.
-struct JotRemoteWorkspace: View {
+struct JotRemoteWorkspace<EventMenu: View>: View {
     let session: JotRemoteSession
     let navigation: JotNavigation?
     let account: String
     let editingOffline: Bool
     let workOffline: (() -> Void)?
     let signOut: () -> Void
+    @ViewBuilder var eventMenu: () -> EventMenu
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -104,6 +105,7 @@ struct JotRemoteWorkspace: View {
                     ForEach(links, id: \.item.part) { command($0, epoch: epoch) }
                 }
             }
+            eventMenu().disabled(returning != nil || pending != nil || editingOffline)
             Section(account) {
                 Button("Reload", systemImage: "arrow.clockwise") {
                     leaving { Task { await session.load() } }
@@ -132,7 +134,7 @@ struct JotRemoteWorkspace: View {
         let page = active ? session.page : nil
         let chrome = RemoteNavigation(page, navigation: navigation, root: session.policy.root, nested: id != nil)
         let blocked = id != nil && active && (session.dirty || session.busy || session.retryBody != nil)
-        return RemoteLevel(page: page, epoch: epoch, presentation: session.presentation, chrome: chrome, active: active,
+        return RemoteLevel(page: page, epoch: epoch, presentation: session.presentation, form: session.form, chrome: chrome, active: active,
             navigate: { path in
                 if session.epoch == epoch { navigate(path, replace: chrome.selections.contains(path)) }
             },
@@ -224,6 +226,7 @@ struct JotRemoteWorkspace: View {
                 await session.load(poll: session.page != nil)
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    guard !Task.isCancelled else { return }
                     await session.load(poll: true)
                 }
             }
@@ -314,6 +317,7 @@ private struct RemoteLevel: View {
     let page: JotRemotePage?
     let epoch: Int
     let presentation: Int
+    let form: JotRemoteForm
     let chrome: RemoteNavigation
     let active: Bool
     let navigate: (String) -> Void
@@ -326,7 +330,7 @@ private struct RemoteLevel: View {
         Group {
             if let page {
                 JotRemoteView(page: page, navigate: navigate, submit: submit, dirty: dirty,
-                              replacing: chrome.replacing, pickers: chrome.pickers)
+                              replacing: chrome.replacing, pickers: chrome.pickers, formState: form)
                     .id(presentation)
             } else if !active, let preview {
                 JotRemoteView(page: preview, navigate: { _ in }, submit: { _,_,_,_ in }, dirty: { _ in },

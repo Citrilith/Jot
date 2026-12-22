@@ -272,6 +272,25 @@ struct JotRemoteTabs: Equatable, Sendable {
     }
 }
 
+struct JotRemoteDrafts {
+    var edits: [String: String] = [:]
+}
+
+/// Kept in memory only, scoped to one signed-in document. A remounted
+/// workspace can resume editing without sharing inputs with another event.
+@MainActor @Observable
+final class JotRemoteForm {
+    var drafts = JotRemoteDrafts()
+    var errors: [String: String] = [:]
+
+    init(resuming previous: JotRemoteForm? = nil) {
+        if let previous {
+            drafts = previous.drafts
+            errors = previous.errors
+        }
+    }
+}
+
 /// One controller per sign-in. Never persist a guest list, bearer credential
 /// or submitted form here. A dropped POST reply can be retried verbatim.
 @MainActor @Observable
@@ -291,6 +310,7 @@ final class JotRemoteSession {
     private(set) var navigationPath: [String] = []
     private(set) var activeTab: String?
     private(set) var presentation = 0
+    private(set) var form = JotRemoteForm()
     private(set) var busy = false
     private(set) var issue = ""
     private(set) var epoch = 0
@@ -315,6 +335,7 @@ final class JotRemoteSession {
 
     private var generation = 0
     private var stopped = false
+    private var suspended = false
     private var hold = false
     var dirty = false {
         didSet { if dirty { generation += 1 } }
@@ -326,9 +347,35 @@ final class JotRemoteSession {
         self.fetch = fetch
     }
 
+    func suspendForEventSwitch() {
+        suspended = true
+        generation += 1
+        epoch += 1
+        // Private search results can't be refreshed by GET. Reopen at
+        // the authorized root, except when retaining a live form edit.
+        if hold && !dirty {
+            clearPage()
+        } else {
+            // A keyboard callback can arrive after the old view disappears.
+            // Detach those bindings from the returning workspace.
+            form = JotRemoteForm(resuming: form)
+        }
+    }
+
+    func resumeAfterEventSwitch() {
+        suspended = false
+    }
+
     func retire() {
         stopped = true
         generation += 1
+        clearPage()
+    }
+
+    private func clearPage() {
+        form = JotRemoteForm()
+        hold = false
+        dirty = false
         page = nil
         update = nil
         dismissed = nil
@@ -361,7 +408,7 @@ final class JotRemoteSession {
 
     func load(_ path: String? = nil, poll: Bool = false, returningTo: Int? = nil, body: JotValue? = nil,
               applying: Bool = false, replace: Bool = false) async {
-        guard !stopped, !busy, !poll || (!dirty && !hold && page != nil),
+        guard !stopped, !suspended, !busy, !poll || (!dirty && !hold && page != nil),
               retryBody == nil || retryBody == body else { return }
         let pinned = policy.updates == .notify && !applying ? page?.revision : nil
         generation += 1
@@ -437,6 +484,7 @@ final class JotRemoteSession {
                 (!inlineChange && (fresh.containsFields || page?.containsFields == true)) ||
                 page?.atlas?.asset != fresh.atlas?.asset {
                 presentation += 1
+                form = JotRemoteForm()
             }
             // Don't let a background refresh erase returned draft values
             // or the result of a private search that cannot be replayed by GET.

@@ -40,6 +40,7 @@ private final class Authority: URLProtocol, @unchecked Sendable {
     static let session = String(repeating: "c", count: 48)
     static let secret = String(repeating: "d", count: 48)
     static let fresh = String(repeating: "e", count: 48)
+    static let studio = String(repeating: "f", count: 48)
     static let password = "fixture only"
     static let owner = JotValue.object(["sessionId": .string(session), "account": .string("desk"), "event": .string(event)])
     struct Plan: Sendable {
@@ -53,6 +54,9 @@ private final class Authority: URLProtocol, @unchecked Sendable {
         var status = 200
         var delayed = false
         var offlineLogout = false
+        var holdPoll = false
+        var logins = 0, snapshots = 0, polls = 0, stoppedPolls = 0, commits = 0
+        var views = 0
         var resumes = 0, logouts = 0, forgets = 0
     }
     static let plan = OSAllocatedUnfairLock(initialState: Plan())
@@ -77,20 +81,28 @@ private final class Authority: URLProtocol, @unchecked Sendable {
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func stopLoading() {}
+    override func stopLoading() {
+        if request.url?.host == "fieldday.test", request.url?.query != nil {
+            Self.plan.withLock { $0.stoppedPolls += 1 }
+        }
+    }
     override func startLoading() {
         let url = request.url!, path = url.path
-        precondition(url.scheme == "https" && url.host == "fieldday.test")
+        let studio = url.host == "studio.test"
+        let id = studio ? "studio" : "desk"
+        precondition(url.scheme == "https" && (studio || url.host == "fieldday.test"))
         precondition(request.value(forHTTPHeaderField: "Cookie") == nil)
         let auth = request.value(forHTTPHeaderField: "Authorization")
         let plan = Self.state
         let wantsHeader = path.hasPrefix("/session/") || (path == "/login" && plan.remember)
         precondition(request.value(forHTTPHeaderField: "X-JotWire-Session") == (wantsHeader ? "native-v1" : nil))
-        precondition(request.httpMethod == (path == "/snapshot" ? "GET" : "POST"))
+        let read = path == "/snapshot" || (path == "/view" && request.httpBody == nil && request.httpBodyStream == nil)
+        precondition(request.httpMethod == (read ? "GET" : "POST"))
         precondition(url.query == nil || (path == "/snapshot" && url.query == "after=1"))
         switch path {
         case "/login":
-            precondition(auth == nil && body() == .object(["account": .string("desk"), "password": .string(Self.password)]))
+            precondition(auth == nil && body() == .object(["account": .string(id), "password": .string(Self.password)]))
+            Self.plan.withLock { $0.logins += 1 }
         case "/session/resume", "/session/forget":
             precondition(auth == "Bearer " + Self.secret && body() == Self.owner)
             if path == "/session/forget" {
@@ -98,17 +110,44 @@ private final class Authority: URLProtocol, @unchecked Sendable {
                 return send(plan.offlineLogout ? 0 : 204)
             }
             Self.plan.withLock { $0.resumes += 1 }
-        case "/logout", "/snapshot":
-            let expected = (plan.resumes == 0 || path == "/logout") ? Self.access : Self.fresh
+        case "/view":
+            precondition(auth == "Bearer " + Self.access && !studio)
+            Self.plan.withLock { $0.views += 1 }
+            if !read && plan.views == 1 {
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { self.send(503) }
+                return
+            }
+            return send(200, .object(["path": .string("/desk"), "version": .int(1),
+                "revision": .string(String(repeating: "a", count: 64)), "styles": .object([:]),
+                "document": .object(["jotl": .string("0.6"), "children": .array([
+                    .object(["tag": .string("heading"), "variant": .string("1"), "content": .array([.string("Today")])])
+                ])])]))
+        case "/logout", "/snapshot", "/commit":
+            let expected = studio ? Self.studio : (plan.resumes == 0 || path == "/logout") ? Self.access : Self.fresh
             precondition(auth == "Bearer " + expected || (path == "/logout" && auth == "Bearer " + Self.fresh))
+            if path == "/commit" {
+                precondition(!studio)
+                Self.plan.withLock { $0.commits += 1 }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) {
+                    self.send(409, .object(["code": .string("conflict"), "message": .string("Review your draft.")]))
+                }
+                return
+            }
             if path == "/logout" {
                 precondition(body() == .object([:]))
                 Self.plan.withLock { $0.logouts += 1 }
                 return send(plan.offlineLogout ? 0 : 204)
             }
-            if url.query != nil { return send(204) }
+            if url.query != nil {
+                if !studio {
+                    Self.plan.withLock { $0.polls += 1 }
+                    if plan.holdPoll { return }
+                }
+                return send(204)
+            }
+            Self.plan.withLock { $0.snapshots += 1 }
             return send(200, .object(["cursor": .int(1), "value": .object([
-                "id": .string("desk"), "name": .string("Organizer"), "organizer": .bool(true), "tickets": .array([]),
+                "id": .string(id), "name": .string("Organizer"), "organizer": .bool(true), "tickets": .array([]),
                 "events": .array([.object([
                     "id": .int(1), "title": .string("Event"), "kind": .string("Outdoors"), "place": .string("Park"),
                     "seats": .int(12), "open": .bool(true), "version": .int(1), "taken": .int(0),
@@ -125,7 +164,7 @@ private final class Authority: URLProtocol, @unchecked Sendable {
         let status = login ? plan.loginStatus : plan.status
         if status != 200 { return send(status, .object(["message": .string(Self.secret)])) }
         var reply: [String: JotValue] = [
-            "token": .string(login ? Self.access : Self.fresh), "id": .string("desk"),
+            "token": .string(studio ? Self.studio : login ? Self.access : Self.fresh), "id": .string(id),
             "event": .string(Self.event), "organizer": .bool(true),
             "expiresInSeconds": .int(43200), "idleSeconds": .int(login ? plan.idle : 1800)
         ]
@@ -142,8 +181,9 @@ private final class Authority: URLProtocol, @unchecked Sendable {
 
     private func send(_ code: Int, _ value: JotValue? = nil) {
         if code == 0 { return client!.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
-        let response = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil,
-                                       headerFields: ["Content-Type": "application/json"])!
+        var headers = ["Content-Type": "application/json"]
+        if request.url?.path == "/view" { headers["JOTL-Version"] = "0.6" }
+        let response = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         if let value { client?.urlProtocol(self, didLoad: try! JSONEncoder().encode(value)) }
         client?.urlProtocolDidFinishLoading(self)
@@ -174,6 +214,8 @@ private enum NativeSessions {
         func client(host: String = "fieldday.test", storage: String = "fieldday") throws -> JotWireClient {
             var fields = fixture.object
             fields["title"] = .string("CitrusCon")
+            fields["serverViews"] = .object(["root": .string("/desk"), "actions": .array([.string("book")]),
+                                              "inputs": .array([.string("name")])])
             fields["origin"] = .string("https://" + host)
             fields["transport"] = .string("https-v1")
             fields["storage"] = .string(storage)
@@ -242,6 +284,82 @@ private enum NativeSessions {
         await vault.check(saved: false)
         print("PASS  Legacy and opt-out stay transient. Invalid grants, failed and interrupted saves fail closed.")
 
+        Authority.reset(.init(remember: false, holdPoll: true))
+        let first = try await signIn(remember: false)
+        try await settle { first.connected && Authority.state.polls == 1 }
+        let retained = first.screen!
+        let organize = retained.navigationButton("organize")!
+        precondition(first.canSwitchEvent && first.suspendForEventSwitch())
+        try await settle { Authority.state.stoppedPolls > 0 }
+        precondition(!retained.press(organize))
+        first.resume()
+        first.signOut()
+        let second = try client(host: "studio.test", storage: "second")
+        await second.join("studio", password: Authority.password)
+        try await settle { second.connected }
+        try await Task.sleep(for: .milliseconds(550))
+        precondition(second.account == "studio" && first.account == "desk" && first.screen !== second.screen)
+        precondition(Authority.state.logouts == 0 && Authority.state.polls == 1 && Authority.state.snapshots == 2)
+        precondition(second.suspendForEventSwitch())
+        Authority.plan.withLock { $0.holdPoll = false }
+        first.prepareForDisplay()
+        precondition(first.screen === retained && first.account == "desk")
+        await first.activateEvent()
+        try await settle { Authority.state.polls == 2 }
+        precondition(Authority.state.logins == 2 && Authority.state.snapshots == 2 && Authority.state.resumes == 0)
+        precondition(retained.press(organize))
+        precondition(retained.press(retained.navigationButton("editSession")!))
+        let venue = retained.root.first { $0.attrs["name"].text == "venue" }!
+        precondition(retained.edit(venue.id, value: .string("Terrace"), fromTextField: true))
+        precondition(retained.press(retained.navigationButton("publish")!))
+        precondition(first.group?.pendingWrites.isEmpty == false && !first.suspendForEventSwitch())
+        try await settle { first.sending && Authority.state.commits == 1 }
+        precondition(!first.canSwitchEvent && !first.suspendForEventSwitch())
+        try await settle { !first.sending && first.canSwitchEvent }
+        first.signOut()
+        await second.activateEvent()
+        precondition(second.account == "studio" && !second.hasWork)
+        second.signOut()
+        try await settle { Authority.state.logouts == 2 }
+        print("PASS  Switching cancels polling and freezes input. Independent one-time logins retain their own screen. Pending and active writes block switching.")
+
+        Authority.reset(.init(remember: false, loginFields: ["serverViews": .int(1)]))
+        let online = try await signIn(remember: false)
+        try await settle { online.connected }
+        let remote = online.remote!
+        await remote.load()
+        precondition(remote.page != nil)
+        let posting = Task { await remote.submit(path: "/desk/book", id: 1, version: 0, fields: ["name":"Desk"]) }
+        try await settle { remote.busy && Authority.state.views == 2 }
+        precondition(!online.suspendForEventSwitch())
+        await posting.value
+        precondition(remote.retryBody != nil && !online.suspendForEventSwitch())
+        await remote.retry()
+        precondition(remote.retryBody == nil && online.suspendForEventSwitch())
+        await remote.load()
+        await remote.submit(path: "/desk/book", id: 1, version: 0, fields: ["name":"Stale"])
+        precondition(Authority.state.views == 3 && remote.retryBody == nil)
+        await online.activateEvent()
+        await remote.load(poll: true)
+        precondition(online.remote === remote && Authority.state.views == 4)
+        online.signOut()
+        try await settle { Authority.state.logouts == 1 }
+        print("PASS  A busy or unconfirmed remote submission blocks switching. Inactive event requests do not dispatch.")
+
+        Authority.reset()
+        let stale = try await signIn()
+        try await settle { stale.connected }
+        precondition(stale.suspendForEventSwitch())
+        let sibling = try client()
+        sibling.forget()
+        stale.prepareForDisplay()
+        precondition(stale.screen == nil && stale.account.isEmpty && !stale.canRestore)
+        await stale.activateEvent()
+        try await settle { Authority.state.logouts == 1 && Authority.state.forgets == 1 }
+        precondition(Authority.state.resumes == 0)
+        await vault.check(saved: false)
+        print("PASS  A removed sign-in is retired synchronously before the cached event can reappear.")
+
         Authority.reset(.init(idle: 1))
         let original = try await signIn()
         try await settle { original.connected }
@@ -252,6 +370,14 @@ private enum NativeSessions {
         let field = screen.root.first { $0.attrs["name"].text == "venue" }!
         precondition(screen.edit(field.id, value: .string("Grove"), fromTextField: true))
         precondition(original.hasWork)
+        precondition(original.suspendForEventSwitch())
+        precondition(!screen.edit(field.id, value: .string("Stale edit"), fromTextField: true))
+        original.resume()
+        original.forget()
+        await original.activateEvent()
+        precondition(original.paused && original.screen === screen && original.hasWork)
+        precondition(Authority.state.logins == 1 && Authority.state.resumes == 0 && Authority.state.forgets == 0)
+        precondition(original.suspendForEventSwitch())
         try await settle { original.group == nil && Authority.state.logouts == 1 }
         precondition(original.canRestore && Authority.state.resumes == 0)
         precondition(!original.rememberUnavailable)
@@ -264,8 +390,10 @@ private enum NativeSessions {
         precondition(!other.canRestore && !neighbor.canRestore && Authority.state.resumes == 0)
         print("PASS  Idle expiry locks the workspace. Only an opaque ID reaches defaults, scoped by service and storage.")
 
-        let reopened = try client()
         await vault.lock(true)
+        await original.activateEvent()
+        precondition(original.group == nil && original.canRestore && Authority.state.resumes == 0)
+        let reopened = try client()
         await reopened.restore()
         precondition(reopened.group == nil && reopened.canRestore && Authority.state.resumes == 0)
         await vault.lock(false)
@@ -288,6 +416,7 @@ private enum NativeSessions {
         let request = Task { await reopened.restore() }
         try await settle { Authority.state.resumes == 1 }
         await reopened.restore()
+        precondition(!reopened.suspendForEventSwitch())
         precondition(reopened.joining && reopened.group == nil && !reopened.hasWork)
         precondition(reopened.account.isEmpty && reopened.event.isEmpty)
         await request.value

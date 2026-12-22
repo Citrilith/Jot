@@ -832,6 +832,8 @@ final class JotSessionGroup {
     @ObservationIgnored var onResponse: ((JotValue, JotValue) -> Void)?
     @ObservationIgnored private var wireHandlers: [String: [String: (JotWireIntent) -> Void]] = [:]
     let screens: [String: JotSession]
+    // A parked workspace keeps its model, but no longer accepts UI input.
+    var inputSuspended = false
     private(set) var sessionActive: Bool
     private(set) var revision: Int
     private(set) var message: String?
@@ -957,7 +959,7 @@ final class JotSessionGroup {
     }
 
     fileprivate func send(key: String, op: String, args: [String: JotValue]) -> Bool {
-        guard let screen = screens[key] else { return false }
+        guard !inputSuspended, let screen = screens[key] else { return false }
         if op == "session" { return changeSession(active: args["active"] == .bool(true)) }
         var request = args
         request["op"] = .string(op)

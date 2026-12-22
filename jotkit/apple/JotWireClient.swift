@@ -253,6 +253,10 @@ final class JotWireClient {
     @ObservationIgnored private var idleSeconds = 0
     private var store: JotWireStore?
     @ObservationIgnored private var worker: Task<Void, Never>?
+    @ObservationIgnored private var suspended = false
+    @ObservationIgnored private var activation = UUID()
+    @ObservationIgnored private var failures = 0
+    @ObservationIgnored private var retryAfter: ContinuousClock.Instant?
     @ObservationIgnored private var lastProps: [String: JotValue] = [:]
     @ObservationIgnored private var lastStatus: JotWireStatus?
     @ObservationIgnored private var syncIssue = ""
@@ -330,7 +334,8 @@ final class JotWireClient {
     }
 
     func join(_ id: String, password: String? = nil, offline: Bool = false, remember: Bool = false) async {
-        guard !joining, group == nil, !canRestore, config.accounts.contains(where: { $0.id == id }) else { return }
+        guard !suspended, !joining, group == nil, !canRestore,
+              config.accounts.contains(where: { $0.id == id }) else { return }
         if config.requiresPassword {
             guard !offline, let password, !password.isEmpty, password.unicodeScalars.count <= 128 else {
                 notice = "Enter your password to sign in."
@@ -369,9 +374,58 @@ final class JotWireClient {
         }
     }
 
+    var canSwitchEvent: Bool {
+        !joining && !sending && group?.pendingWrites.isEmpty != false &&
+            remote?.busy != true && remote?.retryBody == nil
+    }
+
+    // Switching events is separate from the organizer's Work Offline choice.
+    // Keep the same group, editor, outbox, expiry timer and retry deadline.
+    @discardableResult
+    func suspendForEventSwitch() -> Bool {
+        guard canSwitchEvent else { return false }
+        suspended = true
+        activation = UUID()
+        group?.inputSuspended = true
+        remote?.suspendForEventSwitch()
+        worker?.cancel()
+        worker = nil
+        return true
+    }
+
+    // Run synchronously before assigning a cached client to the visible view.
+    // The expiry task may still be waiting for the main actor after sleep.
+    func prepareForDisplay() {
+        if let sessionID, defaults.string(forKey: service) != sessionID {
+            self.sessionID = nil
+            close()
+            notice = "Saved sign-in ended. Sign in again to resume saved changes."
+        } else if let idleDeadline, ContinuousClock.now >= idleDeadline {
+            expire()
+        }
+        if suspended {
+            suspended = false
+            group?.inputSuspended = false
+            remote?.resumeAfterEventSwitch()
+        }
+    }
+
+    func activateEvent() async {
+        guard !joining, !Task.isCancelled else { return }
+        prepareForDisplay()
+        if let group {
+            // Keep an existing watch conditional. A return to the event is
+            // not permission to refresh its idle deadline with a full read.
+            if worker == nil && !paused { startWorker(group) }
+        } else {
+            await restore()
+        }
+    }
+
     // Called only by launch, foreground entry or an explicit retry. Background
     // polling and idle expiry must not turn a saved grant into perpetual access.
     func restore() async {
+        guard !suspended else { return }
         if let idleDeadline, ContinuousClock.now >= idleDeadline { expire() }
         guard !joining, group == nil, let id = sessionID, !Task.isCancelled else { return }
         joining = true
@@ -414,7 +468,7 @@ final class JotWireClient {
     }
 
     func forget() {
-        guard let id = sessionID else { return }
+        guard !suspended, let id = sessionID else { return }
         sessionID = nil
         notice = ""
         if defaults.string(forKey: service) == id { defaults.removeObject(forKey: service) }
@@ -438,7 +492,7 @@ final class JotWireClient {
         guard fresh.changeSession(active:true), screen != nil else { throw JotFailure.invalidResponse }
         if organizer, let store {
             try fresh.bindWire(screen: config.screen, resource: resource) { [weak self, weak fresh, weak store] intent in
-                guard let self, let fresh, let store, self.group === fresh, self.store === store,
+                guard let self, !self.suspended, let fresh, let store, self.group === fresh, self.store === store,
                       self.organizer, fresh.sessionActive else { return }
                 self.record(intent, store: store)
             }
@@ -529,14 +583,18 @@ final class JotWireClient {
         event = identity
         if let policy = config.serverViews, reply["serverViews"] == .int(1) {
             remote = JotRemoteSession(policy: policy, image: { [weak self] id in
-                guard let self, self.token == issued, !self.paused else { throw CancellationError() }
-                return try await self.api.artwork(id, token: issued)
+                guard let self, self.token == issued, !self.paused, !self.suspended else { throw CancellationError() }
+                let generation = self.activation
+                let data = try await self.api.artwork(id, token: issued)
+                guard self.activation == generation, self.token == issued, !self.paused else { throw CancellationError() }
+                return data
             }) { [weak self] query, body, poll, revision in
-                guard let self, self.token == issued, !self.paused else { throw CancellationError() }
+                guard let self, self.token == issued, !self.paused, !self.suspended else { throw CancellationError() }
+                let generation = self.activation
                 do {
                     return try await self.call(.view(query: query, poll: poll, revision: revision), body)
                 } catch WireHTTP.Failure.expired {
-                    if self.token == issued { self.expire() }
+                    if self.activation == generation && self.token == issued { self.expire() }
                     throw CancellationError()
                 }
             }
@@ -563,7 +621,7 @@ final class JotWireClient {
     }
 
     func signOut() {
-        guard !joining, !sending, group != nil else { return }
+        guard !suspended, !joining, !sending, group != nil else { return }
         forget()
         do {
             try store?.clear()
@@ -583,6 +641,8 @@ final class JotWireClient {
         remote = nil
         worker?.cancel()
         worker = nil
+        failures = 0
+        retryAfter = nil
         expiry?.cancel()
         expiry = nil
         sessionDeadline = nil
@@ -643,7 +703,7 @@ final class JotWireClient {
     }
 
     func pause() {
-        guard !sending, group?.pendingWrites.isEmpty == true else { return }
+        guard !suspended, !sending, group?.pendingWrites.isEmpty == true else { return }
         paused = true
         worker?.cancel()
         setConnection(.offline, "Offline")
@@ -656,18 +716,27 @@ final class JotWireClient {
     }
 
     func resume() {
-        guard !sending, let group else { return }
+        guard !suspended, !sending, let group else { return }
         worker?.cancel()
         paused = false
         notice = ""
         syncIssue = ""
         setConnection(.connecting, "Connecting")
+        failures = 0
+        retryAfter = nil
+        startWorker(group)
+    }
+
+    private func startWorker(_ group: JotSessionGroup) {
         worker = Task { [weak self] in
-            var failures = 0
-            while !Task.isCancelled, let self, self.group === group {
+            if let deadline = self?.retryAfter {
+                do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            }
+            while !Task.isCancelled, let self, !self.suspended, self.group === group {
                 do {
                     if self.token == nil { try await self.login() }
                     try await self.cycle(group)
+                    guard !Task.isCancelled, self.group === group else { return }
                     failures = 0
                 } catch is CancellationError { return }
                 catch WireHTTP.Failure.expired {
@@ -695,12 +764,15 @@ final class JotWireClient {
                 if failures == 0 { delay = 450 }
                 else if let store = self.store { delay = (try? store.retryDelay(failures: failures - 1)) ?? 30000 }
                 else { delay = min(15000, 500 * (1 << failures)) } // Guests only poll.
+                retryAfter = failures == 0 ? nil : .now.advanced(by: .milliseconds(delay))
                 try? await Task.sleep(for:.milliseconds(delay))
             }
         }
     }
 
     private func call(_ endpoint: WireHTTP.Endpoint, _ body: JotValue? = nil) async throws -> JotValue {
+        guard !suspended else { throw CancellationError() }
+        let generation = activation
         let start = ContinuousClock.now
         if let idleDeadline, start >= idleDeadline { throw WireHTTP.Failure.expired }
         guard let token else { throw WireHTTP.Failure.expired }
@@ -708,7 +780,7 @@ final class JotWireClient {
         // A paused worker may already have received its HTTP response while
         // waiting to resume on the main actor. Retire it before UI or disk I/O.
         try Task.checkCancellation()
-        guard self.token == token else { throw CancellationError() }
+        guard self.token == token, activation == generation else { throw CancellationError() }
         if let idleDeadline, ContinuousClock.now >= idleDeadline { throw WireHTTP.Failure.expired }
         // Passive watch traffic never extends authorization, even if there
         // are new changes from another organizer.

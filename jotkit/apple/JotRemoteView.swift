@@ -2,9 +2,7 @@ import Foundation
 
 /// Edits belong to a document, and use the complete node path. Two forms can
 /// have fields with the same name. Only the submitted form contributes values.
-struct JotRemoteDrafts {
-    private var edits: [String: String] = [:]
-
+extension JotRemoteDrafts {
     var isDirty: Bool { !edits.isEmpty }
 
     private func initial(_ field: JotNode) -> String {
@@ -88,8 +86,7 @@ struct JotRemoteView: View {
     let dirty: (Bool) -> Void
     var replacing: Set<String> = []
     var pickers: Set<String> = []
-    @State private var drafts = JotRemoteDrafts()
-    @State private var errors: [String: String] = [:]
+    var formState = JotRemoteForm()
     @FocusState private var focus: String?
     @Environment(\.jotPalette) private var palette
     @Environment(\.colorScheme) private var scheme
@@ -100,7 +97,7 @@ struct JotRemoteView: View {
         let style = RemoteStyle(page.styles["page"])
         ScrollViewReader { proxy in
             ScrollView {
-                let context = RemoteContext(page: page, styles: page.styles, replacing: replacing, pickers: pickers, focus: $focus, errors: errors,
+                let context = RemoteContext(page: page, styles: page.styles, replacing: replacing, pickers: pickers, focus: $focus, errors: formState.errors,
                     value: value, navigate: navigate, send: { send($0, proxy: proxy) },
                     revealAtlas: {
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
@@ -131,12 +128,12 @@ struct JotRemoteView: View {
 
     private func value(_ field: JotNode) -> Binding<String> {
         Binding {
-            drafts.value(field)
+            formState.drafts.value(field)
         } set: { text in
-            let wasDirty = drafts.isDirty
-            drafts.set(text, for: field)
-            if errors[field.id] != nil { errors[field.id] = drafts.issue(field) }
-            if drafts.isDirty != wasDirty { dirty(drafts.isDirty) }
+            let wasDirty = formState.drafts.isDirty
+            formState.drafts.set(text, for: field)
+            if formState.errors[field.id] != nil { formState.errors[field.id] = formState.drafts.issue(field) }
+            if formState.drafts.isDirty != wasDirty { dirty(formState.drafts.isDirty) }
         }
     }
 
@@ -145,14 +142,14 @@ struct JotRemoteView: View {
         let args = action["args"].values
         guard !form.disabled, action["action"].text == "post", args.count == 3,
               let id = args[1].integer, let version = args[2].integer else { return }
-        errors = drafts.issues(in: form)
-        if let first = form.first({ errors[$0.id] != nil }) {
+        formState.errors = formState.drafts.issues(in: form)
+        if let first = form.first({ formState.errors[$0.id] != nil }) {
             proxy.scrollTo(first.id, anchor: .center)
             focus = first.id
             return
         }
         focus = nil
-        submit(args[0].text, id, version, drafts.values(in: form))
+        submit(args[0].text, id, version, formState.drafts.values(in: form))
     }
 }
 

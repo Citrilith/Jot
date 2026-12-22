@@ -38,6 +38,7 @@ struct NativeViews {
         try await visuals()
         try await tabNavigation()
         try await presentations()
+        await switchEvents()
         for bad in [
             make(path: "//elsewhere"), make(path: "/desk?x=1&x=2"), make(path: "/desk?next=..%2f"),
             make(version: 2), make(revision: "z"), make(theme: #"{"page":{"size":-1}}"#),
@@ -118,6 +119,55 @@ struct NativeViews {
         precondition(session.page == nil)
         await notifications()
         print("Remote screen restrictions, late responses, editing, retry and session changes passed.")
+    }
+
+    static func switchEvents() async {
+        var requests = 0
+        var delayed: CheckedContinuation<JotValue, Never>?
+        let desk = JotRemoteSession(policy: policy) { query, _, poll, _ in
+            requests += 1
+            if poll { return await withCheckedContinuation { delayed = $0 } }
+            return make(form(field), path: "/desk" + query)
+        }
+        let event = JotRemoteSession(policy: policy) { _, _, _, _ in
+            var raw = make(form(field)).object
+            raw["transient"] = .bool(true)
+            return .object(raw)
+        }
+        await desk.load()
+        await desk.load("/desk?page=edit")
+        let original = desk.page
+        let path = desk.navigationPath
+        let old = desk.form
+        old.drafts.edits["name"] = "Unsent"
+        old.errors["name"] = "Check this name"
+        desk.dirty = true
+        desk.suspendForEventSwitch()
+        old.drafts.edits["name"] = "Late input"
+        await desk.load()
+        await desk.submit(path: "/desk/book", id: 1, version: 0, fields: ["name": "Late submit"])
+        precondition(requests == 2)
+        await event.load()
+        precondition(event.form.drafts.edits.isEmpty && event.form.errors.isEmpty)
+        event.suspendForEventSwitch()
+        precondition(event.page == nil && event.navigationPath.isEmpty)
+        desk.resumeAfterEventSwitch()
+        await desk.load(poll: true)
+        precondition(requests == 2 && desk.page == original && desk.navigationPath == path)
+        precondition(desk.dirty && desk.form.drafts.edits["name"] == "Unsent")
+        precondition(desk.form.errors["name"] == "Check this name")
+        await desk.load()
+        precondition(!desk.dirty && desk.form.drafts.edits.isEmpty && desk.form.errors.isEmpty)
+        let late = Task { await desk.load(poll: true) }
+        while delayed == nil { await Task.yield() }
+        desk.suspendForEventSwitch()
+        desk.resumeAfterEventSwitch()
+        delayed?.resume(returning: make(path: "/desk?page=edit", revision: "b"))
+        await late.value
+        precondition(desk.page == original && desk.issue.isEmpty)
+        desk.form.drafts.edits["name"] = "Private"
+        desk.retire()
+        precondition(desk.form.drafts.edits.isEmpty && desk.page == nil)
     }
 
     static func presentations() async throws {

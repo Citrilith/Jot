@@ -75,6 +75,12 @@ The native host stores a separate resume credential in the unlocked device’s K
 
 Relaunching or returning to the foreground resumes an expired sign-in automatically while the grant is valid. If access expires while the app stays open, tap **Continue**. Idle polling never renews access. An offline start keeps drafts locked and offers **Retry** or **Forget saved sign-in**. Forgetting removes automatic access but keeps drafts for a later sign-in. Revocation or a changed identity requires a fresh login. **Sign out** also removes the current profile’s local work. Both actions disable local resume immediately and attempt server revocation, which needs a network connection.
 
+### Switch events on iPhone
+
+With multiple services in the signed event catalog, **Navigation menu → Switch event** lists the events and marks the current one. Sign in once per event. Switching preserves each valid workspace in memory, including its unsent form and offline mode. Background events stop polling. Finish or retry an unconfirmed submission before switching. Normal session timeouts still apply.
+
+The last selected event opens first on relaunch. Enable **Keep me signed in** separately for each service to resume after quitting. In-memory form text is lost on quit or expiration. Persisted organizer drafts follow the existing offline storage rules. Signing out of one event leaves the others signed in. A single-event app has no switcher.
+
 ### Live layouts
 
 [Native server views](SERVER-VIEWS.md) let an authenticated JotWire workspace use data-only Jot 0.6 screens. Fieldday has two layouts and an end-to-end switch test. The bundled app still handles offline work.

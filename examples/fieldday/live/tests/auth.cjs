@@ -3,6 +3,7 @@
 // For HTTPS use a disposable simulator account and the exact FIELDDAY_URL.
 const assert = require('node:assert/strict')
 const {spawn, execFileSync} = require('node:child_process')
+const {createHash} = require('node:crypto')
 const {once} = require('node:events')
 const fs = require('node:fs')
 const http = require('node:http')
@@ -12,7 +13,9 @@ const {setTimeout: sleep} = require('node:timers/promises')
 const {IPHONE: id, EVENT_QA: output} = process.env
 const persistent = process.argv.includes('--sessions')
 const citrus = persistent && process.argv.includes('--citruscon')
-const bundle = citrus ? 'dev.jotkit.citruscon.sessions' : persistent ? 'dev.jotkit.fieldday.sessions' : 'com.citrilith.fieldday'
+const switching = process.argv.includes('--switch')
+if (switching) assert.ok(persistent, 'Run --switch with sessionSimulator.py')
+const bundle = switching ? 'dev.jotkit.fieldday.events' : citrus ? 'dev.jotkit.citruscon.sessions' : persistent ? 'dev.jotkit.fieldday.sessions' : 'com.citrilith.fieldday'
 const build = process.env.FIELDDAY_BUILD || path.resolve(__dirname, '../build')
 const app = process.env.JOT_APP || path.join(build,'ios-sim-app/JotApp.app')
 const run = (cmd, args, env = {}) => execFileSync(cmd, args, {
@@ -44,12 +47,13 @@ async function until(check, label) {
 }
 
 const see = label => until(() => controls().some(n => n.AXLabel === label), label)
-async function tap(label) {
+async function tap(label, expectedID) {
   const {x,y} = await until(() => {
     const rows = controls()
     const target = rows.find(n => n.AXLabel === label && n.enabled !== false &&
-      (['Button', 'PopUpButton', 'MenuItem'].includes(n.type) || label === 'Password'))
+      (['Button', 'PopUpButton', 'MenuItem', 'Link'].includes(n.type) || label === 'Password'))
     if (!target) return
+    if (expectedID && target.AXUniqueId) assert.equal(target.AXUniqueId, expectedID)
     const f = target.frame
     const x = Math.round(f.x + f.width/2), y = Math.round(f.y + f.height/2)
     assert.ok(x > 0 && x < rows[0].frame.width && y > 0 && y < rows[0].frame.height,
@@ -99,27 +103,13 @@ async function signedOut() {
   assert.doesNotMatch(labels, /FD-\d+|@example\.test|My tickets|cancel ticket|Release this seat/i)
 }
 
-async function remote() {
-  const {origin,protocol} = new URL(process.env.FIELDDAY_URL)
-  const settings = citrus
-    ? JSON.parse(fs.readFileSync(path.join(app, 'JotEvents.json'), 'utf8'))[0].config
-    : JSON.parse(fs.readFileSync(path.join(app, 'JotWire.json'), 'utf8'))
-  assert.ok(protocol === 'https:' && settings.transport === 'https-v1' && settings.origin === origin,
-    'Build a password-required simulator app for this origin first')
-  const password = process.env.FIELDDAY_PASSWORD
-  assert.ok(password && /^[a-zA-Z0-9]{15,128}$/.test(password), 'Use an alphanumeric test password for AXe')
-  delete process.env.FIELDDAY_PASSWORD
-  // The private harness runs only with our disposable loopback app ID and CA.
-  const views = persistent && process.argv.includes('--views')
-  const guest = citrus || (views && process.argv.includes('--guest'))
-  const profile = guest ? 'Rowan, Guest' : 'Organizer, Event desk'
-  const active = citrus ? 'Inside AetherVale' : views ? 'Riverfront photo walk' : 'Work offline'
+function fixtureService(server, origin, con, views) {
   let service
   const start = async () => {
     const folder = process.env.FIELDDAY_SESSION_FIXTURE
     assert.equal(new URL(origin).hostname, '127.0.0.1')
     const file = name => path.join(folder, name)
-    service = spawn(process.env.FIELDDAY_SERVER, citrus ? [
+    service = spawn(server, con ? [
       '--port','0','--data',file('con.json'),'--phone',file('service.json')
     ] : [
       '--site', file('public'), '--data', file('event.json'), '--listen', new URL(origin).host,
@@ -128,7 +118,7 @@ async function remote() {
       ...(views ? ['--views',path.resolve(__dirname,'../views'),'--confirm-layouts'] : []),
     ], {stdio:['ignore','pipe','inherit']})
     await new Promise((resolve,reject) => {
-      const expected = citrus ? 'CitrusCon guest service listening on '+origin : origin+'/'
+      const expected = con ? 'CitrusCon guest service listening on '+origin : origin+'/'
       let output = ''
       const timeout = setTimeout(()=>reject(Error('No HTTPS service')),10000)
       timeout.unref()
@@ -147,7 +137,164 @@ async function remote() {
     if (service?.pid && service.exitCode === null && service.kill()) await once(service,'exit')
     service = null
   }
-  const launch = () => run('xcrun', ['simctl','launch','--terminate-running-process',id,bundle])
+  return {start, stop}
+}
+
+const launch = () => run('xcrun', ['simctl','launch','--terminate-running-process',id,bundle])
+async function submit(secret) {
+  await tap('Password')
+  execFileSync(process.env.AXE || 'axe', ['type','--stdin','--udid',id],
+    {input:secret,timeout:15000,stdio:['pipe','ignore','ignore']})
+  await tap('Sign in')
+}
+
+async function switchEvents() {
+  const {FIELDDAY_URL: primary, CITRUSCON_URL: secondary, FIELDDAY_SESSION_FIXTURE: root} = process.env
+  const bundled = name => JSON.parse(fs.readFileSync(path.join(app, name), 'utf8'))
+  const events = [bundled('JotWire.json'), bundled('JotEvents.json')[0].config]
+  assert.notEqual(primary, secondary)
+  for (const [event, origin] of [[events[0],primary],[events[1],secondary]]) {
+    assert.equal(event.transport, 'https-v1')
+    assert.equal(event.origin, origin)
+    assert.equal(new URL(origin).hostname, '127.0.0.1')
+  }
+  const passwords = JSON.parse(fs.readFileSync(0, 'utf8'))
+  assert.ok(passwords.length === 2 && passwords.every(p => /^[a-f0-9]{24}$/.test(p)) && passwords[0] !== passwords[1])
+  const field = fixtureService(process.env.FIELDDAY_SERVER, primary, false, true)
+  const con = fixtureService(process.env.CITRUSCON_SERVER, secondary, true, true)
+  const pages = ['Riverfront photo walk', 'Inside AetherVale']
+  const files = ['sessions.json', 'con-sessions.json'].map(file => path.join(root,file))
+  const grants = index => JSON.parse(fs.readFileSync(files[index], 'utf8')).rows
+  const saved = []
+  function check(index) {
+    const rows = grants(index)
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].account, index ? 'rowan' : 'mira')
+    // The original grant must survive each switch.
+    const idHash = Buffer.from(rows[0].id_hash).toString('hex')
+    saved[index] ??= idHash
+    assert.ok(saved[index] === idHash)
+  }
+  async function enter(index) {
+    await tap(index ? 'Rowan, Guest' : 'Mira, Guest')
+    await see('Password')
+    const form = controls()
+    assert.ok(form.some(n => n.AXUniqueId === 'jot.login.username' && n.AXValue === (index ? 'rowan' : 'mira')))
+    assert.ok(form.some(n => n.AXUniqueId === 'jot.login.remember' && n.AXValue === '1'))
+    await submit(passwords[index])
+    await active(index)
+  }
+  async function active(index) {
+    await see(pages[index])
+    assert.ok(!controls().some(n => ['Password','Choose event',pages[1-index]].includes(n.AXLabel)))
+    check(index)
+  }
+  async function menu(action) {
+    await tap('Navigation menu')
+    await tap(action, action === 'Sign out' ? undefined : 'switch.' + action.toLowerCase())
+  }
+  const restart = () => { sim('terminate',bundle); launch() }
+  sim('install', app)
+  try {
+    await field.start()
+    await con.start()
+    launch()
+    await tap('Fieldday')
+    await see('Common Ground')
+    await enter(0)
+    assert.equal(grants(1).length, 0)
+    await menu('CitrusCon')
+    await see('SEATTLE   /   AUG 21–22, 2027')
+    await enter(1)
+    await menu('Fieldday')
+    await active(0)
+    await tap('Reserve ↗')
+    const name = 'jot.remote.field.name'
+    const draft = 'Cedar'
+    const hasDraft = () => controls().some(n => n.AXUniqueId === name && n.AXValue === draft)
+    await until(() => controls().some(n => n.AXUniqueId === name), 'guest reservation form')
+    axe('tap','--id',name)
+    axe('type',draft)
+    await until(hasDraft, 'unsubmitted reservation draft')
+    await menu('CitrusCon')
+    await active(1)
+    assert.ok(!controls().some(n => n.AXUniqueId === name || n.AXValue === draft))
+    await menu('Fieldday')
+    await until(hasDraft, 'restored reservation draft')
+    check(0)
+    console.log('PASS  A warm event switch kept the unsubmitted draft private and restored it on return.')
+    await menu('CitrusCon')
+    await active(1)
+    restart()
+    await active(1)
+    await menu('Fieldday')
+    await active(0)
+    const data = sim('get_app_container',bundle,'data').trim()
+    const preferences = path.join(data,'Library','Preferences',bundle+'.plist')
+    const raw = run('/usr/bin/plutil',['-convert','json','-o','-',preferences])
+    const pointers = Object.entries(JSON.parse(raw)).filter(([key]) => key.startsWith('JotWire.session.'))
+    assert.equal(pointers.length, 2)
+    // Only public IDs may be stored here. Match them to the two servers
+    // without printing any credential or reading the device Keychain.
+    for (const hash of saved) {
+      assert.ok(pointers.some(([,value]) => createHash('sha256').update(value).digest('hex') === hash))
+    }
+    for (const text of [raw,...files.map(file => fs.readFileSync(file,'utf8'))])
+      assert.ok(passwords.every(secret => !text.includes(secret)), 'Unexpected password in saved state')
+    console.log('PASS  The menu switched events using separate guest grants across a cold launch.')
+
+    // A warm workspace can still have valid local access. Drop both in-memory
+    // clients to force server verification before displaying the other event.
+    await con.stop()
+    restart()
+    await active(0)
+    await menu('CitrusCon')
+    await see('Retry')
+    assert.ok(!controls().some(n => pages.includes(n.AXLabel)))
+    await tap('Fieldday')
+    await active(0)
+    await con.start()
+    check(1)
+    console.log('PASS  The chooser returned to Fieldday while CitrusCon was unavailable.')
+
+    await menu('Sign out')
+    await signedOut()
+    await until(() => grants(0).length === 0,'Fieldday revocation')
+    await tap('CitrusCon')
+    await active(1)
+    await menu('Fieldday')
+    await signedOut()
+    await tap('CitrusCon')
+    await active(1)
+    await menu('Sign out')
+    await signedOut()
+    await until(() => grants(1).length === 0,'CitrusCon revocation')
+    restart()
+    await signedOut()
+    assert.equal(grants(0).length + grants(1).length, 0)
+    console.log('PASS  Sign-out revoked only the selected event. Neither grant returned after both sign-outs.')
+  } finally {
+    await Promise.all([field.stop(), con.stop()])
+    sim('uninstall', bundle)
+  }
+}
+
+async function remote() {
+  const {origin,protocol} = new URL(process.env.FIELDDAY_URL)
+  const settings = citrus
+    ? JSON.parse(fs.readFileSync(path.join(app, 'JotEvents.json'), 'utf8'))[0].config
+    : JSON.parse(fs.readFileSync(path.join(app, 'JotWire.json'), 'utf8'))
+  assert.ok(protocol === 'https:' && settings.transport === 'https-v1' && settings.origin === origin,
+    'Build a password-required simulator app for this origin first')
+  const password = process.env.FIELDDAY_PASSWORD
+  assert.ok(password && /^[a-zA-Z0-9]{15,128}$/.test(password), 'Use an alphanumeric test password for AXe')
+  delete process.env.FIELDDAY_PASSWORD
+  // The private harness runs only with our disposable loopback app ID and CA.
+  const views = persistent && process.argv.includes('--views')
+  const guest = citrus || (views && process.argv.includes('--guest'))
+  const profile = guest ? 'Rowan, Guest' : 'Organizer, Event desk'
+  const active = citrus ? 'Inside AetherVale' : views ? 'Riverfront photo walk' : 'Work offline'
+  const {start,stop} = fixtureService(process.env.FIELDDAY_SERVER, origin, citrus, views)
   sim('install', app)
   try {
     if (persistent) await start()
@@ -163,12 +310,6 @@ async function remote() {
     assert.ok(form.some(n => n.AXUniqueId === 'jot.login.username' && n.AXValue === (guest ? 'rowan' : 'desk')))
     assert.ok(form.some(n => n.AXUniqueId === 'jot.login.password' && n.AXLabel === 'Password'))
     console.log('PASS paired profile and password controls')
-    async function submit(secret) {
-      await tap('Password')
-      execFileSync(process.env.AXE || 'axe', ['type','--stdin','--udid',id],
-        {input:secret,timeout:15000,stdio:['pipe','ignore','ignore']})
-      await tap('Sign in')
-    }
     await submit('IncorrectFixturePassword')
     await see('Sign-in failed. Check your profile and password.')
     await submit(password)
@@ -236,6 +377,7 @@ async function main() {
     d.name.startsWith('Fieldday isolated ')), 'Use a booted, isolated Fieldday simulator')
   assert.equal(run('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', path.join(app,'Info.plist')]).trim(), bundle)
   if (persistent) assert.ok(process.env.FIELDDAY_URL && process.env.FIELDDAY_SESSION_FIXTURE)
+  if (switching) return switchEvents()
   if (process.env.FIELDDAY_URL) return remote()
   if (output) fs.mkdirSync(output, {recursive:true})
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fieldday-auth-'))
