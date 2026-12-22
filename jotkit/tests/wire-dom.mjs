@@ -6,7 +6,7 @@ import { mountGroup } from '../host/dom.mjs'
 // Mimic a session group with a local form and an observed availability count.
 // Validation of a hidden persisted field is reported only on submit, while
 // errors attached to visible fields stay in the model's subsequent views.
-function booking(t) {
+function booking(t, showNotice = false) {
   const {window} = new JSDOM('<main></main>', {url:'https://events.test/'})
   const root = window.document.querySelector('main')
   let revision = 0, generation = 1, seats = 5, value = 'Jo', issue
@@ -38,6 +38,7 @@ function booking(t) {
     const view = {jotl:'0.6', children:[
       {tag:'text', content:[seats+' seats left']},
       {tag:'form', form:0, attrs:{key:3}, children:[
+        ...(showNotice && seats < 5 ? [{tag:'text', content:['Availability changed']}] : []),
         {tag:'field', field:0, attrs:{name:'guest', label:'Name', value}, error:issue},
       ]},
     ]}
@@ -54,6 +55,22 @@ const changes = [
   {op:'update', watch, cursor:2, value:{seats:3}},
   {op:'patch', watch, base:2, cursor:3, set:{seats:2}},
 ]
+
+test('inserting and removing a live notice before an editor keeps its focus and selection',t=>{
+  const {app,root,window,input} = booking(t,true)
+  input.focus()
+  input.setSelectionRange(0,2)
+  for (const seats of [2,5]) {
+    app.request({op:'update',watch,cursor:seats,value:{seats}})
+    assert.equal(root.querySelector('input'),input)
+    assert.equal(window.document.activeElement,input)
+    assert.deepEqual([input.selectionStart,input.selectionEnd],[0,2])
+  }
+  input.value='Jane'
+  input.dispatchEvent(new window.Event('input'))
+  app.request(changes[1])
+  assert.equal(root.querySelector('input').value,'Jane')
+})
 
 for (const change of changes) test(change.op+' preserves the current form feedback, draft and selection until an edit',t=>{
   const {app, root, window, input, alert} = booking(t)

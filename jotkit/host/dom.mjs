@@ -1,6 +1,6 @@
 /** Small DOM adapter for an already compiled, trusted local model. No markup is evaluated. */
 import { autocomplete, editorShape, optionEntries, readField } from './fields.mjs'
-import { matchInitial, htmlChildren, nodeKey, fragmentIds, dialogLink, tableGroups } from './hydration.mjs'
+import { matchInitial, htmlChildren, nodeKey, fieldNames, fragmentIds, dialogLink, tableGroups } from './hydration.mjs'
 import { HydrationMismatch } from './mismatch.mjs'
 import { imageCatalog } from './images.mjs'
 import { createSurfaces } from './surfaces.mjs'
@@ -778,9 +778,10 @@ function mountView(root, send, options, group, matched) {
       if (!info?.auxiliary) prior.set(info?.key,child)
     }
     const keys = new Set()
+    const names = fieldNames(nodes)
     for (const [i, n] of nodes.entries()) {
       const string = typeof n === 'string'
-      const key = nodeKey(n, i)
+      const key = nodeKey(n, i, names)
       if (keys.has(key)) throw new Error('Duplicate sibling key.')
       keys.add(key)
       let el = prior.get(key)

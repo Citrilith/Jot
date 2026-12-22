@@ -13,8 +13,24 @@ export function htmlChildren(nodes) {
   return result
 }
 
-export function nodeKey(node, i) {
-  return node.attrs?.key === undefined ? 'i' + i : 'k' + JSON.stringify(node.attrs.key)
+// Live notices and validation messages can appear above a focused editor.
+// Preserve named fields across those insertions in both hydration and updates.
+// Repeated unkeyed names are ambiguous and retain positional matching.
+export function fieldNames(nodes) {
+  let names
+  for (const node of nodes) {
+    const name = node.tag === 'field' && node.attrs?.name
+    if (typeof name !== 'string' || !name || node.attrs.key !== undefined) continue
+    names ??= new Map()
+    names.set(name, !names.has(name))
+  }
+  return names
+}
+
+export function nodeKey(node, i, names) {
+  if (node.attrs?.key !== undefined) return 'k' + JSON.stringify(node.attrs.key)
+  if (node.tag === 'field' && names?.get(node.attrs?.name)) return 'f' + node.attrs.name
+  return 'i' + i
 }
 
 // The model has one row list. The browser groups headers and entries in
@@ -80,6 +96,7 @@ export function matchInitial(root, initial, tagFor, parts, images) {
       metadata.set(hint, {auxiliary:true})
     }
     const keys = new Set()
+    const names = fieldNames(nodes)
     nodes.forEach((node, i) => {
       const el = parent.childNodes[i]
       const here = path + '/' + (i + offset)
@@ -90,7 +107,7 @@ export function matchInitial(root, initial, tagFor, parts, images) {
       }
       const a = node.attrs ?? {}
       const disabled = blocked || Boolean(a.disabled)
-      const key = nodeKey(node,i)
+      const key = nodeKey(node,i,names)
       check(!keys.has(key), here + ' duplicate key')
       keys.add(key)
       check(el.namespaceURI === 'http://www.w3.org/1999/xhtml' && el.localName === tagFor(node, parent), here)
