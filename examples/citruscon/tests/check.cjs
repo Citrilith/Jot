@@ -5,7 +5,7 @@ const {once} = require('node:events')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const {randomBytes} = require('node:crypto')
+const {randomBytes,createHash} = require('node:crypto')
 const binary = path.resolve(process.env.CARGO_TARGET_DIR || path.join(__dirname,'../target'),'debug/citruscon')
 const post = (body,headers={}) => ({method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)})
 
@@ -24,7 +24,42 @@ async function protocol(origin) {
   const response = await get('/view',{headers})
   assert.equal(response.headers.get('JOTL-Version'),'0.6')
   assert.equal(response.headers.get('Cache-Control'),'no-store')
-  const {revision,document} = await response.json()
+  const base = await response.json()
+  const {revision,document} = base
+  assert.equal(base.scenes,undefined)
+  assert.equal(base.styles.hero?.material,undefined)
+  const visual = {...headers,'JotKit-Visuals':'1'}
+  const scene = async (query='') => {
+    const res = await get('/view'+query,{headers:visual})
+    assert.equal(res.status,200)
+    const body = await res.json()
+    assert.equal(body.revision,revision)
+    return body
+  }
+  const schedule = await scene()
+  assert.equal(schedule.styles.hero.material,'regular')
+  assert.equal(schedule.styles.hero.scene,'arcade')
+  assert.ok(schedule.scenes.arcade)
+  const ticket = await scene('?page=tickets')
+  assert.equal(ticket.styles.intro.scene,'badge')
+  assert.match(ticket.scenes.badge.label,/Mira/)
+  const booth = '?page=expo&booth=A02'
+  const plain = await (await get('/view'+booth,{headers})).json()
+  assert.equal(plain.atlas,undefined)
+  assert.match(JSON.stringify(plain.document),/Moonlit Margins/)
+  const {atlas} = await scene(booth)
+  assert.deepEqual(atlas.points.filter(p=>p.selected).map(p=>p.id),['A02'])
+  const rectangle = ({id,x,y,w,h})=>[id,x,y,w,h]
+  assert.deepEqual(atlas.points.map(rectangle),require('../views/expo.json').map(rectangle))
+  const image = '/artwork/'+atlas.asset
+  assert.equal((await get(image)).status,401)
+  assert.equal((await get('/artwork/'+'0'.repeat(64),{headers})).status,404)
+  const res = await get(image,{headers})
+  assert.equal(res.headers.get('content-type'),'image/png')
+  const png = Buffer.from(await res.arrayBuffer())
+  assert.equal(createHash('sha256').update(png).digest('hex'),atlas.asset)
+  assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[atlas.width*2,atlas.height*2])
+  console.log('PASS Base host fallback, native scenes, shared booth positions and authenticated map image.')
   assert.match(revision,/^[0-9a-f]{64}$/)
   assert.equal(document.jotl,'0.6')
   const intent = (action,id,version=0,fields={}) => ({
@@ -38,7 +73,12 @@ async function protocol(origin) {
   const lost = intent('book',3)
   assert.equal((await get('/view',post(lost,{...headers,'JotWire-Layout':'f'.repeat(64)}))).status,409)
   assert.equal((await (await get('/snapshot',{headers})).json()).cursor,1)
+  assert.equal((await get('/snapshot?after=1',{headers})).status,204)
+  assert.equal((await get('/snapshot?after=bad',{headers})).status,400)
+  assert.equal((await get('/snapshot?after=1')).status,401)
   assert.match(await send(lost),/CC-00001/)
+  assert.equal((await (await get('/snapshot?after=1',{headers})).json()).cursor,2)
+  assert.equal((await get('/snapshot?after=2',{headers})).status,204)
   assert.match(await send(lost),/CC-00001/)
   assert.match(await send(intent('cancel',3,1)),/No reservations yet/)
   assert.match(await send(intent('book',3)),/CC-00003/)
@@ -61,7 +101,7 @@ async function isolated(suite) {
     const address = new URL(line.toString().trim())
     assert.equal(address.hostname,'127.0.0.1')
     if (suite === 'protocol') await protocol(address.origin)
-    else execFileSync(process.execPath,[path.join(__dirname,suite+'.cjs'),address.origin],{stdio:'inherit',timeout:120000})
+    else execFileSync(process.execPath,[path.join(__dirname,suite+'.cjs'),address.origin],{stdio:'inherit',timeout:suite === 'ios-web' ? 210000 : 120000})
   } finally {
     if (child.exitCode == null && child.signalCode == null) {
       const done = once(child,'exit')
@@ -73,7 +113,7 @@ async function isolated(suite) {
 }
 async function main() {
   assert.ok(fs.existsSync(binary),'Run cargo build in examples/citruscon first')
-  for (const name of ['protocol','web','motion']) await isolated(name)
+  for (const name of ['protocol','web','motion','expo']) await isolated(name)
   if (process.argv.includes('--ios')) await isolated('ios-web')
 }
 main().catch(error=>{console.error(error); process.exitCode=1})

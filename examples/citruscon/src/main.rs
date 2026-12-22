@@ -1,10 +1,17 @@
-//! Loopback-only demo. Mira and Rowan are public fictional personas.
+//! Browser demo on loopback, optional authenticated native endpoint on a private network.
+mod expo;
+use jotwire_server::{
+    auth::{self, Activity},
+    guard::Policy,
+    tls,
+};
+use std::{net::SocketAddr, time::Instant};
 mod html;
 mod model;
 mod ui;
 
 use axum::{
-    extract::{DefaultBodyLimit, Path, Query, Request, State},
+    extract::{DefaultBodyLimit, Path, Query, RawQuery, Request, State},
     http::{header, HeaderMap, StatusCode},
     middleware::{self, Next},
     response::{Html, IntoResponse, Redirect, Response},
@@ -33,6 +40,8 @@ const STYLE: &str = concat!(
     "\n",
     include_str!("../views/map.css"),
     "\n",
+    include_str!("../views/atlas.css"),
+    "\n",
     include_str!("../views/badge.css")
 );
 const ARCADE: &str = include_str!("../views/arcade.js");
@@ -58,9 +67,10 @@ struct Service {
     origin: String,
     revision: String,
     events: Vec<Session>,
-    db: Mutex<Database>,
+    db: Arc<Mutex<Database>>,
     browsers: Mutex<HashMap<String, Browser>>,
-    phones: Mutex<HashMap<String, &'static str>>,
+    phones: Mutex<auth::Sessions<&'static str>>,
+    passwords: Option<Arc<auth::Passwords>>,
 }
 type App = Arc<Service>;
 impl Service {
@@ -211,55 +221,97 @@ async fn submit(
 }
 
 // The installed demo host accepts a deliberately small set of JotWire operations.
-// Only guest profiles participate. The server never accepts a real password.
+// Guest tickets remain separate from the Fieldday inventory.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Login {
     account: String,
+    password: Option<String>,
 }
-async fn login(State(app): State<App>, Json(l): Json<Login>) -> Result<Json<Value>> {
+type Peer = Option<axum::Extension<axum::extract::ConnectInfo<SocketAddr>>>;
+async fn login(State(app): State<App>, peer: Peer, Json(l): Json<Login>) -> Result<Json<Value>> {
     let account = match l.account.as_str() {
         "mira" => "mira",
         "rowan" => "rowan",
         _ => return Err(EXPIRED),
     };
-    let token = random_id()?;
-    let mut phones = app.phones.lock().map_err(|_| BUSY)?;
-    if phones.len() >= 256 {
-        return Err(BUSY);
+    if let Some(passwords) = &app.passwords {
+        let axum::Extension(axum::extract::ConnectInfo(peer)) = peer.ok_or(BUSY)?;
+        passwords
+            .verify(peer.ip(), account, l.password.ok_or(EXPIRED)?)
+            .await
+            .map_err(|e| match e {
+                auth::Denied::Throttled => StatusCode::TOO_MANY_REQUESTS,
+                auth::Denied::Invalid => EXPIRED,
+                auth::Denied::Unavailable => BUSY,
+            })?;
+    } else if l.password.is_some() {
+        return Err(BAD);
     }
-    phones.insert(token.clone(), account);
-    Ok(Json(
-        json!({"id":account,"organizer":false,"token":token,"event":"c17c17c17c17c17c17c17c17c17c17c17c17c17c17c17c17","serverViews":1}),
-    ))
+    let token = app
+        .phones
+        .lock()
+        .map_err(|_| BUSY)?
+        .issue(account, Instant::now())
+        .ok_or(BUSY)?;
+    let mut reply = json!({"id":account,"organizer":false,"token":token,"event":"c17c17c17c17c17c17c17c17c17c17c17c17c17c17c17c17","serverViews":1});
+    if app.passwords.is_some() {
+        reply["expiresInSeconds"] = json!(auth::LIFETIME.as_secs());
+        reply["idleSeconds"] = json!(auth::IDLE.as_secs());
+    }
+    Ok(Json(reply))
 }
-fn token(h: &HeaderMap) -> Result<&str> {
-    header_text(h, "authorization")
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .ok_or(EXPIRED)
-}
-fn guest(app: &App, h: &HeaderMap) -> Result<&'static str> {
+fn guest(app: &App, h: &HeaderMap, conditional: bool) -> Result<&'static str> {
+    let activity = if conditional || header_text(h, "jotwire-poll") == Some("1") {
+        Activity::Poll
+    } else {
+        Activity::Request
+    };
     app.phones
         .lock()
         .map_err(|_| BUSY)?
-        .get(token(h)?)
-        .copied()
+        .account(auth::bearer(h).ok_or(EXPIRED)?, Instant::now(), activity)
         .ok_or(EXPIRED)
 }
 async fn logout(State(app): State<App>, h: HeaderMap) -> Result<StatusCode> {
-    app.phones
+    if !app
+        .phones
         .lock()
         .map_err(|_| BUSY)?
-        .remove(token(&h)?)
-        .ok_or(EXPIRED)?;
+        .remove(auth::bearer(&h).ok_or(EXPIRED)?)
+    {
+        return Err(EXPIRED);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
-async fn snapshot(State(app): State<App>, h: HeaderMap) -> Result<Json<Value>> {
-    let user = guest(&app, &h)?;
+async fn artwork(State(app): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Response> {
+    guest(&app, &h, false)?;
+    if id != expo::slug() {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    Ok(([(header::CONTENT_TYPE, "image/png")], expo::PNG).into_response())
+}
+async fn snapshot(
+    State(app): State<App>,
+    h: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Result<Response> {
+    // The native host checks the cursor even while the guest is idle.
+    // A conditional read must not extend the session, even when the cursor changes.
+    let user = guest(&app, &h, query.is_some())?;
     let cursor = app.db.lock().map_err(|_| BUSY)?.snapshot(user).cursor;
+    if let Some(query) = query {
+        let after = query
+            .strip_prefix("after=")
+            .and_then(|n| n.parse::<u64>().ok())
+            .ok_or(BAD)?;
+        if cursor == after {
+            return Ok(StatusCode::NO_CONTENT.into_response());
+        }
+    }
     Ok(Json(
         json!({"cursor":cursor,"value":{"id":user,"name":ui::name(user),"organizer":false,"events":[],"tickets":[]}}),
-    ))
+    ).into_response())
 }
 
 #[derive(Deserialize)]
@@ -278,7 +330,7 @@ async fn native(
     Query(route): Query<Route>,
     intent: Option<Json<Intent>>,
 ) -> Result<Response> {
-    let user = guest(&app, &h)?;
+    let user = guest(&app, &h, false)?;
     if header_text(&h, "jotl-accept") != Some("0.6") {
         return Err(BAD);
     }
@@ -307,10 +359,86 @@ async fn native(
     let doc = app.render(user, &route, false, notice.as_ref())?;
     let transient = !route.q.is_empty();
     route.q.clear();
-    let styles: Value = serde_json::from_str(ui::NATIVE).map_err(|_| BUSY)?;
-    Ok(([("jotl-version","0.6")],Json(json!({"version":1,"path":route.url(),"revision":app.revision,"styles":styles,"document":doc,"transient":transient}))).into_response())
+    let mut styles: Value = serde_json::from_str(ui::NATIVE).map_err(|_| BUSY)?;
+    let mut envelope = json!({"version":1,"path":route.url(),"revision":app.revision,"document":doc,"transient":transient});
+    if header_text(&h, "jotkit-visuals") == Some("1") {
+        let effects: Value =
+            serde_json::from_str(include_str!("../views/effects.json")).map_err(|_| BUSY)?;
+        for (part, changes) in effects.as_object().ok_or(BUSY)? {
+            for (k, value) in changes.as_object().ok_or(BUSY)? {
+                styles[part][k] = value.clone();
+            }
+        }
+        if let Some((part, name)) = match route.page.as_str() {
+            "" => Some(("hero", "arcade")),
+            "tickets" => Some(("intro", "badge")),
+            _ => None,
+        } {
+            let catalog: Value =
+                serde_json::from_str(&expo::MODELS.replace("{guest}", ui::name(user)))
+                    .map_err(|_| BUSY)?;
+            envelope["scenes"][name] = catalog[name].clone();
+            styles[part]["scene"] = json!(name);
+        }
+        if route.page == "expo" {
+            envelope["atlas"] = expo::atlas(&route.booth);
+            styles["atlasBoard"]["atlas"] = json!(true)
+        }
+    }
+    envelope["styles"] = styles;
+    Ok(([("jotl-version", "0.6")], Json(envelope)).into_response())
 }
 
+fn native_routes() -> Router<App> {
+    Router::new()
+        .route("/login", post(login))
+        .route("/logout", post(logout))
+        .route("/snapshot", get(snapshot))
+        .route("/view", get(native).post(native))
+        .route("/artwork/{id}", get(artwork))
+        .layer(DefaultBodyLimit::max(8192))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Phone {
+    listen: SocketAddr,
+    origin: String,
+    cert: PathBuf,
+    key: PathBuf,
+    credentials: PathBuf,
+}
+async fn paired(state: App, settings: PathBuf) -> std::io::Result<()> {
+    let cfg: Phone = serde_json::from_slice(&std::fs::read(&settings)?)?;
+    let policy = Policy::https(&cfg.origin, cfg.listen.port())?;
+    // No files are served from disk. Keep a separate empty public root for
+    // the shared key and password store's file checks.
+    let site = settings.with_extension("public");
+    std::fs::create_dir_all(&site)?;
+    let passwords = auth::Passwords::load(&cfg.credentials, &site, |s| {
+        matches!(s, "mira" | "rowan" | "desk" | "studio")
+    })?;
+    let tls = tls::load(&cfg.cert, &cfg.key, &site)?;
+    let listener = tokio::net::TcpListener::bind(cfg.listen).await?;
+    // A separate token store prevents replaying a loopback token over HTTPS.
+    let endpoint = Arc::new(Service {
+        origin: cfg.origin.clone(),
+        revision: state.revision.clone(),
+        events: state.events.clone(),
+        db: state.db.clone(),
+        browsers: Mutex::default(),
+        phones: Mutex::new(auth::Sessions::new(true)),
+        passwords: Some(Arc::new(passwords)),
+    });
+    let routes = native_routes()
+        .layer(middleware::from_fn(move |req: Request, next: Next| {
+            let policy = policy.clone();
+            async move { policy.run(req, next, DENIED).await }
+        }))
+        .with_state(endpoint);
+    println!("CitrusCon guest service listening on {}", cfg.origin);
+    tls::serve(listener, tls, routes).await
+}
 async fn local(State(app): State<App>, request: Request, next: Next) -> Response {
     if header_text(request.headers(), "host") != app.origin.strip_prefix("http://") {
         return DENIED.into_response();
@@ -325,10 +453,12 @@ async fn local(State(app): State<App>, request: Request, next: Next) -> Response
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     let mut port = 4389u16;
+    let mut phone: Option<PathBuf> = None;
     let mut data = PathBuf::from("target/citruscon.json");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--phone" => phone = Some(args.next().expect("--phone PATH").into()),
             "--port" => {
                 port = args
                     .next()
@@ -347,24 +477,45 @@ async fn main() -> std::io::Result<()> {
     let origin = format!("http://{}", tcp.local_addr()?);
     let revision = format!(
         "{:x}",
-        Sha256::digest([ui::PAGE, ui::CATALOG, ui::NATIVE].concat())
+        Sha256::digest(
+            [
+                ui::PAGE,
+                ui::CATALOG,
+                ui::NATIVE,
+                expo::MODELS,
+                expo::BOOTHS,
+                expo::slug(),
+                include_str!("../views/effects.json")
+            ]
+            .concat()
+        )
     );
     let app = Arc::new(Service {
         origin: origin.clone(),
         revision,
         events,
-        db: Mutex::new(db),
+        db: Arc::new(Mutex::new(db)),
         browsers: Mutex::default(),
-        phones: Mutex::default(),
+        phones: Mutex::new(auth::Sessions::new(false)),
+        passwords: None,
     });
-    let router = Router::new()
+    let router = native_routes()
         .route("/", get(|| async { Redirect::to("/desk") }))
         .route("/desk", get(web))
         .route("/desk/{action}", post(submit))
-        .route("/login", post(login))
-        .route("/logout", post(logout))
-        .route("/snapshot", get(snapshot))
-        .route("/view", get(native).post(native))
+        .route(
+            "/atlas.svg",
+            get(|| async { ([(header::CONTENT_TYPE, "image/svg+xml")], expo::SVG) }),
+        )
+        .route(
+            "/atlas.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript")],
+                    include_str!("../views/atlas.js"),
+                )
+            }),
+        )
         .route(
             "/style.css",
             get(|| async { ([(header::CONTENT_TYPE, "text/css")], STYLE) }),
@@ -383,7 +534,14 @@ async fn main() -> std::io::Result<()> {
         )
         .layer(DefaultBodyLimit::max(8192))
         .layer(middleware::from_fn_with_state(app.clone(), local))
-        .with_state(app);
+        .with_state(app.clone());
     println!("{origin}/desk");
-    axum::serve(tcp, router).await
+    if let Some(phone) = phone {
+        tokio::select! {
+            result=paired(app,phone)=>result,
+            result=async{axum::serve(tcp,router).await}=>result
+        }
+    } else {
+        axum::serve(tcp, router).await
+    }
 }

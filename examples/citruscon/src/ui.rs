@@ -118,6 +118,8 @@ pub struct Route {
     room: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub q: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub booth: String,
 }
 impl Route {
     pub fn url(&self) -> String {
@@ -144,12 +146,14 @@ impl Route {
                     && self.q.len() <= 160
                     && !self.q.contains(char::is_control)
             }
+            "expo" => self.booth.is_empty() || crate::expo::find(&self.booth).is_some(),
             "map" => room(&self.room).is_some() || self.room.is_empty(),
             "details" | "cancel" => events.iter().any(|s| Some(s.id) == self.id),
             "tickets" | "guide" | "plan" => true,
             _ => false,
         };
         if !valid
+            || (self.page != "expo" && !self.booth.is_empty())
             || (!self.page.is_empty()
                 && (self.day.is_some()
                     || !self.q.is_empty()
@@ -322,6 +326,7 @@ pub fn document(
         ("My plan", "plan"),
         ("Tickets", "tickets"),
         ("Map", "map"),
+        ("Expo", "expo"),
         ("Guide", "guide"),
     ]
     .map(|(label, key)| {
@@ -389,6 +394,7 @@ pub fn document(
         }
     }
     let data = json!({
+        "expo":if page=="expo"{crate::expo::data(&route.booth)}else{Value::Null},
         "page":page,"web":web,"scope":if web{0}else{route.filter_id()},
         "clear":Route{q:String::new(),..route.clone()}.url(),"user":name(user),"notice":notice.map_or("",|n|&n.message),
         "error":notice.is_some_and(|n|!n.success),"menu":menu,"days":days,"tracks":tracks,
@@ -419,6 +425,7 @@ mod tests {
             "/desk",
             "/desk?day=2&track=Play",
             "/desk?page=plan",
+            "/desk?page=expo",
             "/desk?page=tickets",
             "/desk?page=map&room=forge",
             "/desk?page=cancel&id=1",

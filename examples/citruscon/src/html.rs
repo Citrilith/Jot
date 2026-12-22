@@ -122,6 +122,7 @@ fn node(
             if !(url == "/desk" || url.starts_with("/desk?")) || url.contains(['\\', '\r', '\n']) {
                 return Err(BUSY);
             }
+            out.push_str(&crate::expo::meta(url, esc));
             out.push_str(&format!(" href=\"{}\"", esc(url)));
         }
         if element == "button" {
@@ -134,6 +135,9 @@ fn node(
             }
         }
         out.push('>');
+    }
+    if n["attrs"]["part"] == "atlasBoard" {
+        crate::expo::markup(out, &crate::ui::Route::parse(host.from)?.booth, esc);
     }
     for child in n
         .get("children")
@@ -160,7 +164,7 @@ pub fn document(doc: &Value, csrf: &str, from: &str) -> Result<String> {
     }
     let title = esc(doc["meta"]["title"].as_str().ok_or(BUSY)?);
     let mut out = format!(
-        r##"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><meta name="theme-color" content="#071f21"><link rel="stylesheet" href="/style.css"><script type="module" src="/arcade.js"></script><script type="module" src="/badge.js"></script><script type="module" src="/motion.js"></script></head><body>"##
+        r##"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><meta name="theme-color" content="#071f21"><link rel="stylesheet" href="/style.css"><script type="module" src="/arcade.js"></script><script type="module" src="/badge.js"></script><script type="module" src="/motion.js"></script><script type="module" src="/atlas.js"></script></head><body>"##
     );
     for item in doc["children"].as_array().ok_or(BUSY)? {
         node(&mut out, item, &Host { csrf, from }, false, false, 0)?;

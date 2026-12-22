@@ -215,12 +215,38 @@
           > link [part="primary" url="/desk?page=tickets"]: Back to tickets <
         <~
       < section
+    ~> else if (&page == "expo"):
+      > section [part="intro"]:
+        > text [part="kicker"]: AETHERVALE   /   SUMMIT   /   LEVEL EX <
+        > heading.1: The Guild Faire <
+        > text [part="lead"]: Explore Artist Alley and the Expo Hall. Select a booth for details. <
+      < section
+      > section [part="atlasBoard"]:
+        > text [part="muted"]: Fictional convention layout inspired by Seattle’s Summit building. <
+      < section
+      > section [part="vendor" aria.live=polite]:
+        > text [part="kicker"]: &expo.selected.label <
+        > heading.2: &expo.selected.name <
+        > text [part="copy"]: &expo.selected.copy <
+        > text [part="directions"]: &expo.selected.directions <
+      < section
+      > section [part="directory"]:
+        > heading.2: &expo.count <
+        ~> for (&expo.list as $item):
+          ~> if ($item.active):
+            > link [part="listed" aria.current=page url=$item.url]: $item.label <
+          ~> else:
+            > link [part="listing" url=$item.url]: $item.label <
+          <~
+        <~
+      < section
     ~> else if (&page == "map"):
       > section [part="intro"]:
         > text [part="kicker"]: CITRUSCON   /   SEATTLE <
         > heading.1: Venue map <
         > text [part="lead"]: Choose a room to see what’s on. This is a fictional venue. <
       < section
+      > link [part="expoEntry" url="/desk?page=expo"]: Level EX   ·   Artist Alley & Expo Hall   ↗ <
       > nav [part="schedule" aria.label="Choose a floor"]:
         ~> for (&floor.floors as $l):
           ~> if ($l.active):
