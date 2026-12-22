@@ -1,18 +1,5 @@
 import Foundation
 
-extension JotNode {
-    /// A block link can contain text nodes under children. A button typically
-    /// has inline content instead. Both hold already-expanded, literal text.
-    var remoteText: String {
-        if case .string(let value) = raw { return value }
-        return children.map(\.remoteText).joined()
-    }
-
-    var remoteLabel: String {
-        [aria["label"], attrs["label"], attrs["name"]].map(\.text).first { !$0.isEmpty } ?? remoteText
-    }
-}
-
 /// Edits belong to a document, and use the complete node path. Two forms can
 /// have fields with the same name. Only the submitted form contributes values.
 struct JotRemoteDrafts {

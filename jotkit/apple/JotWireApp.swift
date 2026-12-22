@@ -32,23 +32,24 @@ private struct BundledEvent: Decodable {
 }
 
 private struct JotWireRoot: View {
+    private static let lastEventKey = "JotWire.lastEvent"
     @State private var events: [BundledEvent] = []
-    @State private var selection = 0
-
-    private func select(_ index: Int) {
-        guard events.indices.contains(index), client?.screen == nil, client?.joining != true else { return }
-        do {
-            let next = try JotWireClient(config: events[index].config)
-            navigation = events[index].navigation
-            selection = index
-            client = next
-            failed = false
-        } catch { failed = true; client = nil }
-    }
-
     @State private var client: JotWireClient?
     @State private var navigation: JotNavigation?
     @State private var failed = false
+
+    private func select(_ event: BundledEvent, remember: Bool) {
+        guard client?.screen == nil, client?.joining != true else { return }
+        do {
+            if client?.config.storage != event.config.storage {
+                client = try JotWireClient(config: event.config)
+                navigation = event.navigation
+            }
+            // Only remember a signed catalog key. Each sign-in starts with blank credentials.
+            if remember { UserDefaults.standard.set(event.config.storage, forKey: Self.lastEventKey) }
+            failed = false
+        } catch { failed = true; client = nil }
+    }
 
     var body: some View {
         Group {
@@ -57,17 +58,9 @@ private struct JotWireRoot: View {
                     JotWireWorkspace(client: client, screen: screen, navigation: navigation)
                         .id(ObjectIdentifier(screen))
                 } else {
-                    VStack(spacing: 0) {
-                        if events.count > 1 {
-                            Picker("Event", selection: Binding(get: { selection }, set: { index in select(index) })) {
-                                ForEach(events.indices, id: \.self) { i in
-                                    Text(verbatim: events[i].config.title).tag(i)
-                                }
-                            }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.top, 12)
-                                .disabled(client.joining)
-                        }
-                        JotWireProfiles(client: client).id(selection)
-                    }
+                    JotWireProfiles(client: client, events: events) { event in
+                        select(event, remember: true)
+                    }.id(client.config.storage)
                 }
             } else if failed {
                 ContentUnavailableView("Couldn’t open this app", systemImage: "exclamationmark.triangle",
@@ -79,18 +72,74 @@ private struct JotWireRoot: View {
         .task {
             guard client == nil else { return }
             do {
-                events = try BundledEvent.catalog()
-                select(0)
+                let catalog = try BundledEvent.catalog()
+                events = catalog
+                let preferred = UserDefaults.standard.string(forKey: Self.lastEventKey)
+                let initial = catalog.first { $0.config.storage == preferred } ?? catalog[0]
+                select(initial, remember: false)
             } catch { failed = true }
         }
     }
 }
 
+private struct EventChooser: View {
+    let events: [BundledEvent]
+    let selected: String
+    let choose: (BundledEvent) -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Choose event").font(.title.bold()).accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12),
+                                     count: textSize >= .xxLarge ? 1 : 2), spacing: 12) {
+                ForEach(events, id: \.config.storage) { event in
+                    card(event)
+                }
+            }
+        }
+    }
+
+    private func card(_ event: BundledEvent) -> some View {
+        let config = event.config
+        let active = config.storage == selected
+        let mint = Color(red: 0.52, green: 0.97, blue: 0.82)
+        let forest = Color(red: 0.04, green: 0.26, blue: 0.23)
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return Button {
+            choose(event)
+        } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Image(systemName: config.symbol).font(.title2)
+                    Spacer(minLength: 4)
+                    Image(systemName: active ? "checkmark.circle.fill" : "circle").font(.title3)
+                }
+                .foregroundStyle(active ? mint : Color.secondary)
+                Text(verbatim: config.title).font(.headline)
+                    .foregroundStyle(active ? Color.white : Color.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            .background((active ? forest : Color(uiColor: .secondarySystemBackground)).gradient, in: shape)
+            .overlay { shape.strokeBorder(active ? mint.opacity(0.65) : Color.secondary.opacity(0.25)) }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("event." + config.storage)
+        .accessibilityLabel(Text(verbatim: config.title))
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
 private struct JotWireProfiles: View {
     let client: JotWireClient
+    let events: [BundledEvent]
+    let choose: (BundledEvent) -> Void
     @State private var selected: JotWireConfiguration.Account?
     @State private var password = ""
     @FocusState private var typing: Bool
+    @Environment(\.colorScheme) private var scheme
 
     private func signIn() {
         guard let selected, !client.joining, !password.isEmpty else { return }
@@ -104,13 +153,25 @@ private struct JotWireProfiles: View {
         let config = client.config
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Label(config.title, systemImage: config.symbol).font(.title.bold())
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(config.subtitle).tracking(1.1).font(.caption.bold()).foregroundStyle(.orange)
-                    Text(config.headline).font(.system(size: 44, weight: .medium, design: .serif))
-                    Text(config.detail).font(.callout)
-                }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
-                    .foregroundStyle(.white).background(Color(red: 0.08, green: 0.23, blue: 0.19), in: .rect(cornerRadius: 22))
+                if events.count > 1 {
+                    EventChooser(events: events, selected: config.storage, choose: choose)
+                    if selected == nil {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label(config.subtitle, systemImage: "calendar").font(.caption.bold()).foregroundStyle(.secondary)
+                            Text(config.headline).font(.title2.bold())
+                            Text(config.detail).font(.callout).foregroundStyle(.secondary)
+                        }
+                        Divider()
+                    }
+                } else {
+                    Label(config.title, systemImage: config.symbol).font(.title.bold())
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(config.subtitle).tracking(1.1).font(.caption.bold()).foregroundStyle(.orange)
+                        Text(config.headline).font(.system(size: 44, weight: .medium, design: .serif))
+                        Text(config.detail).font(.callout)
+                    }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
+                        .foregroundStyle(.white).background(Color(red: 0.08, green: 0.23, blue: 0.19), in: .rect(cornerRadius: 22))
+                }
                 Text(selected?.name ?? (config.requiresPassword ? "Choose your profile" : "Choose your role"))
                     .font(.title2.bold())
                 if !client.notice.isEmpty { Text(client.notice).foregroundStyle(.red) }
@@ -138,6 +199,9 @@ private struct JotWireProfiles: View {
                 }
             }.disabled(client.joining).padding(22)
         }
+        .tint(events.count > 1
+            ? (scheme == .dark ? Color.mint : Color(red: 0.02, green: 0.35, blue: 0.30))
+            : Color(uiColor: .systemTeal))
     }
 
     @ViewBuilder

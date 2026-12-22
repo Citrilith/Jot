@@ -25,6 +25,7 @@ struct NativeViews {
         let legacy = try JotRemotePage(valid, policy: policy)
         precondition(legacy.scenes.isEmpty && legacy.atlas == nil && legacy.artwork == nil)
         try await visuals()
+        try await tabNavigation()
         for bad in [
             make(path: "//elsewhere"), make(path: "/desk?x=1&x=2"), make(path: "/desk?next=..%2f"),
             make(version: 2), make(revision: "z"), make(theme: #"{"page":{"size":-1}}"#),
@@ -105,6 +106,78 @@ struct NativeViews {
         precondition(session.page == nil)
         await notifications()
         print("Remote screen restrictions, late responses, editing, retry and session changes passed.")
+    }
+
+    static func tabNavigation() async throws {
+        let home = "/desk", map = "/desk?page=map", guide = "/desk?page=guide"
+        let hall = "/desk?room=hall", lobby = "/desk?room=lobby", floor = "/desk?floor=2"
+        var config = policy
+        config.tabBar = .init(part: "tabs", icons: [home: "calendar", map: "map.fill"],
+                              shortcuts: [guide: "book.closed"])
+        config.selectionParts = ["rooms"]
+        func link(_ url: String, _ text: String, current: Bool = false, disabled: Bool = false) -> String {
+            let aria = current ? #"{"current":"page"}"# : "{}"
+            return #"{"tag":"link","attrs":{"url":"\#(url)","disabled":\#(disabled)},"aria":\#(aria),"content":["\#(text)"]}"#
+        }
+        func nav(_ links: [String], part: String = "tabs", label: String = "Convention") -> String {
+            #"{"tag":"nav","attrs":{"part":"\#(part)"},"aria":{"label":"\#(label)"},"children":[\#(links.joined(separator:","))]}"#
+        }
+        let schedule = link(home, "Schedule", current: true), venue = link(map, "Venue")
+        let tabs = nav([schedule, link(guide, "Guide"), venue])
+        let parsed = try JotRemotePage(make(tabs), policy: config)
+        precondition(parsed.tabs?.items.map(\.title) == ["Schedule", "Venue"])
+        precondition(parsed.tabs?.items.map(\.icon) == ["calendar", "map.fill"])
+        precondition(parsed.tabs?.shortcuts.map(\.path) == [guide] && parsed.tabs?.current == home)
+        // Ambiguity, disabled actions and incomplete icon coverage must leave
+        // the entire inline navigation intact rather than silently drop links.
+        for fallback in [
+            title, tabs + "," + tabs, nav([schedule]), nav([schedule, venue], label: ""),
+            nav([schedule, venue, venue]), nav([schedule, venue, link("/desk?extra=yes", "Other")]),
+            nav([schedule, link(map, "Venue", disabled: true)]), nav([schedule, venue, title]),
+            nav([link(home, "Schedule"), venue]), nav([schedule, link(map, "Venue", current: true)])
+        ] {
+            let page = try JotRemotePage(make(fallback), policy: config)
+            precondition(page.tabs == nil)
+        }
+
+        let rooms = nav([link(hall, "Hall"), link(lobby, "Lobby")], part: "rooms")
+        let floorLinks = nav([link(floor, "Second floor")], part: "floors")
+        let mapTabs = nav([link(home, "Schedule"), link(map, "Venue", current: true)])
+        var failures = 0
+        let session = JotRemoteSession(policy: config) { query, body, _, _ in
+            if body != nil { throw URLError(.networkConnectionLost) }
+            let path = home + query
+            if path == map {
+                failures += 1
+                if failures == 1 { throw URLError(.timedOut) }
+                return make(mapTabs, path: map)
+            }
+            return make([tabs, rooms, floorLinks].joined(separator: ","), path: path)
+        }
+        await session.load()
+        precondition(session.activeTab == home && session.page?.selections == [hall, lobby])
+        await session.load(floor)
+        let presentation = session.presentation
+        for room in [lobby, hall, lobby] {
+            await session.load(room)
+            precondition(session.page?.path == room && session.presentation == presentation)
+            precondition(session.history == [home] && session.navigationPath == [floor])
+        }
+        await session.back()
+        precondition(session.page?.path == home && session.navigationPath.isEmpty)
+        await session.load(guide)
+        await session.load(map)
+        precondition(!session.issue.isEmpty && session.activeTab == home && session.page?.path == guide)
+        precondition(session.history == [home] && session.navigationPath == [guide])
+        await session.load(map)
+        precondition(session.issue.isEmpty && session.activeTab == map && session.page?.path == map)
+        precondition(session.history.isEmpty && session.navigationPath.isEmpty)
+        await session.submit(path: "/desk/book", id: 1, version: 0, fields: [:])
+        await session.load(home)
+        precondition(session.retryBody != nil && session.activeTab == map && session.page?.path == map)
+        session.retire()
+        precondition(session.activeTab == nil && session.navigationPath.isEmpty)
+        print("Native tab coverage, rejected navigation, protected writes and in-place room changes passed.")
     }
 
     static func visuals() async throws {
@@ -189,6 +262,18 @@ struct NativeViews {
         let epoch = client.epoch
         await client.load(poll: true)
         precondition(client.page?.artwork == pixel && downloads == 2 && client.epoch == epoch)
+        let atlas = JotRemoteSession(policy: policy) { query, _, _, _ in
+            if query.isEmpty { return make() }
+            return change(good, "path", .string("/desk" + query))
+        }
+        await atlas.load()
+        await atlas.load("/desk?page=expo")
+        let presentation = atlas.presentation
+        await atlas.load("/desk?point=A1")
+        precondition(atlas.page?.path == "/desk?point=A1" && atlas.presentation == presentation)
+        precondition(atlas.history == ["/desk"] && atlas.navigationPath == ["/desk?page=expo"])
+        await atlas.back()
+        precondition(atlas.page?.path == "/desk" && atlas.navigationPath.isEmpty)
         print("Native materials, scene budgets, atlas geometry, artwork fallback and reuse passed.")
     }
 

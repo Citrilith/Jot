@@ -132,7 +132,7 @@ struct JotRemoteWorkspace: View {
         let page = active ? session.page : nil
         let chrome = RemoteNavigation(page, navigation: navigation, root: session.policy.root, nested: id != nil)
         let blocked = id != nil && active && (session.dirty || session.busy || session.retryBody != nil)
-        return RemoteLevel(page: page, epoch: epoch, chrome: chrome, active: active,
+        return RemoteLevel(page: page, epoch: epoch, presentation: session.presentation, chrome: chrome, active: active,
             navigate: { path in
                 if session.epoch == epoch { navigate(path, replace: chrome.selections.contains(path)) }
             },
@@ -156,14 +156,48 @@ struct JotRemoteWorkspace: View {
                                 command(link, epoch: epoch).disabled(session.busy)
                             }
                         }
+                        ForEach(page?.tabs?.shortcuts ?? [], id: \.path) { item in
+                            Button {
+                                if session.epoch == epoch { navigate(item.path) }
+                            } label: {
+                                Label(item.title, systemImage: item.icon)
+                            }
+                            .disabled(session.busy || session.retryBody != nil || page?.path == item.path)
+                        }
                         menu(chrome.links, epoch: epoch).disabled(session.busy)
                     }
                 }
             }
     }
 
-    var body: some View {
+    private var stack: some View {
         JotNativeStack(path: returning ?? session.navigationPath, pop: pop, screen: level)
+    }
+
+    @ViewBuilder private var destinations: some View {
+        if let tabs = session.page?.tabs, let selected = session.activeTab {
+            // There is one authorized, live document. Inactive tabs never
+            // submit requests or retain stale forms from previous destinations.
+            TabView(selection: Binding(get: { selected }, set: { path in
+                guard !session.busy, session.retryBody == nil, returning == nil,
+                      path != session.activeTab || !session.history.isEmpty,
+                      session.page?.tabs?.items.contains(where: { $0.path == path }) == true else { return }
+                navigate(path)
+            })) {
+                ForEach(tabs.items, id: \.path) { item in
+                    Group {
+                        if selected == item.path { stack }
+                        else { Color.clear }
+                    }
+                    .tabItem { Label(item.title, systemImage: item.icon) }
+                    .tag(item.path)
+                }
+            }
+        } else { stack }
+    }
+
+    var body: some View {
+        destinations
             .environment(\.jotSceneState, sceneState)
             .environment(\.colorScheme, session.page.flatMap { RemoteStyle($0.styles["page"]).scheme } ?? scheme)
             .overlay(alignment: .bottom) {
@@ -214,7 +248,8 @@ private struct RemoteNavigation {
         title = navigation?.title ?? ""
         guard let page else { return }
         let document = JotNode(page.document, revision: 0)
-        if nested, let heading = document.first({ $0.tag == "heading" && $0.variant == "1" }) {
+        if let tabs = page.tabs { replacing.insert(tabs.nodeID) }
+        if nested || (page.tabs != nil && page.tabs?.current != root), let heading = document.first({ $0.tag == "heading" && $0.variant == "1" }) {
             title = String(heading.remoteText.prefix(80))
             if title.count <= 24 && heading.attrs["part"].text.isEmpty {
                 replacing.insert(heading.id)
@@ -228,6 +263,13 @@ private struct RemoteNavigation {
             for child in node.children { collect(child) }
         }
         collect(document)
+        if let tabs = page.tabs {
+            // Only collapse a header if it contains nothing but the tab links.
+            for nodes in byPart.values where nodes.count == 1 {
+                if let header = nodes.first, header.tag == "header", header.children.count == 1,
+                   header.children.first?.id == tabs.nodeID { replacing.insert(header.id) }
+            }
+        }
         for item in navigation.menu {
             guard let nodes = byPart[item.part], nodes.count == 1, let node = nodes.first,
                   node.tag == "link" else { continue }
@@ -271,6 +313,7 @@ private struct RemoteNavigation {
 private struct RemoteLevel: View {
     let page: JotRemotePage?
     let epoch: Int
+    let presentation: Int
     let chrome: RemoteNavigation
     let active: Bool
     let navigate: (String) -> Void
@@ -284,7 +327,7 @@ private struct RemoteLevel: View {
             if let page {
                 JotRemoteView(page: page, navigate: navigate, submit: submit, dirty: dirty,
                               replacing: chrome.replacing, pickers: chrome.pickers)
-                    .id(epoch)
+                    .id(presentation)
             } else if !active, let preview {
                 JotRemoteView(page: preview, navigate: { _ in }, submit: { _,_,_,_ in }, dirty: { _ in },
                               replacing: previousChrome?.replacing ?? [], pickers: previousChrome?.pickers ?? [])

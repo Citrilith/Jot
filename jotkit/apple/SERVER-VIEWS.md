@@ -103,9 +103,34 @@ Place the image at `JotAssets/floor.png` in the signed bundle. To deliver new ar
 
 Use integer coordinates from the upper-left of the drawing. The 1–128 rectangles must be in bounds, nonoverlapping, have unique IDs and reference valid logical routes. At most one can be selected. The same positions drive inline and expanded views.
 
+### Native bottom tabs
+
+The signed `serverViews` object in the guest configuration can map a Jot navigation group to a native iOS tab bar. For example, [CitrusCon](../../examples/citruscon/ios/attach.py) adds these fields when packaging the extra event.
+
+```json
+{
+  "tabBar": {
+    "part": "tabs",
+    "icons": {
+      "/desk": "calendar",
+      "/desk?page=plan": "bookmark.fill",
+      "/desk?page=tickets": "ticket.fill",
+      "/desk?page=map": "map.fill",
+      "/desk?page=expo": "storefront.fill"
+    },
+    "shortcuts": { "/desk?page=guide": "book.closed" }
+  },
+  "selectionParts": ["zones", "schedule"]
+}
+```
+
+The server controls availability, labels, order and current page using the live Jot links. The signed host supplies symbols by logical path. Use one named, labeled `nav` with distinct enabled links, exactly one `aria.current=page`, two to five tabs and up to two toolbar shortcuts. When a link cannot be represented, the host keeps the regular navigation available. A successful tab change clears the previous destination stack. Ordinary detail links still push a level and support system Back. The tab switch shares the same unsaved-edit and unconfirmed-write handling as other navigation.
+
+Use `selectionParts` for named navigation groups such as room and floor choices. Their links update the current level. Atlas points automatically behave as selections. If the revision and artwork are unchanged and the page contains no editable fields, the host keeps the map mounted, including the current zoom and expanded view.
+
 ### Multiple signed events
 
-To add an event choice at sign-in, bundle `JotEvents.json` as an array of objects with a complete `config` and optional `navigation`. Entries share the primary transport, screen, resource and layout. Each has its own storage name and server view policy. The picker is hidden for a single service. Recreate this file each time the base configuration changes. See [CitrusCon’s packaging example](../../examples/citruscon/ios/attach.py).
+To add an event choice at sign-in, bundle `JotEvents.json` as an array of objects with a complete `config` and optional `navigation`. Entries share the primary transport, screen, resource and layout. Each has its own storage name and server view policy. The picker is hidden for a single service. With multiple events, sign-in cards show the current choice. The app remembers the chosen storage name on the device. Missing or obsolete preferences fall back to the primary service. Switching events starts a fresh sign-in with empty credentials. Recreate this file each time the base configuration changes. See [CitrusCon’s packaging example](../../examples/citruscon/ios/attach.py).
 
 
 The active app polls about every three seconds. Service implementations should treat `JotWire-Poll: 1` as passive traffic so it cannot extend idle sessions. A failed or unsupported response keeps the previous valid screen in memory. Navigation and edits supersede outstanding polls. Retry repeats an uncertain submission with the same request ID while the session remains alive. Live forms require connectivity and do not have a durable outbox. In [Fieldday](../../examples/fieldday/live/server/src/pages/native.rs), the same permissions and version checks apply to the HTML forms and the phone.

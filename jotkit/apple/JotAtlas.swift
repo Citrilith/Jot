@@ -93,7 +93,6 @@ struct JotAtlasView: View {
     let navigate: (String) -> Void
     var artwork: Data? = nil
     @State private var expanded = false
-    @State private var destination: String?
     @State private var image: UIImage?
     @State private var loaded: Source?
 
@@ -122,16 +121,9 @@ struct JotAtlasView: View {
                 }
         } else if let image {
             AtlasPanel(atlas: atlas, image: image, fullscreen: false, toggle: { expanded = true }, navigate: navigate)
-                .fullScreenCover(isPresented: $expanded, onDismiss: {
-                    if let url = destination {
-                        destination = nil
-                        navigate(url)
-                    }
-                }) {
-                    AtlasPanel(atlas: atlas, image: image, fullscreen: true, toggle: { expanded = false }) { url in
-                        destination = url
-                        expanded = false
-                    }
+                .fullScreenCover(isPresented: $expanded) {
+                    AtlasPanel(atlas: atlas, image: image, fullscreen: true,
+                               toggle: { expanded = false }, navigate: navigate)
                     .padding(.horizontal, 8)
                     .foregroundStyle(.white)
                     .background(Color.black.ignoresSafeArea())
@@ -171,9 +163,31 @@ private struct AtlasPanel: View {
     }
 
     var body: some View {
+        let selected = atlas.points.first(where: \.selected)
         VStack(spacing: 10) {
             if fullscreen {
-                Text(atlas.label).font(.headline).lineLimit(2)
+                // Reserve a stable header height. Resizing the scroll view
+                // after a long label wraps would reset its zoom transform.
+                HStack {
+                    if let selected {
+                        Button(action: toggle) {
+                            HStack {
+                                Image(systemName: "mappin.circle.fill").foregroundStyle(.mint)
+                                Text(verbatim: selected.label)
+                                Image(systemName: "chevron.down").imageScale(.small)
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(verbatim: selected.label))
+                        .accessibilityHint("Close full screen to see details")
+                        .accessibilityIdentifier("atlas.selection")
+                    } else {
+                        Text(verbatim: atlas.label).accessibilityAddTraits(.isHeader)
+                    }
+                }
+                .font(.headline).lineLimit(2, reservesSpace: true).frame(minHeight: 44)
             }
             let surface = AtlasSurface(atlas: atlas, image: image, controls: controls, navigate: navigate)
             if fullscreen {
@@ -183,15 +197,29 @@ private struct AtlasPanel: View {
                     .aspectRatio(CGFloat(atlas.width) / CGFloat(atlas.height), contentMode: .fit)
                     .overlay { surface }
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                if let selected {
+                    Label {
+                        Text(verbatim: selected.label)
+                    } icon: {
+                        Image(systemName: "mappin.circle.fill")
+                    }
+                    .font(.subheadline.bold())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("atlas.inlineSelection")
+                }
             }
             HStack(spacing: 0) {
                 // The menu provides large targets for dense drawings at fit scale.
                 Menu {
                     ForEach(atlas.points) { point in
-                        Button(point.label) { navigate(point.url) }
+                        Button { navigate(point.url) } label: {
+                            if point.selected { Label(point.label, systemImage: "checkmark") }
+                            else { Text(verbatim: point.label) }
+                        }
                     }
-                } label: { icon("list.bullet") }
+                } label: { icon(selected == nil ? "list.bullet" : "checklist") }
                     .accessibilityLabel("Map locations")
+                    .accessibilityValue(Text(verbatim: selected?.label ?? ""))
                 Spacer(minLength: 0)
                 Button { controls.scroll?.zoom(by: 0.5) } label: { icon("minus.magnifyingglass") }
                     .accessibilityLabel("Zoom out")

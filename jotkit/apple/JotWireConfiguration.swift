@@ -28,6 +28,13 @@ struct JotWireConfiguration: Decodable, Sendable {
         let root: String
         let actions, inputs: [String]
         let updates: Updates?
+        struct TabBar: Decodable, Sendable {
+            let part: String
+            let icons: [String:String]
+            let shortcuts: [String:String]?
+        }
+        var tabBar: TabBar?
+        var selectionParts: Set<String>?
     }
     let serverViews: ServerViews?
 

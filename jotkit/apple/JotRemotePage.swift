@@ -9,6 +9,9 @@ struct JotRemotePage: Equatable, Sendable {
     let path, revision: String
     let scenes: [String:JotScene]
     let atlas: JotAtlas?
+    let tabs: JotRemoteTabs?
+    let selections: Set<String>
+    let containsFields: Bool
     var artwork: Data?
     private static let invalid = JotFailure.invalidResponse
 
@@ -157,9 +160,76 @@ struct JotRemotePage: Equatable, Sendable {
         }
         try validate(items, depth: 0, inForm: false, inline: false)
         document = raw["document"]
+        let tree = JotNode(raw["document"], revision: 0)
+        containsFields = tree.first { $0.tag == "field" } != nil
+        tabs = policy.tabBar.flatMap { JotRemoteTabs(tree, config: $0) }
+        var paths = Set(atlas?.points.map(\.url) ?? [])
+        // Inline nav groups may select content without adding a Back destination.
+        if let names = policy.selectionParts {
+            func collect(_ node: JotNode) {
+                if node.tag == "nav", names.contains(node.attrs["part"].text),
+                   node.children.allSatisfy({ $0.tag == "link" && !$0.disabled }) {
+                    paths.formUnion(node.children.map { $0.attrs["url"].text })
+                }
+                for child in node.children { collect(child) }
+            }
+            collect(tree)
+        }
+        selections = paths
         self.styles = raw["styles"]
         self.revision = try Self.revision(raw["revision"])
         self.path = path
+    }
+}
+
+extension JotNode {
+    /// A block link can contain text nodes under children. A button typically
+    /// has inline content instead. Both hold already-expanded, literal text.
+    var remoteText: String {
+        if case .string(let value) = raw { return value }
+        return children.map(\.remoteText).joined()
+    }
+
+    var remoteLabel: String {
+        [aria["label"], attrs["label"], attrs["name"]].map(\.text).first { !$0.isEmpty } ?? remoteText
+    }
+}
+
+/// Use only the live navigation links and labels. The signed policy provides
+/// their icons and placement. If coverage is ambiguous, leave the Jot nav intact.
+struct JotRemoteTabs: Equatable, Sendable {
+    struct Item: Equatable, Sendable {
+        let path, title, icon: String
+    }
+    let nodeID: String
+    let items, shortcuts: [Item]
+    let current: String
+
+    init?(_ tree: JotNode, config: JotWireConfiguration.ServerViews.TabBar) {
+        var matches: [JotNode] = []
+        func collect(_ node: JotNode) {
+            if node.attrs["part"].text == config.part { matches.append(node) }
+            for child in node.children { collect(child) }
+        }
+        collect(tree)
+        guard !config.part.isEmpty, matches.count == 1, let nav = matches.first,
+              nav.tag == "nav", !nav.disabled, !nav.aria["label"].text.isEmpty,
+              nav.children.filter({ $0.aria["current"].text == "page" }).count == 1 else { return nil }
+        var tabs = [Item](), actions = [Item](), seen = Set<String>(), selected = ""
+        for node in nav.children {
+            let path = node.attrs["url"].text
+            let label = node.remoteLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard node.tag == "link", !node.disabled, !label.isEmpty, seen.insert(path).inserted,
+                  let icon = config.icons[path] ?? config.shortcuts?[path], !icon.isEmpty else { return nil }
+            let item = Item(path: path, title: label, icon: icon)
+            if config.icons[path] != nil { tabs.append(item) } else { actions.append(item) }
+            if node.aria["current"].text == "page" { selected = path }
+        }
+        guard (2...5).contains(tabs.count), actions.count <= 2 else { return nil }
+        nodeID = nav.id
+        items = tabs
+        shortcuts = actions
+        current = selected
     }
 }
 
@@ -177,10 +247,11 @@ final class JotRemoteSession {
     private let image: ImageFetch?
     private(set) var page: JotRemotePage?
     private(set) var history: [String] = []
-    var navigationPath: [String] {
-        guard let page, !history.isEmpty else { return [] }
-        return Array(history.dropFirst()) + [page.path]
-    }
+    // A selection can change a level's canonical URL without changing
+    // the identity of the native NavigationStack destination or its scroll view.
+    private(set) var navigationPath: [String] = []
+    private(set) var activeTab: String?
+    private(set) var presentation = 0
     private(set) var busy = false
     private(set) var issue = ""
     private(set) var epoch = 0
@@ -224,6 +295,8 @@ final class JotRemoteSession {
         dismissed = nil
         retryBody = nil
         history.removeAll()
+        navigationPath.removeAll()
+        activeTab = nil
     }
 
     func submit(path: String, id: Int, version: Int, fields: [String:String]) async {
@@ -293,16 +366,34 @@ final class JotRemoteSession {
             issue = ""
             retryBody = nil
             if poll && page == fresh { return }
+            let selection = body == nil && returningTo == nil && !applying &&
+                path == fresh.path && (replace || page?.selections.contains(fresh.path) == true)
+            let tabPaths = Set(fresh.tabs?.items.map(\.path) ?? [])
             if let old = page?.path, old != fresh.path {
-                // Returning to an ancestor, including after a form POST,
-                // must not make Back reopen a submitted editor.
-                if let index = history.firstIndex(of: fresh.path) {
-                    history.removeSubrange(index...)
-                } else if fresh.path == policy.root {
+                // A root destination (also after a successful POST) starts a
+                // clean stack. A rejected request never switches the active tab.
+                if tabPaths.contains(fresh.path) || fresh.path == policy.root {
                     history.removeAll()
-                } else if !replace {
+                    navigationPath.removeAll()
+                } else if let index = history.firstIndex(of: fresh.path) {
+                    history.removeSubrange(index...)
+                    navigationPath.removeSubrange(index...)
+                } else if !selection {
                     history = Array((history + [old]).suffix(32))
+                    navigationPath = Array((navigationPath + [fresh.path]).suffix(32))
                 }
+            }
+            if let tabs = fresh.tabs {
+                if history.isEmpty || !tabPaths.contains(activeTab ?? "") {
+                    activeTab = tabPaths.contains(tabs.current) ? tabs.current : tabs.items.first?.path
+                }
+            } else { activeTab = nil }
+            // Keep the map's UIView, viewport and full-screen presentation
+            // mounted. Never carry form state into another server response.
+            let stable = selection || (poll && page?.path == fresh.path)
+            if !stable || page?.revision != fresh.revision || fresh.containsFields ||
+                page?.containsFields == true || page?.atlas?.asset != fresh.atlas?.asset {
+                presentation += 1
             }
             // Don't let a background refresh erase returned draft values
             // or the result of a private search that cannot be replayed by GET.
