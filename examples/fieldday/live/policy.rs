@@ -5,6 +5,7 @@ use jotkit::{json, Value};
 use std::collections::BTreeSet;
 
 pub struct Festival;
+pub type WirePolicy = Festival;
 
 const FIELDS: [&str; 6] = ["title", "place", "detail", "kind", "seats", "time"];
 const TEXT: [&str; 3] = ["title", "place", "detail"];

@@ -45,7 +45,8 @@ enum NativeBindings {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let event = String(repeating: "b", count: 48)
-        let store = organizer ? try FielddayStore(directory: directory, account: "desk", event: event) : nil
+        let store = organizer ? try JotWireStore(directory: directory, account: "desk", event: event,
+                                                  config: JotWireConfiguration.load()) : nil
         let group = try JotSessionGroup()
         let screen = group["fieldday"]!
         precondition(group.changeSession(active: true))
@@ -108,7 +109,8 @@ enum NativeBindings {
         precondition(store.visible == 1 && field("venue").attrs["value"] == .string("Grove"))
         go("draftBack", "Program")
         precondition(store.visible == nil && screen.navigationButton("resume") != nil)
-        let reopened = try FielddayStore(directory: directory, account: "desk", event: event)
+        let reopened = try JotWireStore(directory: directory, account: "desk", event: event,
+                                         config: JotWireConfiguration.load())
         let drafts = reopened.props["saved"]!.values
         precondition(drafts.count == 1 && drafts[0]["local"]["place"] == .string("Grove"))
         precondition(reopened.next == nil && reopened.pending == nil)
@@ -121,7 +123,8 @@ enum NativeBindings {
         let board = sampleBoard(organizer: true)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let store = try FielddayStore(directory: directory, account: "desk", event: String(repeating: "a", count: 48))
+        let store = try JotWireStore(directory: directory, account: "desk", event: String(repeating: "a", count: 48),
+                                      config: JotWireConfiguration.load())
         var connected = true
         var intents: [JotWireIntent] = []
         func target() -> JotWireTarget {

@@ -1,8 +1,8 @@
 # Fieldday with JotWire
 
-One festival shared between the browser and a native iPhone simulator app. The guest and organizer screens run in compiled Jot and JotScript. Each browser tab owns one WebAssembly session. The iOS host runs the same generated Rust group with SwiftUI controls. A local Rust process owns bookings, check-in, permissions and session details. The [standalone version](../) still works without a server.
+One festival shared between the browser and a native iPhone simulator app. The guest and organizer screens run in compiled Jot and JotScript. Each browser tab owns one WebAssembly session. JotKit builds the iOS group and supplies the SwiftUI controls, profile chooser, network client and offline storage. This app has no Swift source files. A local Rust process owns bookings, check-in, permissions and session details. The [standalone version](../) still works without a server.
 
-To reuse this pattern, start with the [JotWire connection guide](../../../jotkit/runtime/OBSERVATIONS.md#connect-a-screen). [group.rs](group.rs) registers the screen with one policy. [client.mjs](client.mjs) uses `connectWire` for observation, online saves and offline delivery. The [Swift store](ios/FielddayStore.swift) calls `JotWireOutbox` on the same compiled Rust endpoint.
+To reuse this pattern, start with the [JotWire connection guide](../../../jotkit/runtime/OBSERVATIONS.md#connect-a-screen). [group.rs](group.rs) registers the screen with one policy. [client.mjs](client.mjs) uses `connectWire` for observation, online saves and offline delivery. The [JotKit store](../../../jotkit/apple/JotWireStore.swift) calls `JotWireOutbox` on the same compiled Rust endpoint.
 
 ## Run locally
 
@@ -29,21 +29,28 @@ build/fieldday-server --port 4388 --site build/public --data data/mobile.json
 In a second terminal, set `IPHONE` to a booted test simulator's UDID. Run from this directory.
 
 ~~~sh
-xcrun simctl install "$IPHONE" build/ios/Fieldday.app
+xcrun simctl install "$IPHONE" build/ios-sim-app/JotApp.app
 xcrun simctl launch "$IPHONE" com.citrilith.fieldday
 ~~~
 
 The calendar shortcut opens **Organizer** for staff. Guests get **My tickets** instead. The ellipsis opens the navigation menu and account actions. Use the system Back button or swipe from the left edge to return to the previous screen. An editor opened from **Organizer** goes back there. Reopening a draft on **Program** takes you back to **Program**. Leaving the editor keeps your draft without publishing or queuing an edit. The connection controls stay at the bottom.
 
-The [Jot screen](main.jot) owns the route and leave actions. The [manifest](jotkit.jd) declares the native menu, toolbar shortcuts and destinations. Rebuild with the current Jot CLI to produce `build/screen/JotNavigation.json`. The [SwiftUI host](ios/FielddayApp.swift) adds account controls. The [store](ios/FielddayStore.swift) uses [JotStorage](../../../jotkit/apple/JotStorage.swift) to protect file updates while keeping its own data format and account checks.
+The [Jot screen](main.jot) owns navigation and the decision to queue an edit. The [manifest](jotkit.jd) declares routes, toolbar shortcuts, demo profiles, the session resource and the exact fields allowed on disk. JotKit supplies the [account UI](../../../jotkit/apple/JotWireApp.swift), [transport](../../../jotkit/apple/JotWireClient.swift) and [store](../../../jotkit/apple/JotWireStore.swift). The browser and iOS builds use the same [Rust conflict and receipt policy](policy.rs).
 
-For an app that needs no handwritten Swift, see [Fieldday Pocket](../pocket) and the [iOS guide](../../../jotkit/apple/README.md). Live Fieldday still supplies a custom host for sign-in, the grouped resource and JotWire delivery.
+To build just the native app from this folder, use the current native CLI and the iOS simulator target. JotKit supplies the Swift code. The app needs the local server to sign in.
+
+~~~sh
+jot check . --ux --deny-warnings
+jot build . --target ios-sim-app --release --wire-policy policy.rs
+~~~
+
+The policy is trusted Rust source. Jot reads it only on explicit request. Use the updated server and both matching clients together. Login now returns the selected profile ID so a client can reject a mismatched identity before opening its storage. This is a sample identity picker. It does not verify a password or prove ownership of a profile.
 
 Open [Fieldday on the web](http://127.0.0.1:4388/). Use **Organizer** on both clients. In the same session, choose **Edit session → Work offline**. Change the title in the browser and the location in iOS, then choose **Save offline** in each. Reconnect one at a time. Check **Program** for both changes. Repeat with different locations and review the conflict on whichever device reconnects second. Applying a choice prepares a draft. **Save changes** publishes it.
 
 For another server port, set `SIMCTL_CHILD_FIELDDAY_PORT=4390` before the launch command and use that port on the web too. Use `ios/build.sh --offline` with cached dependencies or `ios/build.sh --reuse` after a web build with unchanged Jot sources. The simulator links the generated Rust static library directly. The build checks its dependencies for embedded web runtimes.
 
-The [iOS client](ios/FielddayClient.swift) owns login, polling and receipt checks. Its [local store](ios/FielddayStore.swift) keeps public program fields, organizer drafts and pending commands in a file per event and account. Login credentials stay in memory. After terminating the app, select the same profile online or choose **Open offline** and later **Reconnect**. An unexpected outage retries automatically while the app runs. **Work offline** waits for an explicit reconnect. Only **Save offline** schedules automatic delivery. Sign-out removes the selected account's local work for this event.
+The [iOS client](../../../jotkit/apple/JotWireClient.swift) owns login, polling and receipt checks. Its [local store](../../../jotkit/apple/JotWireStore.swift) keeps public program fields, organizer drafts and pending commands in a file per event and account. Login credentials stay in memory. After terminating the app, select the same profile online or choose **Open offline** and later **Reconnect**. An unexpected outage retries automatically while the app runs. **Work offline** waits for an explicit reconnect. Only **Save offline** schedules automatic delivery. Sign-out removes the selected account's local work for this event.
 
 ## Try a last-seat race
 
@@ -83,7 +90,7 @@ The editor reads [delivery status](../../../jotkit/runtime/OBSERVATIONS.md#read-
 
 During review, `wire.conflicts` identifies overlapping fields. `wire.resolve` returns the combined record once each overlap has a choice. A newer published version invalidates earlier choices. Applying a merge updates the local draft. Publishing remains a separate action.
 
-Both clients apply the same [Rust policy](policy.rs). The [browser](client.mjs) and [iOS client](ios/FielddayClient.swift) publish delivery status atomically with the app-specific props for saved drafts, cached sessions, storage availability and confirmed edits. The headless checks below cover failed storage, stale events, repeated edits, interrupted delivery and account replacement.
+Both clients apply the same [Rust policy](policy.rs). The [browser](client.mjs) and [iOS client](../../../jotkit/apple/JotWireClient.swift) publish delivery status atomically with the app-specific props for saved drafts, cached sessions, storage availability and confirmed edits. The headless checks below cover failed storage, stale events, repeated edits, interrupted delivery and account replacement.
 
 ## What runs where
 
@@ -92,7 +99,7 @@ Both clients apply the same [Rust policy](policy.rs). The [browser](client.mjs) 
 - [The server](server/src/main.rs) serves only the local site and five endpoints. A guest cannot supply their role, owner ID or authoritative totals. Capacity, paused sessions, duplicate emails, ticket ownership, organizer actions and edit versions are checked on every relevant write. State and request receipts are saved together to a replacement file before an update becomes visible. One server can own a data file at a time.
 - The server assigns a durable event ID when opening a new or legacy data file. Each login returns that ID. Changing event files on the same port cannot transfer the previous event's queue to a new festival.
 - [draft.mjs](draft.mjs) stores an allowlist of editable session fields, the original version, drafts and a pending manual receipt. The tab retains its login separately. The [service worker](offline-worker.js) installs an integrity-checked application shell. It never caches API responses, credentials, tickets or the roster.
-- The [JotWire outbox](../../../jotkit/runtime/src/outbox.rs) and [Fieldday policy](policy.rs) compile to both native Rust and WebAssembly. They validate saved commands, select the next item, construct the write body, decide whether to merge, retry or pause, and check confirmations. The [web adapter](../../../jotkit/host/wire-queue.mjs) and [iOS store](ios/FielddayStore.swift) retain existing v1 queue files and browser entries, including request IDs. Each host owns its local storage and connection. The build links the Rust runtime from the same JotKit checkout as those adapters.
+- The [JotWire outbox](../../../jotkit/runtime/src/outbox.rs) and [Fieldday policy](policy.rs) compile to both native Rust and WebAssembly. They validate saved commands, select the next item, construct the write body, decide whether to merge, retry or pause, and check confirmations. The [web adapter](../../../jotkit/host/wire-queue.mjs) and [iOS store](../../../jotkit/apple/JotWireStore.swift) retain existing v1 queue files and browser entries, including request IDs. Each host owns its local storage and connection. The build links the Rust runtime from the same JotKit checkout as those adapters.
 - Every queued save checks its exact receipt before delivery. Failed attempts retain their request ID. A confirmed stale version can be merged against the original draft and sent under a fresh ID. A conflict pauses just that row. If both clients picked the same value, the second client can finish without a duplicate write. The editor waits for the observed board to catch up before showing success.
 - A manual save persists its request ID and original draft before dispatch. A full store declines the save locally. Rust validates both the submitted fields and the returned program. A lost reply or mismatched success triggers an exact receipt lookup. An accepted save clears only its matching draft once the program has caught up, even if someone has since changed the same field.
 - An unapplied request waits for explicit retry. Retrying the same normalized edit uses the original request ID. Each organizer and event has one manual receipt slot per device. Retry or discard an unresolved draft before manually publishing a different session. Other queued sessions can still sync. Only **Save offline** schedules automatic delivery.
@@ -122,7 +129,9 @@ Run `node tests/devices.cjs` for one organizer with two independent Chromium pro
 
 Run `node tests/navigation.cjs` with the isolated simulator and environment described below. Run simulator tests one at a time. This check exercises the system toolbar, Back, edge swipe and menu, then compares the organizer draft, queue and server data with their expected values. A separate guest session opens tickets, leaves a reservation and reopens it with the name intact. Neither journey should publish a change.
 
-After the simulator build, run `ios/check.sh` for storage, binding and table checks and `node ../../../jotkit/tests/apple-group.mjs --headless` for the Apple group bridge. These run without opening windows.
+Run `node tests/auth.cjs` to check two guest accounts with the same event revision, sign-out, an empty 401 during ticket cancellation and an explicit retry after signing in. It uses the generated simulator bundle, as do the other two simulator tests. To override the bundle path for all three, set `JOT_APP`.
+
+After the simulator build, run `ios/check.sh` for transport, storage, binding and table checks and `node ../../../jotkit/tests/apple-group.mjs --headless` for the Apple group bridge. These run without opening windows.
 
 For the paired test use a disposable, already booted iPhone 17 simulator named with the prefix `Fieldday isolated `. Set `IPHONE` to its UDID and `AXE` to the path of the AXe simulator accessibility CLI, then run `node tests/ios.cjs` with Playwright and Chromium installed. The test installs and terminates the sample app on that simulator. It uses a fresh event, a loopback relay for the iOS connection and an isolated headless browser. It exercises process restart, both conflict orders, interruption and dropped responses to queued and manual saves. It checks actual server receipts and rendered results. Set `EVENT_QA` to an existing directory for screenshots. This macOS test runs separately from CI.
 

@@ -1,66 +1,57 @@
 import Foundation
 
-/// One organizer, one event, one device. Only allowlisted editor projections
+/// One account and workspace per snapshot. Only projected editor fields
 /// reach disk. A successful queue mutation and its draft share one atomic file.
-@MainActor final class FielddayStore {
+@MainActor final class JotWireStore {
+    private typealias Fields = [String: JotWireConfiguration.Field]
     private enum Failure: LocalizedError {
         case invalid, busy, changed, full
 
         var errorDescription: String? {
             switch self {
-            case .invalid: "Check your session details and try again."
+            case .invalid: "Check your details and try again."
             case .busy: "Check the previous save before scheduling another."
-            case .changed: "The saved event changed in another window. Reopen it to continue."
+            case .changed: "The saved data changed in another window. Reopen it to continue."
             case .full: "Device storage is full. Keep your edits open."
             }
         }
     }
 
-    // Never retain the original board, credentials, tickets or check-in totals.
+    // Account data outside the declared projection must never reach a snapshot.
+    // Preserve the flat v1 JSON representation of each versioned row.
     private struct Edit: Codable, Equatable {
-        let id: Int
-        let version: Int
-        var title: String
-        var place: String
-        var time: String
-        var kind: String
-        var seats: Int
-        var detail: String
+        let value: JotValue
+        var id: Int { value["id"].integer ?? -1 }
+        var version: Int { value["version"].integer ?? -1 }
 
-        init(_ value: JotValue) throws {
-            guard let id = value["id"].integer, let version = value["version"].integer,
-                  let seats = value["seats"].integer,
-                  case .string(let title) = value["title"], case .string(let place) = value["place"],
-                  case .string(let time) = value["time"], case .string(let kind) = value["kind"],
-                  case .string(let detail) = value["detail"] else { throw Failure.invalid }
-            self.id = id
-            self.version = version
-            self.title = title
-            self.place = place
-            self.time = time
-            self.kind = kind
-            self.seats = seats
-            self.detail = detail
-            guard valid else { throw Failure.invalid }
+        init(_ source: JotValue, fields: Fields) throws {
+            var row = ["id": source["id"], "version": source["version"]]
+            for key in fields.keys { row[key] = source[key] }
+            value = .object(row)
+            guard valid(fields) else { throw Failure.invalid }
         }
 
-        var valid: Bool {
-            let times = ["8:00 AM", "9:00 AM", "10:00 AM", "11:00 AM", "12:00 PM", "1:00 PM",
-                         "2:00 PM", "3:00 PM", "4:00 PM", "5:00 PM", "6:30 PM", "7:00 PM", "8:00 PM"]
-            return (0...Int(Int32.max)).contains(id) && (0...Int(Int32.max)).contains(version)
-                && (id == 0) == (version == 0) && [1, 6, 12, 24, 60, 120].contains(seats)
-                && ["Music", "Workshop", "Outdoors"].contains(kind) && times.contains(time)
-                && [title, place, detail].allSatisfy { $0.utf16.count <= 4096 }
+        init(from decoder: Decoder) throws { value = try JotValue(from: decoder) }
+        func encode(to encoder: Encoder) throws { try value.encode(to: encoder) }
+
+        func valid(_ fields: Fields) -> Bool {
+            // A persisted row with extra keys belongs to a different schema.
+            guard value.object.count == fields.count + 2,
+                  (0...Int(Int32.max)).contains(id), (0...Int(Int32.max)).contains(version),
+                  (id == 0) == (version == 0) else { return false }
+            return fields.allSatisfy { name, field in
+                switch (value[name], field.values, field.maxLength) {
+                case (.string(let text), nil, let limit?): return text.utf16.count <= limit
+                case (.string, let choices?, nil), (.int, let choices?, nil): return choices.contains(value[name])
+                default: return false
+                }
+            }
         }
 
-        var complete: Bool {
-            valid && [title, place, detail].allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        }
-
-        var value: JotValue {
-            .object(["id": .int(id), "version": .int(version), "title": .string(title),
-                     "place": .string(place), "time": .string(time), "kind": .string(kind),
-                     "seats": .int(seats), "detail": .string(detail)])
+        func complete(_ fields: Fields) -> Bool {
+            valid(fields) && fields.allSatisfy { name, field in
+                field.maxLength == nil || !value[name].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
         }
     }
 
@@ -69,14 +60,14 @@ import Foundation
         let local: Edit
         var id: Int { base.id }
         var value: JotValue { .object(["id": .int(id), "base": base.value, "local": local.value]) }
-        var valid: Bool {
-            base.valid && local.valid && id == local.id && base.version == local.version
+        func valid(_ fields: Fields) -> Bool {
+            base.valid(fields) && local.valid(fields) && id == local.id && base.version == local.version
         }
 
-        init(_ row: JotValue) throws {
-            base = try Edit(row["base"])
-            local = try Edit(row["local"])
-            guard id == row["id"].integer, valid else { throw Failure.invalid }
+        init(_ row: JotValue, fields: Fields) throws {
+            base = try Edit(row["base"], fields: fields)
+            local = try Edit(row["local"], fields: fields)
+            guard id == row["id"].integer, id == local.id, base.version == local.version else { throw Failure.invalid }
         }
     }
 
@@ -95,11 +86,11 @@ import Foundation
             reason = ""
         }
 
-        init(item: JotValue) throws {
+        init(item: JotValue, fields: Fields) throws {
             guard let id = UUID(uuidString: item["request"].text) else { throw Failure.invalid }
             request = id
-            original = try Revision(item["command"]["original"])
-            change = try Revision(item["command"]["change"])
+            original = try Revision(item["command"]["original"], fields: fields)
+            change = try Revision(item["command"]["change"], fields: fields)
             reason = item["reason"].text
         }
 
@@ -122,16 +113,16 @@ import Foundation
         var queue: [Delivery] = []
         var manual: Delivery?
 
-        func validate() throws {
+        func validate(_ fields: Fields) throws {
             guard schema == 1,
-                  program.allSatisfy({ $0.id > 0 && $0.complete }),
+                  program.allSatisfy({ $0.id > 0 && $0.complete(fields) }),
                   Set(program.map(\.id)).count == program.count,
-                  drafts.allSatisfy({ $0.valid && $0.base != $0.local }),
+                  drafts.allSatisfy({ $0.valid(fields) && $0.base != $0.local }),
                   Set(drafts.map(\.id)).count == drafts.count,
-                  queue.allSatisfy({ drafts.contains($0.original) })
+                  queue.allSatisfy({ drafts.contains($0.original) && $0.change.valid(fields) })
             else { throw Failure.invalid }
             if let manual {
-                guard manual.original.valid, manual.original.local.complete,
+                guard manual.original.valid(fields), manual.original.local.complete(fields),
                       manual.reason.isEmpty, manual.change == manual.original,
                       !queue.contains(where: { $0.request == manual.request || $0.original.id == manual.original.id })
                 else { throw Failure.invalid }
@@ -139,6 +130,8 @@ import Foundation
         }
     }
 
+    private let fields: Fields
+    private let edits: [String]
     private let storage: JotStorage
     private var state: Image
     // This handle runs the same pure outbox endpoint as the browser.
@@ -150,19 +143,29 @@ import Foundation
     private(set) var visible: Int?
     private(set) var durable = true
 
-    init(directory: URL, account: String, event: String) throws {
-        guard ["desk", "studio"].contains(account), event.utf8.count == 48,
+    init(directory: URL, account: String, event: String, config: JotWireConfiguration) throws {
+        func component(_ name: String) -> Bool {
+            !name.isEmpty && name.utf8.allSatisfy {
+                (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 || $0 == 95
+            }
+        }
+        guard component(config.storage), component(account),
+              config.accounts.contains(where: { $0.id == account && $0.organizer }),
+              !config.fields.isEmpty, config.fields["id"] == nil, config.fields["version"] == nil,
+              event.utf8.count == 48,
               event.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
         else { throw Failure.invalid }
-        scope = "fieldday:device:v2:\(account):\(event)"
+        fields = config.fields
+        edits = config.edits
+        scope = "\(config.storage):device:v2:\(account):\(event)"
         engine = try JotModel()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let file = directory.appendingPathComponent("fieldday-\(account)-\(event).json")
+        let file = directory.appendingPathComponent("\(config.storage)-\(account)-\(event).json")
         storage = try Self.access { try JotStorage(file: file, limit: 768 * 1024) }
         if let previous = storage.bytes {
             state = try JSONDecoder().decode(Image.self, from: previous)
             guard state.account == account, state.event == event else { throw Failure.invalid }
-            try state.validate()
+            try state.validate(fields)
         } else {
             state = Image(schema: 1, account: account, event: event)
         }
@@ -202,7 +205,7 @@ import Foundation
     /// failed write, retain unsaved typing but never authorize a new delivery.
     private func save(_ candidate: Image) throws {
         do {
-            try candidate.validate()
+            try candidate.validate(fields)
             let next = candidate.queue == state.queue ? active : try read(candidate.queue)
             let encoded = try JSONEncoder().encode(candidate)
             try Self.access { try storage.replace(with: encoded) }
@@ -260,10 +263,10 @@ import Foundation
         return try? outbox().receiptBody()
     }
 
-    func updateProgram(_ events: JotValue) {
-        guard case .array(let values) = events, let program = try? values.map(Edit.init),
+    func updateProgram(_ records: JotValue) {
+        guard case .array(let values) = records, let program = try? values.map({ try Edit($0, fields: fields) }),
               Set(program.map(\.id)).count == program.count,
-              program.allSatisfy({ $0.complete && $0.id > 0 }) else { return }
+              program.allSatisfy({ $0.complete(fields) && $0.id > 0 }) else { return }
         if program == state.program && durable { return }
         state.program = program
         try? save(state)
@@ -274,7 +277,7 @@ import Foundation
         if let item = state.queue.first(where: { $0.original.id == id }) {
             guard !item.reason.isEmpty else { throw Failure.busy }
             let result = try outbox().step("remove", ["id": .string(String(id))])
-            candidate.queue = try result["items"].values.map(Delivery.init)
+            candidate.queue = try result["items"].values.map { try Delivery(item: $0, fields: fields) }
         }
         return candidate
     }
@@ -284,7 +287,7 @@ import Foundation
     func apply(_ intent: JotWireIntent, connected: Bool) throws {
         switch intent {
         case .draft(let row):
-            let draft = try Revision(row)
+            let draft = try Revision(row, fields: fields)
             visible = draft.id
             try capture(draft)
         case .enqueue(let row):
@@ -337,7 +340,7 @@ import Foundation
     }
 
     func enqueue(_ row: JotValue) throws {
-        let draft = try Revision(row)
+        let draft = try Revision(row, fields: fields)
         guard state.drafts.contains(draft) else { throw Failure.invalid }
         let result: JotValue
         do {
@@ -346,7 +349,7 @@ import Foundation
             throw Failure.busy
         }
         var changed = state
-        changed.queue = try result["items"].values.map(Delivery.init)
+        changed.queue = try result["items"].values.map { try Delivery(item: $0, fields: fields) }
         try save(changed)
     }
 
@@ -388,21 +391,20 @@ import Foundation
         var accepted: Revision?
         if plan.done {
             guard let cursor = plan.cursor, observed >= cursor else { throw Failure.invalid }
-            let original = try Revision(plan.item["original"])
+            let original = try Revision(plan.item["original"], fields: fields)
             changed.drafts.removeAll { $0 == original }
             if original.id == visible { accepted = original }
         } else if !["replace", "blocked"].contains(plan.result["status"].text) {
             throw Failure.invalid
         }
-        changed.queue = try plan.result["items"].values.map(Delivery.init)
+        changed.queue = try plan.result["items"].values.map { try Delivery(item: $0, fields: fields) }
         try save(changed)
         if let accepted { received = accepted }
     }
 
-    /// Manual online writes have a separate receipt slot. Guest commands,
-    /// attendance and reservations never become scheduled offline edits.
+    /// Only configured editor writes use the manual receipt slot.
     func stage(_ command: JotValue) throws -> JotValue {
-        guard ["edit", "create"].contains(command["kind"].text) else {
+        guard edits.contains(command["kind"].text) else {
             return .object(["request": .string(UUID().uuidString), "command": command])
         }
         guard let id = command["id"].integer, let draft = state.drafts.first(where: { $0.id == id })
@@ -449,6 +451,6 @@ import Foundation
         active = nil
         state = Image(schema: 1, account: state.account, event: state.event)
         durable = true
-        received = nil
+        leaveEditor()
     }
 }

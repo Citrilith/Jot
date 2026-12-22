@@ -129,15 +129,18 @@ async function join(account,saved,expectedEvent) {
   try {
     const bytes = await fetch('/fieldday.wasm',{redirect:'error'}).then(r=>r.arrayBuffer())
     model = await openModel(bytes)
-    const {token,name,event} = saved || await http('/login',{body:{account}})
-    if (!saved) issued=token
+    const organizer = account==='desk' || account==='studio'
+    const {id,organizer:role,token,name,event} = saved || await http('/login',{body:{account}})
+    if (!saved) {
+      issued=token
+      if (id!==account || role!==organizer) throw Error('Unexpected login identity')
+    }
     const local=Boolean(saved?.local)
     if ((!token && !local) || !name || !validEvent(event)) throw Error('Missing session')
     if (expectedEvent && expectedEvent!==event) {
       throw Error('wrong-event')
     }
     const expires = saved?.expires ?? Date.now()+12*3600*1000
-    const organizer = account==='desk' || account==='studio'
     const identity={account,token,name,event,expires,local,paused:organizer && saved?.paused===true}
     const owner = current = {token,online:false,identity}
     owner.expiry = setTimeout(()=>leave('Your session ended. Choose a profile to reconnect.'),Math.max(0,expires-Date.now()))

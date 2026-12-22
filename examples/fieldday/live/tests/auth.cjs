@@ -1,0 +1,192 @@
+// IPHONE=<isolated UDID> AXE=<axe> node tests/auth.cjs
+// No simulator boot, Mac input, saved event or network outside loopback.
+const assert = require('node:assert/strict')
+const {spawn, execFileSync} = require('node:child_process')
+const {once} = require('node:events')
+const fs = require('node:fs')
+const http = require('node:http')
+const os = require('node:os')
+const path = require('node:path')
+const {setTimeout: sleep} = require('node:timers/promises')
+const {IPHONE: id, EVENT_QA: output} = process.env
+const bundle = 'com.citrilith.fieldday'
+const build = process.env.FIELDDAY_BUILD || path.resolve(__dirname, '../build')
+const app = process.env.JOT_APP || path.join(build,'ios-sim-app/JotApp.app')
+const run = (cmd, args, env = {}) => execFileSync(cmd, args, {
+  encoding:'utf8', timeout:60000, env:{...process.env, ...env}
+})
+const sim = (cmd, ...args) => run('xcrun', ['simctl', cmd, id, ...args])
+const axe = (...args) => run(process.env.AXE || 'axe', [...args, '--udid', id])
+
+function controls() {
+  const tree = JSON.parse(axe('describe-ui'))
+  if (tree[0]?.AXLabel !== 'Fieldday') return []
+  const rows = []
+  function visit(node) {
+    rows.push(node)
+    for (const child of node.children || []) visit(child)
+  }
+  tree.forEach(visit)
+  return rows
+}
+
+async function until(check, label) {
+  const end = Date.now() + 12000
+  do {
+    const result = check()
+    if (result) return result
+    await sleep(200)
+  } while (Date.now() < end)
+  throw Error('Timed out waiting for ' + label)
+}
+
+const see = label => until(() => controls().some(n => n.AXLabel === label), label)
+async function tap(label) {
+  const {x,y} = await until(() => {
+    const rows = controls()
+    const target = rows.find(n => n.AXLabel === label && n.enabled !== false &&
+      ['Button', 'PopUpButton', 'MenuItem'].includes(n.type))
+    if (!target) return
+    const f = target.frame
+    const x = Math.round(f.x + f.width/2), y = Math.round(f.y + f.height/2)
+    assert.ok(x > 0 && x < rows[0].frame.width && y > 0 && y < rows[0].frame.height,
+      'Offscreen control ' + label)
+    return {x,y}
+  }, label)
+  axe('tap', '-x', String(x), '-y', String(y))
+  await sleep(550)
+}
+
+// Book through the real authority from two other sessions. The iOS client
+// must fetch only the current owner's ticket, even with an identical cursor.
+async function book(url, account) {
+  async function post(route, body, token) {
+    const response = await fetch(url + route, {
+      method:'POST', redirect:'error', signal:AbortSignal.timeout(5000),
+      headers:{'content-type':'application/json', ...(token ? {authorization:'Bearer ' + token} : {})},
+      body:JSON.stringify(body)
+    })
+    assert.equal(response.status, route === 'logout' ? 204 : 200, route)
+    if (response.status === 200) return response.json()
+  }
+  const {token} = await post('login', {account})
+  const command = {kind:'book', id:1, version:0, name:account + ' Test', email:account + '@example.test',
+    title:'', place:'', time:'', category:'', seats:0, detail:''}
+  const result = await post('commit', {request:'reserve', command}, token)
+  await post('logout', {}, token)
+  assert.equal(result.value.tickets.length, 1)
+  return result.value.tickets[0]
+}
+
+async function tickets(name, owner, other) {
+  await tap(name + ', Guest')
+  await see('Live')
+  await tap('My tickets')
+  await see('FD-' + owner.id)
+  await see(owner.email)
+  const labels = controls().map(n => n.AXLabel)
+  assert.ok(!labels.includes(other.email) && !labels.includes('FD-' + other.id), 'Another guest’s ticket is visible')
+  assert.ok(!labels.includes('Organizer'), 'Guest has staff controls')
+}
+
+async function signedOut() {
+  await see('Rowan, Guest')
+  await see('Mira, Guest')
+  const labels = controls().map(n => n.AXLabel).join('\n')
+  assert.doesNotMatch(labels, /FD-\d+|@example\.test|My tickets|cancel ticket|Release this seat/i)
+}
+
+async function main() {
+  assert.ok(id && fs.existsSync(app), 'Set IPHONE and build the Fieldday simulator app first')
+  const devices = JSON.parse(run('xcrun', ['simctl','list','devices','--json'])).devices
+  assert.ok(Object.values(devices).flat().some(d => d.udid === id && d.state === 'Booted' &&
+    d.name.startsWith('Fieldday isolated ')), 'Use a booted, isolated Fieldday simulator')
+  assert.equal(run('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', path.join(app,'Info.plist')]).trim(), bundle)
+  if (output) fs.mkdirSync(output, {recursive:true})
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fieldday-auth-'))
+  const data = path.join(dir, 'event.json')
+  const state = () => JSON.parse(fs.readFileSync(data, 'utf8'))
+  const server = spawn(path.join(build, 'fieldday-server'), [
+    '--site', path.join(build, 'public'), '--port', '0', '--data', data
+  ], {stdio:['ignore','pipe','inherit']})
+  let relay, launched = false, expire = false, commits = 0, logouts = 0
+  try {
+    const url = await new Promise((resolve, reject) => {
+      server.stdout.once('data', chunk => resolve(String(chunk).trim()))
+      server.once('error', reject)
+      server.once('exit', () => reject(Error('Test server stopped')))
+    })
+    assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/)
+    const rowan = await book(url, 'rowan'), mira = await book(url, 'mira')
+    const before = state()
+
+    // The relay injects a bodyless 401 into one continuation. Leave the
+    // credential lifecycle to the generated host and the real Rust server.
+    relay = http.createServer((req, res) => {
+      if (!/^\/(login|snapshot(\?after=\d+)?|commit|receipt|logout)$/.test(req.url)) return res.destroy()
+      if (expire && req.url.startsWith('/snapshot?after=')) {
+        expire = false
+        res.writeHead(401, {'content-length':0})
+        return res.end()
+      }
+      if (req.url === '/commit') commits++
+      const remote = http.request(new URL(req.url, url), {
+        method:req.method, headers:{...req.headers, host:new URL(url).host}
+      }, response => {
+        if (req.url === '/logout' && response.statusCode === 204) logouts++
+        res.writeHead(response.statusCode, response.headers)
+        response.pipe(res)
+      })
+      remote.on('error', () => res.destroy())
+      req.pipe(remote)
+    })
+    relay.listen(0, '127.0.0.1')
+    await once(relay, 'listening')
+    sim('install', app)
+    run('xcrun', ['simctl','launch','--terminate-running-process',id,bundle],
+      {SIMCTL_CHILD_FIELDDAY_PORT:String(relay.address().port)})
+    launched = true
+    await sleep(1300)
+    await tickets('Rowan', rowan, mira)
+    await tap('Navigation menu')
+    await tap('Sign out')
+    await signedOut()
+    await until(() => logouts === 1, 'server logout confirmation')
+    await tickets('Mira', mira, rowan)
+    console.log('PASS  iOS sign-out revoked the session and switching guests isolated tickets at the same revision.')
+
+    await tap('Cancel ticket')
+    await see('Yes, cancel ticket')
+    expire = true
+    await signedOut()
+    assert.equal(expire, false, 'The continuation never received the 401')
+    assert.deepEqual(state(), before, 'Unconfirmed cancellation changed the event')
+    await tickets('Rowan', rowan, mira)
+    assert.ok(!controls().some(n => n.AXLabel === 'Yes, cancel ticket'))
+    await tap('Cancel ticket')
+    await tap('Yes, cancel ticket')
+    await see('Ticket FD-' + rowan.id + ' cancelled.')
+    await see('No tickets yet')
+    const after = state()
+    assert.deepEqual(after.tickets, before.tickets.filter(t => t.id !== rowan.id))
+    assert.equal(after.cursor, before.cursor + 1)
+    assert.equal(commits, 1)
+    console.log('PASS  An empty 401 cleared the private screen and pending confirmation. Only Rowan’s explicit cancellation committed.')
+  } catch (error) {
+    if (launched) {
+      if (output) sim('io','screenshot',path.join(output,'auth-error.png'))
+      console.error(controls().filter(n => n.AXLabel).map(n => [n.type,n.AXLabel]).slice(0,35))
+    }
+    throw error
+  } finally {
+    try {
+      if (launched) sim('terminate', bundle)
+    } finally {
+      relay?.close()
+      relay?.closeAllConnections()
+      if (server.pid && server.exitCode === null && server.kill()) await once(server, 'exit')
+      fs.rmSync(dir, {recursive:true, force:true})
+    }
+  }
+}
+main().catch(error => {console.error(error); process.exitCode = 1})

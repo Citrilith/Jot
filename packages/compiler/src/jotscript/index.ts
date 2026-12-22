@@ -23,6 +23,8 @@ export interface LocalOptions extends ModuleOptions {
   bridge?: boolean
   /** A bundled local host with no external inputs, account provider or service adapter. */
   standalone?: boolean
+  /** Single observed session resource for a configured native JotWire group. */
+  wireResource?: string
   /** Record source positions only in the native frame used for hydration diagnostics. */
   hydrationLocations?: boolean
   /** Opt-in local preview. Explicit loading arms always take precedence. */
@@ -130,6 +132,16 @@ function compile(source: string, options: LocalOptions,
         const { model } = graph.screen(file, src, unit, imports, options.filename ?? '<screen>')
         sequence.resources = [...linker.stores.values()].some(store =>
           store.declaration.members.some(member => member.kind === 'resource'))
+        if (options.wireResource) {
+          const reads = [...linker.stores.values()].flatMap(({declaration: store}) =>
+            store.members.flatMap(member => member.kind === 'resource' ? [{store, member}] : []))
+          const read = reads[0]
+          if (reads.length !== 1 || !read || read.store.scope !== 'session' || read.member.args.length ||
+              read.store.name + '.' + read.member.name !== options.wireResource) {
+            bag.error('local-interface', 'The JotWire host requires exactly one session resource named ' +
+              options.wireResource + ' with a read that takes no arguments.', at)
+          }
+        }
         if (options.standalone && (sequence.resources || [...linker.stores.values()].some(store => store.declaration.scope === 'session'))) {
           bag.error('local-interface', 'Session stores and service resources need a host. Build with --target rust and provide a host, or use a local store.', at)
         }

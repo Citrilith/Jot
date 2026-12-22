@@ -43,3 +43,25 @@ cmp "$tmp/before" "$project/project.pbxproj"
 codesign --verify --strict "$tmp/basic/build/ios-sim-app/JotApp.app"
 test ! -e "$tmp/basic/build/ios-sim-app/JotApp.app/JotNavigation.json"
 echo "PASS  Independent simulator and device builds, project settings and plain app starter"
+
+# A complete application without app-side Swift or a pre-generated group.
+# Reuse the same build directory to catch stale host files and entry points.
+live=examples/fieldday/live
+test -z "$(find "$live" -path "$live/build" -prune -o -path "$live/server/target" -prune -o -name '*.swift' -print)"
+cp "$live"/{main.jot,app.joss,live.jots,helpers.jots,api.json,jotkit.jd,policy.rs} "$source_dir/"
+flags=(--offline --wire-policy "$source_dir/policy.rs")
+"$jot" build "$source_dir" --target ios-sim-app "${flags[@]}" -o "$sim"
+"$jot" build "$source_dir" --target ios-project "${flags[@]}" -o "$device"
+cmp "$device/JotHost/JotWire.json" "$sim/JotApp.app/JotWire.json"
+cmp "$tmp/before" "$project/project.pbxproj"
+codesign --verify --strict "$sim/JotApp.app"
+test "$(plutil -extract CFBundleIdentifier raw "$sim/JotApp.app/Info.plist")" = com.citrilith.fieldday
+grep -q 'export_wire_group!' "$sim/bridge.rs"
+grep -q 'JotWireApp: App' "$device/JotHost/JotApp.swift"
+cp examples/fieldday/pocket/{main.jot,jotkit.jd} "$source_dir/"
+"$jot" build "$source_dir" --target ios-project --offline -o "$device"
+test "$(cat "$device/JotHost/JotWire.json")" = null
+grep -q 'struct JotApp: App' "$device/JotHost/JotApp.swift"
+grep -q 'export_model!' "$device/bridge.rs"
+cmp "$tmp/before" "$project/project.pbxproj"
+echo "PASS  Live Fieldday from Jot and a trusted Rust policy, then a standalone rebuild"

@@ -28,20 +28,41 @@ macro_rules! host {
     };
 }
 
-pub fn sources() -> &'static [(&'static str, &'static str)] {
-    &host!(
+pub fn sources(wire: bool) -> Vec<(&'static str, &'static str)> {
+    let mut files = host!(
         "JotModel.swift",
         "JotView.swift",
         "JotControls.swift",
         "JotField.swift",
         "JotStyle.swift",
         "JotCarousel.swift",
-        "JotNavigation.swift",
-        "JotApp.swift"
+        "JotNavigation.swift"
     )
+    .to_vec();
+    // Both hosts own the same entry file, including when reusing a project.
+    files.push((
+        "JotApp.swift",
+        if wire {
+            include_str!("../../apple/JotWireApp.swift")
+        } else {
+            include_str!("../../apple/JotApp.swift")
+        },
+    ));
+    if wire {
+        files.extend(host!(
+            "JotStorage.swift",
+            "JotWireStore.swift",
+            "JotWireConfiguration.swift",
+            "JotWireClient.swift"
+        ));
+    }
+    files
 }
 
 pub fn bundle_id(project: &Project) -> String {
+    if let Some(config) = &project.wire {
+        return config.bundle_id.clone();
+    }
     let hash = format!(
         "{:x}",
         Sha256::digest(project.file.as_os_str().as_encoded_bytes())
@@ -182,6 +203,9 @@ fn compile(
         .map(|nav| nav.title.as_str())
         .unwrap_or(&project.title);
     fs::write(app.join("Info.plist"), plist(name, &id))?;
+    if let Some(wire) = &project.wire {
+        fs::write(app.join("JotWire.json"), serde_json::to_vec(wire)?)?;
+    }
     if let Some(bytes) = config {
         fs::write(app.join(NAV), bytes)?;
     }
@@ -210,7 +234,7 @@ fn compile(
     if opts.persist {
         swift.args(["-D", "JOT_PERSIST", "-D", "JOT_SCOPED_SAVES"]);
     }
-    for &(file, text) in sources() {
+    for (file, text) in sources(project.wire.is_some()) {
         let path = stage.join(file);
         fs::write(&path, text)?;
         swift.arg(path);

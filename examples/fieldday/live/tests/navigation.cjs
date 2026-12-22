@@ -92,7 +92,7 @@ const back=title=>tap(n=>n.type==='Button' && inBar(n) && n.frame.x<50 &&
     })
     assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/$/)
     const port=new URL(url).port
-    sim('install',path.join(build,'ios/Fieldday.app'))
+    sim('install',process.env.JOT_APP || path.join(build,'ios-sim-app/JotApp.app'))
     run('xcrun',['simctl','launch','--terminate-running-process',id,bundle],{SIMCTL_CHILD_FIELDDAY_PORT:port})
     launched=true
     await sleep(1300)

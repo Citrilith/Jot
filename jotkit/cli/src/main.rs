@@ -15,6 +15,7 @@ mod scenarios;
 mod server;
 mod tools;
 mod web;
+mod wire;
 
 use project::{Inputs, Project};
 use std::{
@@ -71,6 +72,7 @@ Add --previews for a standalone light and dark screen preview in previews.html.
 Add --report to a browser build for per-file bytes and SHA-256 in bundle.json.
 Use --target ios-sim-app on a Mac with Xcode to build a standalone JotApp.app for Simulator.
 Use --target ios-project to create a device project for signing in Xcode.
+For a local JotWire iOS app, add --wire-policy path/to/policy.rs to compile a trusted Rust policy.
 Use --persist for browser storage on preview or web, or on-device storage on iOS.
 Run jot dev with --target web for imported components and stores.
 Serve a template with --data for HTML at / and rendered IR at /document.json.
@@ -90,6 +92,7 @@ struct Options {
     shell: Option<PathBuf>,
     port: u16,
     offline: bool,
+    wire_policy: Option<PathBuf>,
     persist: bool,
     prerender: bool,
     diagnostics: bool,
@@ -115,6 +118,7 @@ impl Options {
         let mut dir = None;
         let mut shell = None;
         let mut port = None;
+        let mut wire_policy = None;
         let (mut release, mut offline, mut persist) = (false, false, false);
         let mut prerender = false;
         let mut diagnostics = false;
@@ -146,6 +150,9 @@ impl Options {
                 "--shell" if build => shell = Some(PathBuf::from(value()?)),
                 "--release" if build => release = true,
                 "--offline" if build => offline = true,
+                "--wire-policy" if command == "build" && wire_policy.is_none() => {
+                    wire_policy = Some(PathBuf::from(value()?));
+                }
                 "--persist" if build => persist = true,
                 "--images" if command == "build" => images = Some(PathBuf::from(value()?)),
                 "--diagnostics" if command == "build" => diagnostics = true,
@@ -203,6 +210,11 @@ impl Options {
         ) || server && !matches!(target.as_str(), "preview" | "web")
         {
             return Err("Invalid target. Run jot --help.".into());
+        }
+        if wire_policy.is_some()
+            && (!matches!(target.as_str(), "ios-sim-app" | "ios-project") || persist)
+        {
+            return Err("Use --wire-policy only with an iOS target. Omit --persist because JotWire owns offline storage.".into());
         }
         let initial_html = prerender || matches!(target.as_str(), "html" | "auto");
         if skeletons
@@ -305,6 +317,7 @@ impl Options {
             shell,
             port: port.unwrap_or(4173),
             offline,
+            wire_policy,
             persist,
             prerender,
             diagnostics,

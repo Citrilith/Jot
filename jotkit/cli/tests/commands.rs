@@ -55,6 +55,74 @@ impl Drop for Work {
 }
 
 #[test]
+fn live_wire_requires_an_explicit_policy_and_validates_the_project_before_cargo() {
+    let w = Work::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/fieldday/live");
+    for file in [
+        "main.jot",
+        "helpers.jots",
+        "live.jots",
+        "app.joss",
+        "api.json",
+        "jotkit.jd",
+    ] {
+        fs::copy(root.join(file), w.0.join(file)).unwrap();
+    }
+    let original = w.read("jotkit.jd");
+    // A check or ordinary Rust build never discovers or executes native code.
+    w.write("policy.rs", "compile_error!(\"unexpected policy\");");
+    w.run(&["check", ".", "--ux", "--deny-warnings"], true);
+    w.run(&["build", ".", "-t", "rust"], true);
+    assert!(!w.0.join("build/rust/wire_policy.rs").exists());
+    assert!(w.read("build/rust/bridge.rs").contains("export_model!"));
+    let reject = |args: &[&str], needle: &str| {
+        let output = w.run(args, false);
+        let message = String::from_utf8_lossy(&output.stderr);
+        assert!(message.contains(needle), "{message}");
+    };
+    for target in ["ios-project", "ios-sim-app"] {
+        reject(&["build", ".", "-t", target], "--wire-policy");
+        reject(
+            &[
+                "build",
+                ".",
+                "-t",
+                target,
+                "--persist",
+                "--wire-policy",
+                "policy.rs",
+            ],
+            "offline storage",
+        );
+        reject(
+            &["build", ".", "-t", target, "--wire-policy", "main.jot"],
+            ".rs policy",
+        );
+    }
+    reject(
+        &["build", ".", "-t", "web", "--wire-policy", "policy.rs"],
+        "iOS target",
+    );
+    for (before, after, expected) in [
+        (
+            "live.board",
+            "live.other",
+            "session resource named live.other",
+        ),
+        ("loopback-demo-v1", "https://example.com", "wire.transport"),
+        ("storage: fieldday", "storage: ../other", "storage"),
+        ("id: studio", "id: DESK", "wire.accounts"),
+        ("| 1 | 6 | 12", "| 1 | Workshop | 12", "wire.fields.seats"),
+        ("maxLength: 4096", "maxLength: 0", "wire.fields.title"),
+        ("bundleId:", "otherId:", "otherId"),
+    ] {
+        w.write("jotkit.jd", &original.replacen(before, after, 1));
+        reject(&["check", "."], expected);
+    }
+    assert!(!w.0.join("build/ios-project").exists());
+}
+
+#[test]
 fn navigation_is_validated_and_exported_from_both_manifest_formats() {
     let w = Work::new();
     w.write(

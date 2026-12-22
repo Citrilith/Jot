@@ -1,4 +1,4 @@
-// Headless tests. Link with the same JotValue and FielddayStore as the app.
+// Headless tests. Link with the same JotValue and JotWireStore as the app.
 import Foundation
 
 @main @MainActor
@@ -44,11 +44,63 @@ enum NativeStoreRegression {
         print("PASS  JotStorage rejects oversized snapshots, links and stale writes or deletion")
     }
 
+    // A different row schema must work without compiled Swift model types.
+    // Use local drafts only. Queued delivery has its own app-specific Rust policy.
+    static func projection(in directory: URL) throws {
+        guard let path = ProcessInfo.processInfo.environment["JOT_WIRE_CONFIG"] else {
+            preconditionFailure("Set JOT_WIRE_CONFIG to the generated app configuration")
+        }
+        let source = try Data(contentsOf: URL(fileURLWithPath: path))
+        let json = try JSONDecoder().decode(JotValue.self, from: source)
+        let rules = changing(json, [
+            "storage": .string("notebook"),
+            "fields": .object([
+                "summary": .object(["maxLength": .int(6)]),
+                "priority": .object(["values": .array([.int(1), .int(2)])]),
+                "color": .object(["values": .array([.string("teal"), .string("lime")])]),
+            ]),
+        ])
+        let config = try JSONDecoder().decode(JotWireConfiguration.self, from: JSONEncoder().encode(rules))
+        func open() throws -> JotWireStore {
+            try JotWireStore(directory: directory, account: "desk", event: event, config: config)
+        }
+        let note: JotValue = .object([
+            "id": .int(2), "version": .int(1), "summary": .string("Plan"),
+            "priority": .int(1), "color": .string("teal"),
+        ])
+        let privateNote = changing(note, ["owner": .string("PRIVATE")])
+        let draft = row(note, ["summary": .string("Review")])
+        let store = try open()
+        store.updateProgram(.array([privateNote]))
+        try store.apply(.draft(row(privateNote, ["summary": .string("Review")])), connected: false)
+        let file = directory.appendingPathComponent("notebook-desk-\(event).json")
+        let bytes = try Data(contentsOf: file)
+        precondition(!String(decoding: bytes, as: UTF8.self).contains("PRIVATE"))
+        let restored = try open()
+        precondition(restored.props["cached"] == .array([note]) && restored.props["saved"] == .array([draft]))
+        for invalid: [String: JotValue] in [
+            ["summary": .string("abcdefg")], ["summary": .string("🟦🟦🟦🟦")],
+            ["summary": .null], ["priority": .string("1")], ["priority": .int(3)],
+            ["color": .string("red")], ["color": .bool(true)], ["version": .int(0)],
+        ] {
+            rejects { try restored.apply(.draft(row(note, invalid)), connected: false) }
+            restored.updateProgram(.array([changing(note, invalid)]))
+        }
+        let unchanged = try Data(contentsOf: file)
+        precondition(unchanged == bytes)
+        // Never silently reinterpret a previously stored row with extra fields.
+        let image = try JSONDecoder().decode(JotValue.self, from: bytes)
+        try JSONEncoder().encode(changing(image, ["program": .array([privateNote])])).write(to: file)
+        rejects { _ = try open() }
+        print("PASS  Reusable projection filters unlisted data and checks text, enum and version fields on restart")
+    }
+
     static func main() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        func open(_ account: String = "desk", _ scope: String = event) throws -> FielddayStore {
-            try FielddayStore(directory: directory, account: account, event: scope)
+        let config = try JotWireConfiguration.load()
+        func open(_ account: String = "desk", _ scope: String = event) throws -> JotWireStore {
+            try JotWireStore(directory: directory, account: account, event: scope, config: config)
         }
         let file = directory.appendingPathComponent("fieldday-desk-\(event).json")
         rejects { _ = try open("rowan") }
@@ -56,12 +108,13 @@ enum NativeStoreRegression {
 
         var store = try open()
         try snapshots(in: directory)
+        try projection(in: directory)
         func snapshot(_ event: JotValue, _ cursor: Int) -> JotValue {
             .object(["cursor": .int(cursor), "value": .object([
                 "events": .array([event]), "tickets": .array([]), "id": .string("desk"), "organizer": .bool(true),
             ])])
         }
-        func receipt(_ item: JotValue, _ latest: JotValue, applied: Bool = false) throws -> FielddayStore.Decision {
+        func receipt(_ item: JotValue, _ latest: JotValue, applied: Bool = false) throws -> JotWireStore.Decision {
             let cursor = latest["version"].integer!
             return try store.receipt(item, snapshot: snapshot(latest, cursor),
                                      answer: .object(["applied": .bool(applied), "cursor": .int(cursor)]))
@@ -340,7 +393,10 @@ enum NativeStoreRegression {
         let suspended = try open()
         let scheduled = suspended.next!
         try other.apply(.draft(another), connected: false)
+        try store.apply(.draft(draft), connected: false)
+        precondition(store.visible == 1)
         try store.clear()
+        precondition(store.visible == nil && store.props["received"] == .null)
         precondition(suspended.next == nil, "A stale window could send an edit cleared on sign-out")
         rejects {
             _ = try suspended.receipt(scheduled, snapshot: snapshot(base, 1),
@@ -352,7 +408,7 @@ enum NativeStoreRegression {
         print("PASS  Damaged files, stale writers and failed acknowledgements fail closed. Logout clears only this owner")
 
         let temporary = directory.appendingPathComponent("offline")
-        let unavailable = try FielddayStore(directory: temporary, account: "desk", event: event)
+        let unavailable = try JotWireStore(directory: temporary, account: "desk", event: event, config: config)
         try FileManager.default.removeItem(at: temporary)
         try Data().write(to: temporary)
         rejects { try unavailable.apply(.draft(draft), connected: false) }
@@ -365,7 +421,7 @@ enum NativeStoreRegression {
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
         try unavailable.apply(.draft(draft), connected: false)
         try unavailable.enqueue(draft)
-        let recovered = try FielddayStore(directory: temporary, account: "desk", event: event)
+        let recovered = try JotWireStore(directory: temporary, account: "desk", event: event, config: config)
         precondition(recovered.durable && recovered.next?["original"] == draft)
         print("PASS  A failed write preserves typing without scheduling it until storage is restored")
     }

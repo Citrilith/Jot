@@ -10,6 +10,8 @@ The complete app compiler calls Cargo to build generated Rust.
 
 The native command carries the [Apple host](../apple/README.md). Run `jot build --target ios-sim-app --persist` in a local project to get `build/ios-sim-app/JotApp.app`. Use `jot build --target ios-project --persist` for a physical device project at `build/ios-project/JotApp.xcodeproj`. Both use Cargo and Apple's tools. Neither command launches an app, installs on a device, signs into an account or submits a build.
 
+For the [multi-user Fieldday example](../../examples/fieldday/live), run `jot build . --target ios-sim-app --release --wire-policy policy.rs` inside the app directory. This explicitly compiles trusted Rust code. The [JotWire adapter](../apple/README.md#live-apps-with-jotwire) handles its own scoped storage, so omit `--persist`. Only the simulator shares the Mac's loopback server.
+
 ## Start a project
 
 Run `jot init` in your terminal. The wizard asks for a folder and a display name, offers templates and examples, then lists the files it will add. Press Enter to accept a default. Type `:quit` to cancel. You can enter a path beginning with `~/` at the folder prompt. If project files conflict, `jot init` lets you choose a different folder and keeps your project name and starter. Press Enter at that retry prompt to cancel. The CLI checks the generated entry and test structure. It leaves the server stopped until you run the printed command.

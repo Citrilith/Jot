@@ -51,15 +51,31 @@ Here is a small navigation map inside a `jotkit.jd` manifest. Use the same field
 - Use `replace` to hide inline parts served by native controls. An unrecognized route leaves the inline UI in place. A menu entry appears only when its corresponding button is present. `shortcut: true` also exposes the action on the root toolbar. Icons are optional Apple system symbol names. `menuTitle` labels the menu section.
 - Run `jot check` to catch duplicate routes, missing parents, cycles, duplicate menu parts and invalid settings. A dynamic button's availability is checked at runtime. This manifest section is a preview feature of the native CLI.
 
-## What still needs a host
+## Local storage
 
 The standalone targets handle local state, components, ordinary forms and local stores. `--persist` saves a local screen snapshot per exact source schema. A source edit can start a fresh session. Rebuilding the earlier source restores its own snapshot. A damaged snapshot pauses saving for that schema. This is preview persistence. Keep sensitive data out of it and use explicit migrations for production storage.
 
-Root inputs, authenticated sessions and service resources need a custom host for now. The compiler diagnoses those cases before packaging.
+## Live apps with JotWire
 
-[Live Fieldday](../../examples/fieldday/live) uses the same manifest and [navigation adapter](JotNavigation.swift). The custom host supplies sign-in and JotWire transport. Its [storage adapter](JotStorage.swift) checks file size and ownership of the last snapshot before replacement or deletion. The application still selects the data it may store. File coordination covers writers in the same process.
+[Live Fieldday](../../examples/fieldday/live) builds with no Swift in the application. Its [manifest](../../examples/fieldday/live/jotkit.jd) configures the JotKit profile chooser, navigation bar, network client and durable editor. Run the following from the repository root with the current CLI.
 
-The next acceptance test is a live Fieldday build with no app-owned Swift. It must preserve account isolation, survive a lost reply and a restart, and reconcile two conflicting offline edits. Future native capabilities should pair typed JotScript operations with a platform implementation, declared permissions, a useful unsupported-platform error and tests for denial, cancellation and lifecycle changes.
+~~~sh
+cd examples/fieldday/live
+jot check . --ux --deny-warnings
+jot build . --target ios-sim-app --release --wire-policy policy.rs
+~~~
+
+The server and web build are described in the [Fieldday guide](../../examples/fieldday/live/README.md). The native build produces `build/ios-sim-app/JotApp.app`. The same command with `--target ios-project` generates a device project. The loopback transport shares the Mac server only in Simulator. A physical iPhone would address itself.
+
+### Adapter contract
+
+- `wire.transport` selects `loopback-demo-v1`. It accepts only the five local demo endpoints for login, logout, snapshots, commits and receipts. The browser and Apple clients check the returned profile ID and role. The trusted server authorizes each operation. Demo profiles are publicly selectable. This flow provides no proof of identity.
+- `wire.accounts` configures the selectable profiles. `wire.port` selects the local service. An environment variable named by `portVariable` supports disposable test servers. The app keeps bearer credentials in memory and retires the current group on a 401. No secrets belong in the manifest.
+- `wire.screen` names the group root. `wire.resource` selects its single session read with no parameters. The group takes a single command per write. This preview expects the versioned editor and snapshot conventions of [Fieldday's service](../../examples/fieldday/live/api.json), including its four [connection inputs](../../examples/fieldday/live/helpers.jots). Other service contracts may still need a custom host.
+- `wire.collection` and `wire.lists` describe the snapshot arrays. The [store](JotWireStore.swift) projects the collection to integer IDs, versions and the allowlisted `wire.fields`. Declare either a maximum text length or a list of string or integer choices. Only the declared edit commands use offline receipts. Storage is scoped by port, account and event. It excludes tokens and guest lists. In-process ownership checks prevent a stale writer from replacing a newer snapshot.
+- The explicit `--wire-policy` argument supplies a trusted Rust module exporting a `WirePolicy` type that implements the runtime policy. The CLI generates the group and includes the same outbox as the browser. It never loads native code from the manifest. Do not supply `--persist` for this build. The ordinary whole-screen snapshot would be inappropriate for account data.
+
+See the [JotWire protocol](../runtime/OBSERVATIONS.md) for retry and receipt rules. Automatic replays run while the app is active. Explicit sign-out removes that account's local work for the current event. Expiry preserves the scoped organizer draft for a later sign-in.
 
 ## Regression tests
 

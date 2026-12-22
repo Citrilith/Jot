@@ -107,6 +107,7 @@ async fn login(State(app): State<App>, body: Body<Login>) -> Result<Response> {
         (account, now + Duration::from_secs(12 * 3600)),
     );
     Ok(Json(json!({
+        "id": account,
         "name": account.name(),
         "organizer": account.organizer(),
         "token": token,

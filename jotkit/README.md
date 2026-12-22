@@ -144,7 +144,7 @@ JotNavigationStack(session: screen, title: "Program", replacing: ["mast"]) { roo
 
 Use distinct, stable destination IDs. Each `back` names a unique Jot button part in the current document. The host resolves the button again at each step of a pop. Missing, ambiguous or disabled buttons prevent that step. The `replacing` set hides the corresponding inline parts in this stack only. The buttons remain in the document for dispatch. Include only parts that the native UI replaces.
 
-[Live Fieldday](../examples/fieldday/live/ios/FielddayApp.swift) uses `JotNavigationHost` to append sign-out to a menu defined in [JotData](../examples/fieldday/live/jotkit.jd). Its [Jot screen](../examples/fieldday/live/main.jot) stores the origin and decides how to leave a draft.
+[Live Fieldday](../examples/fieldday/live) opts into the [JotWire host](apple/JotWireApp.swift), which uses `JotNavigationHost` to append sign-out to a menu defined in [JotData](../examples/fieldday/live/jotkit.jd). Its [Jot screen](../examples/fieldday/live/main.jot) stores the origin and decides how to leave a draft.
 
 ## SwiftUI apps on a Mac
 

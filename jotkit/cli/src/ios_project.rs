@@ -70,8 +70,13 @@ pub fn generate(
         ),
     )?;
     out.write("libJotApp.a", fs::read(archive)?)?;
-    for (name, source) in apple::sources() {
+    for (name, source) in apple::sources(project.wire.is_some()) {
         out.write(&format!("JotHost/{name}"), source)?;
+    }
+    if let Some(wire) = &project.wire {
+        out.write("JotHost/JotWire.json", serde_json::to_vec(wire)?)?;
+    } else if out.0.join("JotHost/JotWire.json").try_exists()? {
+        out.write("JotHost/JotWire.json", b"null")?;
     }
     // Always replace the resource, even when a rebuild removes navigation.
     out.write("JotHost/JotNavigation.json", config.unwrap_or(b"null"))?;

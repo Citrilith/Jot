@@ -38,6 +38,8 @@ test('two compiled Fieldday sessions contest one seat and the loser can reuse th
     return r.ok ? value : {error:value}
   }
   const desk = await post('login',{account:'desk'})
+  assert.equal(desk.id,'desk')
+  assert.equal(desk.organizer,true)
   const command = {kind:'create',id:0,version:0,name:'',email:'',title:'One seat',place:'Test lawn',
     time:'8:00 AM',category:'Workshop',seats:1,detail:'Test session'}
   const created = await post('commit',{request:'create',command},desk.token)

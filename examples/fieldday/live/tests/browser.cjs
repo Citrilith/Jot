@@ -31,6 +31,28 @@ const shot = async (p,file) => {
     })
     assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/$/)
     browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined})
+    // Refuse a swapped account even when the selected role matches. Revoke
+    // the stray session without reading a board or opening an offline store.
+    const isolated = await browser.newContext({serviceWorkers:'block'})
+    const probe = await isolated.newPage()
+    probe.setDefaultTimeout(6000)
+    const reads = []
+    probe.on('request', req=>{ if (req.url().startsWith(url+'snapshot')) reads.push(req.url()) })
+    await probe.goto(url)
+    for (const swapped of [{id:'studio'},{organizer:false}]) {
+      await probe.route('**/login',async route=>{
+        const response = await route.fetch()
+        await route.fulfill({response,json:{...await response.json(),...swapped}})
+      },{times:1})
+      const logout = probe.waitForResponse(url+'logout')
+      await probe.locator('[data-account=desk]').click()
+      assert.equal((await logout).status(),204)
+      await probe.locator('#error').filter({hasText:/could not connect/i}).waitFor()
+      assert.equal(await probe.locator('#workspace').isVisible(),false)
+      assert.deepEqual(reads,[])
+    }
+    await isolated.close()
+    console.log('Mismatched account and role refused before reading a snapshot.')
     async function open(account,width) {
       const context = await browser.newContext({viewport:{width,height:width<650?860:1000}})
       const page = await context.newPage()

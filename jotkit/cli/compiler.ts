@@ -35,6 +35,7 @@ function readModuleFile(ext: string, spec: string, from: string, side: number): 
 }
 
 interface ProjectInput {
+  wireResource?: string
   file: string
   source: string
   manifest: string
@@ -151,6 +152,7 @@ function compile(input: string) {
   const local = (checkOnly: boolean) => {
     const opts = { ...settings, skeletons, filename: file, hydrationLocations: mode === 'diagnostics', readScript, readService,
       standalone: mode === 'ios-sim-app' || mode === 'ios-project',
+      wireResource: entry.wireResource,
       readView: reader('jot'), schema, bridge:false, checkOnly }
     return entry.ux && mode === 'check'
       ? checkForReview(source,opts,(model,linker) => { scripts = new ScriptDependencies(model,file,linker) })

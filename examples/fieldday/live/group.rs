@@ -4,6 +4,6 @@ mod screen;
 
 mod policy;
 
-jotkit::export_wire_group!(Fieldday, policy::Festival, {
+jotkit::export_wire_group!(Fieldday, policy::WirePolicy, {
     "fieldday" => screen::Screen,
 });

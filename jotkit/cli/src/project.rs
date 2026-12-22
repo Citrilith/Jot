@@ -247,6 +247,7 @@ enum Purpose {
 pub struct Project {
     pub app_id: Option<String>,
     pub navigation: Option<crate::navigation::Navigation>,
+    pub wire: Option<crate::wire::Config>,
     pub web_preset: Option<String>,
     pub file: PathBuf,
     pub name: String,
@@ -263,6 +264,9 @@ pub struct Project {
 }
 
 impl Project {
+    pub fn is_entry(&self) -> bool {
+        self.file == self.root.join("main.jot")
+    }
     pub fn open(file: &Path, inputs: &Inputs) -> Result<Self> {
         Self::open_source(file, inputs, Purpose::Screen)
     }
@@ -332,6 +336,7 @@ impl Project {
         let mut strict = false;
         let mut app_id = None;
         let mut navigation = None;
+        let mut wire = None;
         let mut web_preset = None;
         let mut style = json!({});
         let mut services = json!({});
@@ -362,6 +367,9 @@ impl Project {
             )?;
             let base = parsed["value"].take();
             let invalid = |message: &str| Report::file(&manifest, "invalid-config", message);
+            if let Some(value) = base.get("wire") {
+                wire = Some(crate::wire::parse(value).map_err(|message| invalid(&message))?);
+            }
             if let Some(value) = base.get("navigation") {
                 navigation =
                     Some(crate::navigation::parse(value).map_err(|message| invalid(&message))?);
@@ -433,6 +441,7 @@ impl Project {
         Ok(Self {
             app_id,
             navigation,
+            wire,
             web_preset,
             file,
             name,
@@ -514,6 +523,7 @@ impl Project {
             "file":self.file,"root":self.root,"source":self.source,"name":self.name,"mode":mode,
             "preset":self.web_preset.is_some(),"skeletons":skeletons,
             "services":self.services, "manifest":self.manifest,
+            "wireResource":self.wire.as_ref().filter(|_| self.is_entry()).map(|config| &config.resource),
             "profile":self.profile,"strict":self.strict,"style":self.style,"configPath":self.settings,
             "config":self.settings.as_ref().map(|p| self.inputs.read(p)).transpose()?,
         }))
