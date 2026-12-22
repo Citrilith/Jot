@@ -88,6 +88,8 @@ The first build produces a simulator app. The second produces a device project r
 
 [Multi-user Fieldday](examples/fieldday/live) runs on iPhone and the web with no app-specific Swift. Both clients use the same Jot screen and Rust conflict policy. Try the [loopback simulator demo](examples/fieldday/live/README.md#run-the-native-iphone-simulator-app) or [connect a phone and browser over HTTPS](examples/fieldday/live/README.md#connect-a-phone-and-browser-over-https) using password-protected accounts and the [JotWire server](jotkit/wire-server).
 
+[CitrusCon](examples/citruscon) is a fictional Citrilith Games convention. Browse 22 sessions, build a personal schedule and compete for the last seat with a second guest. The website and a native simulator use one Jot template. The web version adds an interactive arcade and a flip-over fan badge.
+
 ## Build the Jot command
 
 Use Git, [stable Rust with rustup](https://rustup.rs/) and [Bun](https://bun.sh/) for the one-time source build. The commands below use a POSIX shell. They put the new executable first for this terminal session.
