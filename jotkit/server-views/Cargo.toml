@@ -1,0 +1,15 @@
+[package]
+name = "jot-server-views"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT"
+publish = false
+description = "Render Jot 0.6 server templates to data-only IR"
+
+[workspace]
+
+[dependencies]
+rquickjs = "0.15"
+serde_json = "1"
+unicode-segmentation = "1"

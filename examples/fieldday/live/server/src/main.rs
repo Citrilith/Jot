@@ -1,6 +1,10 @@
 //! Demo profiles stay on loopback. Every remote connection requires TLS,
 //! provisioned credentials and an explicit origin. No fallback to demo.
+#[cfg(feature = "server-ui")]
+mod edition;
 mod festival;
+#[cfg(feature = "server-ui")]
+mod pages;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -69,6 +73,10 @@ struct StateData {
 }
 struct Database {
     sessions: auth::Sessions<Account>,
+    #[cfg(feature = "server-ui")]
+    pages: auth::Sessions<pages::Owner>,
+    #[cfg(feature = "server-ui")]
+    notices: pages::Notices,
     store: Store,
 }
 type App = Arc<StateData>;
@@ -99,18 +107,14 @@ struct Login {
 }
 
 type Body<T> = std::result::Result<Json<T>, JsonRejection>;
+type Peer = Option<axum::Extension<axum::extract::ConnectInfo<SocketAddr>>>;
 
 async fn auth_mode(State(app): State<App>) -> Response {
     Json(json!({"mode":if app.passwords.is_some() { "password-v1" } else { "demo" }}))
         .into_response()
 }
 
-async fn login(
-    State(app): State<App>,
-    peer: Option<axum::Extension<axum::extract::ConnectInfo<SocketAddr>>>,
-    body: Body<Login>,
-) -> Result<Response> {
-    let login = body.map_err(|_| BAD)?.0;
+async fn authenticate(app: &App, peer: Peer, login: Login) -> Result<Account> {
     if let Some(passwords) = &app.passwords {
         let axum::Extension(axum::extract::ConnectInfo(peer)) = peer.ok_or(BUSY)?;
         passwords
@@ -128,7 +132,11 @@ async fn login(
     } else if login.password.is_some() {
         return Err(BAD);
     }
-    let account = account(&login.account).ok_or(BAD)?;
+    account(&login.account).ok_or(BAD)
+}
+
+async fn login(State(app): State<App>, peer: Peer, body: Body<Login>) -> Result<Response> {
+    let account = authenticate(&app, peer, body.map_err(|_| BAD)?.0).await?;
     let mut db = app.db.lock().map_err(|_| BUSY)?;
     let token = db.sessions.issue(account, Instant::now()).ok_or(BUSY)?;
     let mut reply = json!({
@@ -250,14 +258,35 @@ async fn file(State(app): State<App>, uri: Uri) -> Result<Response> {
 }
 
 async fn guard(State(policy): State<Policy>, request: Request, next: Next) -> Response {
-    policy.run(request, next, LOCAL).await
+    let response = policy.run(request, next, LOCAL).await;
+    #[cfg(feature = "server-ui")]
+    let response = pages::headers(response);
+    response
 }
 
+#[cfg(test)]
 fn router(
     policy: Policy,
     site: PathBuf,
     store: Store,
     passwords: Option<auth::Passwords>,
+) -> Router {
+    router_with_views(
+        policy,
+        site,
+        store,
+        passwords,
+        #[cfg(feature = "server-ui")]
+        None,
+    )
+}
+
+fn router_with_views(
+    policy: Policy,
+    site: PathBuf,
+    store: Store,
+    passwords: Option<auth::Passwords>,
+    #[cfg(feature = "server-ui")] views: Option<PathBuf>,
 ) -> Router {
     let remote = passwords.is_some();
     assert_eq!(policy.is_https(), remote);
@@ -268,17 +297,27 @@ fn router(
         passwords: passwords.map(Arc::new),
         db: Mutex::new(Database {
             sessions: auth::Sessions::new(remote),
+            #[cfg(feature = "server-ui")]
+            pages: auth::Sessions::new(remote),
+            #[cfg(feature = "server-ui")]
+            notices: pages::Notices::default(),
             store,
         }),
     });
-    Router::new()
+    let api = Router::new()
         .route("/auth-mode", get(auth_mode))
         .route("/login", post(login))
         .route("/logout", post(logout))
         .route("/snapshot", get(snapshot))
         .route("/commit", post(commit))
-        .route("/receipt", post(receipt))
-        .fallback(get(file))
+        .route("/receipt", post(receipt));
+    #[cfg(feature = "server-ui")]
+    let api = if let Some(root) = views {
+        api.merge(pages::routes(&policy, root))
+    } else {
+        api
+    };
+    api.fallback(get(file))
         .layer(DefaultBodyLimit::max(8 * 1024))
         .layer(middleware::from_fn_with_state(policy, guard))
         .with_state(app)
@@ -301,13 +340,19 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let (mut port, mut site, mut data) = (None, None, None);
+    #[cfg(feature = "server-ui")]
+    let mut views = None;
     let (mut listen, mut origin, mut cert, mut key, mut credentials) =
         (None, None, None, None, None);
     let usage = "Usage: fieldday-server --site PUBLIC_DIRECTORY --data STATE_FILE [--port DEMO_PORT | --listen IP:PORT --origin https://HOST:PORT --tls-cert CERT --tls-key KEY --auth-file PRIVATE_FILE]";
+    #[cfg(feature = "server-ui")]
+    let usage = &*format!("{usage} [--views TEMPLATE_DIRECTORY]");
     while let Some(name) = args.next() {
         let value = args.next().ok_or(usage)?;
         match name.as_str() {
             "--site" if site.is_none() => site = Some(PathBuf::from(value)),
+            #[cfg(feature = "server-ui")]
+            "--views" if views.is_none() => views = Some(PathBuf::from(value)),
             "--data" if data.is_none() => data = Some(PathBuf::from(value)),
             "--port" if port.is_none() => port = Some(value.parse::<u16>()?),
             "--listen" if listen.is_none() => listen = Some(value.parse::<SocketAddr>()?),
@@ -322,6 +367,10 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     if !site.join("index.html").is_file() {
         return Err("Build the Fieldday site first.".into());
     }
+    #[cfg(feature = "server-ui")]
+    let views = views
+        .map(|root| pages::directory(root, &site))
+        .transpose()?;
     let data = env::current_dir()?.join(data.ok_or(usage)?);
     let parent = data.parent().ok_or(usage)?;
     fs::create_dir_all(parent)?;
@@ -332,7 +381,14 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         (None, None, None, None, None) => {
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", port.unwrap_or(0))).await?;
             let policy = Policy::demo(listener.local_addr()?)?;
-            let app = router(policy.clone(), site, Store::open(data)?, None);
+            let app = router_with_views(
+                policy.clone(),
+                site,
+                Store::open(data)?,
+                None,
+                #[cfg(feature = "server-ui")]
+                views,
+            );
             println!("{}/", policy.origin());
             io::stdout().flush()?;
             axum::serve(listener, app).await?;
@@ -343,11 +399,13 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             let policy = Policy::https(&origin, address.port())?;
             let passwords = auth::Passwords::load(&credentials, &site, supported)?;
             let tls = tls::load(&cert, &key, &site)?;
-            let app = router(
+            let app = router_with_views(
                 policy.clone(),
                 site,
                 Store::protected(data)?,
                 Some(passwords),
+                #[cfg(feature = "server-ui")]
+                views,
             );
             let listener = tokio::net::TcpListener::bind(address).await?;
             println!("{}/", policy.origin());

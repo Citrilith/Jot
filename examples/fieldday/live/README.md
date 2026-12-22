@@ -16,6 +16,28 @@ Open the loopback address printed by the server. Use **New tab** in the account 
 
 The four sample accounts are intentionally selectable by anyone with access to this local server. Use fictional names and addresses. There is no password check. Each login issues a distinct in-memory bearer session, expiring after 12 hours or a restart. The browser keeps that credential in session storage for reloads. Signing out clears the current profile. Guest profiles see only their own tickets. Both organizers can view all reservations and check guests in. Users of the same demo profile share that profile's tickets.
 
+## Server-rendered edition
+
+Fieldday can serve a second design at [`/desk`](http://127.0.0.1:4393/desk) alongside the [original app](http://127.0.0.1:4393/). Both use the same festival, permissions and version checks. The desk sends complete HTML and handles ordinary forms with JavaScript and WebAssembly disabled. It needs a connection. Reload to see another organizer's edits. The original app and iPhone keep their compiled layouts and offline queues.
+
+Start in this directory. If `build/public` is missing, first run `python3 build.py` to prepare the original app. The optional [server views library](../../../jotkit/server-views/) needs Bun or a prepared compiler bundle at build time.
+
+~~~sh
+cargo build --locked --release --features server-ui --manifest-path server/Cargo.toml
+server/target/release/fieldday-server --site build/public --views views \
+  --data data/desk.json --port 4393
+~~~
+
+Sign in as Mira at `/desk`, reserve a place, then open `/` as Organizer and check in the guest. Reload **My tickets** at `/desk`. Change the headline in [page.jot](views/page.jot) and the colors in [page.css](views/page.css), then reload the program. The server reads both files on each request. No rebuild or restart is needed for layout or style changes. The [HTML adapter](server/src/edition/html.rs) supports a limited set of elements and form actions. New operations still require server code.
+
+Keep the trusted views directory outside the public site. The server only supplies data authorized for the session. Invalid templates return an error. The desk uses a separate HTTP-only session cookie, same-origin form checks and per-session request tokens. To use the HTTPS setup below, use the feature-enabled server binary above and add `--views views` to its launch arguments. Use the same configured endpoint for a paired phone. The phone receives event changes only.
+
+With Playwright and Chromium installed, run the headless regression against a disposable event. It changes **copies** of the views while both users stay signed in, verifies client files stay unchanged, and exercises booking, check-in, edits and conflicts with browser scripts disabled.
+
+~~~sh
+FIELDDAY_SERVER="$PWD/server/target/release/fieldday-server" node tests/pages.cjs
+~~~
+
 ## Connect a phone and browser over HTTPS
 
 Use a dedicated HTTPS origin reachable from both devices. The server hosts the web app and API together. Choose a certificate whose names include that host, with the full certificate chain in PEM format. The example address below is illustrative. Replace it with your interface IP and matching DNS name. Keep private files outside the repository and web directory.
