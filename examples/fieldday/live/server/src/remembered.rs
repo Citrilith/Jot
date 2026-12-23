@@ -83,6 +83,10 @@ fn access(
     #[cfg(feature = "server-ui")]
     if app.server_views {
         reply["serverViews"] = json!(1);
+        reply["viewReceipts"] = json!({
+            "version": 1,
+            "actions": ["book", "cancel", "create", "edit", "pause", "open", "checkin", "undo"]
+        });
     }
     Ok(reply)
 }

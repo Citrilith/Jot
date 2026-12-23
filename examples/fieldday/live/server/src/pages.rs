@@ -114,6 +114,7 @@ pub(super) fn routes(policy: &Policy, settings: Settings, remember_enabled: bool
         .route("/desk", get(show))
         .route("/desk/{op}", post(submit))
         .route("/view", get(native::show).post(native::submit))
+        .route("/view/receipt", post(native::receipt))
         .layer(Extension(Arc::new(views)))
 }
 

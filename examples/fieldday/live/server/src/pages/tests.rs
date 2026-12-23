@@ -10,6 +10,7 @@ use std::fs;
 use tower::ServiceExt;
 
 mod native;
+mod receipts;
 mod session;
 mod updates;
 

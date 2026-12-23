@@ -87,6 +87,38 @@ pub(super) async fn show(
     document.render(views, Format::Native(pin)).await
 }
 
+fn request_id(request: &str) -> bool {
+    key(request) && !request.bytes().any(|b| b.is_ascii_uppercase())
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub(super) enum Lookup {
+    Receipt { event: String, request: String },
+}
+
+// Read the durable record even if the original layout has expired. A
+// negative answer only describes this instant: a POST may still be in flight.
+pub(super) async fn receipt(
+    State(app): State<App>,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+    body: crate::Body<Lookup>,
+) -> Result<Response> {
+    let mut db = app.db.lock().map_err(|_| BUSY)?;
+    let user = db.account(&headers, auth::Activity::Poll)?;
+    let Lookup::Receipt { event, request } = body.map_err(|_| BAD)?.0;
+    let state = &db.store.current;
+    if query.is_some() || event != state.event || !request_id(&request) {
+        return Err(BAD);
+    }
+    let applied = state.view_applied(user, &request);
+    Ok(
+        Json(serde_json::json!({ "event": event, "request": request, "applied": applied }))
+            .into_response(),
+    )
+}
+
 // An untagged struct variant requires a JSON object. A plain serde struct
 // also accepts a positional array and would dispatch malformed submissions.
 #[derive(Deserialize)]
@@ -131,7 +163,7 @@ impl Submission {
             version,
             fields: input,
         } = self;
-        if !key(&request) || request.bytes().any(|b| b.is_ascii_uppercase()) {
+        if !request_id(&request) {
             return Err(BAD);
         }
         let op = path.strip_prefix("/desk/").ok_or(BAD)?;

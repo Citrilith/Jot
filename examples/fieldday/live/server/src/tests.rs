@@ -439,7 +439,12 @@ async fn no_template_directory_keeps_the_compiled_client_contract() {
     let (status, login) = call(&app, "/login", "", Some(json!({"account":"mira"}))).await;
     assert_eq!(status, 200);
     assert!(login.get("serverViews").is_none());
+    assert!(login.get("viewReceipts").is_none());
     let token = login["token"].as_str().unwrap();
+    assert_eq!(
+        call(&app, "/view/receipt", token, Some(json!({}))).await.0,
+        405
+    );
     assert_eq!(call(&app, "/snapshot", token, None).await.0, 200);
     for path in ["/desk", "/view"] {
         assert_eq!(call(&app, path, token, None).await.0, 404);

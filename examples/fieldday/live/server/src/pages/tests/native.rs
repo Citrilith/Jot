@@ -45,7 +45,7 @@ impl Fixture {
         assert_eq!(response.status(), status, "{path}");
         assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
         assert!(!response.headers().contains_key(header::SET_COOKIE));
-        let view = path.starts_with("/view") && status == 200;
+        let view = path.split('?').next() == Some("/view") && status == 200;
         if view {
             assert_eq!(response.headers()["jotl-version"], "0.6");
         }

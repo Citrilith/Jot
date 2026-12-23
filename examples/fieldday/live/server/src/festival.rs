@@ -288,6 +288,14 @@ impl Festival {
         Ok(self.pending_receipt(user, input)?.is_none())
     }
 
+    // Server views can recover a confirmation without storing the form on
+    // the phone. This lookup never authorizes a replay or a new mutation.
+    #[cfg(feature = "server-ui")]
+    pub fn view_applied(&self, user: Account, request: &str) -> bool {
+        self.receipts
+            .contains_key(&format!("{}/desk/{request}", user.receipt_owner()))
+    }
+
     // A replay receives the latest authorized projection, never another
     // change or a stale copy of someone's details.
     pub fn prepare(&self, user: Account, input: Commit) -> Result<Option<Self>> {
