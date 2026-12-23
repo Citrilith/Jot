@@ -23,7 +23,7 @@ pub(super) fn render(out: &mut String, node: &Value, disabled: bool, ids: &Ids<'
         None => format!("jot-initial-{number}"),
     };
     for suffix in ["", "-label", "-help", "-error"] {
-        if ids.counts.contains_key(format!("{id}{suffix}").as_str()) {
+        if ids.fragments.contains(&format!("{id}{suffix}")) {
             return Err("A page ID conflicts with a generated form control. Change the ID or use --field-scope.".into());
         }
     }
@@ -36,7 +36,7 @@ pub(super) fn render(out: &mut String, node: &Value, disabled: bool, ids: &Ids<'
     let help = escaped(a["help"].as_str().unwrap_or(""))?;
     let mut description = String::new();
     let mut descriptions = Vec::new();
-    if let Some(names) = super::references(&node["aria"]["describedby"], &ids.counts) {
+    if let Some(names) = ids.fragments.references(node, "describedby") {
         descriptions.push(names);
     }
     if !help.is_empty() {
@@ -67,10 +67,12 @@ pub(super) fn render(out: &mut String, node: &Value, disabled: bool, ids: &Ids<'
         // A radio group must not accidentally select an option in a sibling
         // group when the Jot collection name is shared.
         write!(common, " name=\"{id}\"")?;
-        let names = super::references(&node["aria"]["labelledby"], &ids.counts)
+        let names = ids
+            .fragments
+            .references(node, "labelledby")
             .unwrap_or_else(|| format!("{id}-label"));
         write!(out,"<div id=\"{id}-label\">{label}</div><div id=\"{id}\" role=\"radiogroup\" aria-labelledby=\"{}\"{description}",escaped(&names)?)?;
-        super::reference_attr(out, "controls", &node["aria"]["controls"], &ids.counts)?;
+        super::reference_attr(out, "controls", node, &ids.fragments)?;
         attr(out, "aria-label", &node["aria"]["label"])?;
         out.push('>');
         for item in choices.ok_or("Missing radio options.")? {
@@ -90,7 +92,7 @@ pub(super) fn render(out: &mut String, node: &Value, disabled: bool, ids: &Ids<'
         attr(&mut common, "placeholder", &a["placeholder"])?;
         attr(&mut common, "aria-label", &node["aria"]["label"])?;
         for k in ["controls", "labelledby"] {
-            super::reference_attr(&mut common, k, &node["aria"][k], &ids.counts)?;
+            super::reference_attr(&mut common, k, node, &ids.fragments)?;
         }
         let hint = node["data"]["autocomplete"]
             .as_str()

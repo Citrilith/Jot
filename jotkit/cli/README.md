@@ -409,9 +409,12 @@ The 0.6 browser target accepts `aria.labelledby`, `aria.describedby` and
 `aria.current`, `aria.haspopup`, `aria.busy`, `aria.atomic` and `aria.selected`.
 Continue giving controls visible text or an explicit accessible label.
 A conditional target appears in an ID reference only while present and
-unambiguous. Use unique targets. In repeated rows give a target its own
-unique name or keep its label on the control. Field descriptions include
-help and validation text. Tooltips add to existing descriptions.
+unambiguous. Each keyed row can reuse the same heading ID, for example
+`id="name"`. A control in that row can use `aria.labelledby="name"`.
+The browser and HTML renderers look in the current row first, then its
+enclosing rows and the document. A missing label never points to a sibling
+row. Field descriptions include help and validation text. Tooltips add to
+existing descriptions.
 
 Initial HTML and document pages publish unambiguous fragment IDs.
 Client-only mounts scope the IDs and local hash links per instance by
@@ -624,7 +627,9 @@ try {
 
 Links work immediately. Buttons start disabled. Unique, whitespace-free Jot
 IDs become fragment targets such as `#projects`. Repeated IDs remain scoped
-as `data-id`. Avoid collisions with IDs in your outer page. Use `data-part`
+as `data-id`. Targets of row-local accessibility references also receive
+internal IDs. Use `--field-scope` to distinguish these across fragments.
+Avoid collisions with IDs in your outer page. Use `data-part`
 for styling. Layout starts with base values and applies responsive overrides
 on attachment. A host can decorate elements in `onResponse` after each view.
 

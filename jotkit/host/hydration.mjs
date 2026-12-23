@@ -41,23 +41,76 @@ export function tableGroups(children) {
     : [[], children]
 }
 
-// Only unique, whitespace-free IDs become document fragment targets. Scoped
-// IDs still appear as data-id, including on repeated components.
-export function fragmentIds(nodes) {
-  const seen = new Set(), unique = new Set()
-  function visit(children) {
-    for (const node of children) {
+// Only globally unique IDs can be addressed by URL. An ARIA reference
+// can also name a target in its own keyed row or an enclosing row. Build
+// the whole index first so a section can refer to a heading below it.
+export function fragmentIds(nodes, fieldScope, prior) {
+  const targets = new Map(), owners = new WeakMap(), sources = []
+  const document = { names:new Map(), path:[] }
+  const path = []
+  function register(map,id,node) {
+    map.set(id,map.has(id) ? null : node)
+  }
+  function visit(children,parent) {
+    for (const [i,node] of children.entries()) {
+      if (typeof node === 'string') continue
+      path.push(nodeKey(node,i))
+      const scope = node.attrs?.key === undefined ? parent : {parent,names:new Map(),path:path.slice()}
       const id = node.attrs?.id
-      if (id && !/[\t\n\f\r ]/.test(id)) {
-        if (seen.has(id)) unique.delete(id)
-        else unique.add(id)
-        seen.add(id)
+      if (typeof id === 'string' && id && !/[\t\n\f\r ]/.test(id)) {
+        register(targets,id,node)
+        register(scope.names,id,node)
+        owners.set(node,scope)
       }
-      visit(node.children ?? node.content ?? [])
+      if (node.aria) {
+        owners.set(node,scope)
+        sources.push(node)
+      }
+      visit(node.children ?? node.content ?? [],scope)
+      path.pop()
     }
   }
-  visit(nodes)
-  return unique
+  visit(nodes,document)
+  function resolve(node,name) {
+    const owner = owners.get(node)
+    for (let scope=owner; scope; scope=scope.parent) {
+      if (scope.names.has(name)) return scope.names.get(name)
+    }
+    // Never borrow a sibling's label when a row hides its own.
+    return owner === document ? targets.get(name) : null
+  }
+
+  // Match prerender/ids.rs on the initial frame. Thereafter retain only
+  // the current frame's keyed paths so reordering keeps IDs stable.
+  const generated = new WeakMap(), names = new Map()
+  let serial = prior?.serial ?? 0
+  const prefix = 'jot-ref-' + (fieldScope ? fieldScope + '-' : '')
+  const tokens = value => typeof value === 'string' ? value.split(/[\t\n\f\r ]+/) : []
+  for (const source of sources) {
+    for (const attr of ['controls','labelledby','describedby']) {
+      for (const name of tokens(source.aria[attr])) {
+        if (targets.get(name) !== null) continue
+        const target = resolve(source,name)
+        if (!target || generated.has(target)) continue
+        const key = JSON.stringify([owners.get(target).path,name])
+        let id = prior?.names.get(key)
+        while (!id || targets.has(id)) id = prefix + ++serial
+        generated.set(target,id)
+        names.set(key,id)
+      }
+    }
+  }
+  function id(node) {
+    const name = node?.attrs?.id
+    return name && targets.get(name) === node ? name : generated.get(node)
+  }
+  return {
+    serial, names, id,
+    has: name => Boolean(targets.get(name)),
+    references(node,value,prefix='') {
+      return tokens(value).map(name=>id(resolve(node,name))).filter(Boolean).map(name=>prefix+name).join(' ') || null
+    }
+  }
 }
 
 export function dialogLink(nodes) {
@@ -78,7 +131,6 @@ export function matchInitial(root, initial, tagFor, parts, images) {
   if (!initial?.ok || view?.jotl !== '0.6' || !Array.isArray(view.children)) {
     throw new Error('The model did not return an initial Jot 0.6 view.')
   }
-  const ids = fragmentIds(view.children)
   function check(matches, where) {
     if (!matches) throw new HydrationMismatch(where)
   }
@@ -117,7 +169,7 @@ export function matchInitial(root, initial, tagFor, parts, images) {
       attribute(el, 'data-id', a.id, here)
       attribute(el, 'data-part', a.part, here)
       attribute(el, 'data-jot-key', JSON.stringify(a.key), here)
-      attribute(el, 'id', ids.has(a.id) ? a.id : null, here)
+      attribute(el, 'id', ids.id(node), here)
       if (node.tag === 'link') {
         attribute(el, 'href', disabled ? null : a.url, here)
         for (const key of ['gallery','photo']) {
@@ -206,6 +258,7 @@ export function matchInitial(root, initial, tagFor, parts, images) {
     screen.dataset.jotHydrate === '1', 'screen')
   check(error.localName === 'div' && error.classList.contains('jot-error') &&
     error.getAttribute('role') === 'alert' && !error.childNodes.length, 'error')
+  const ids = fragmentIds(view.children,fieldScope)
   walk(screen, view.children, false, 'screen')
   return { initial, metadata, screen, error, drafts, waiting, images }
 }

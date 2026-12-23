@@ -1,0 +1,20 @@
+>> script:
+  type Guest = { id: Int, name: String }
+  state guests: Guest[] = [{ id: 0, name: "Ada" }, { id: 2, name: "Ben" }]
+  action reverse() { guests = guests.reverse() }
+<< script
+
+>> document:
+  > heading.1 [id="jot-ref-guests-1"]: Attendees <
+  > button [on.press=@reverse aria.controls="name"]: Reverse <
+  ~> for (&guests as $guest):
+    > section [aria.labelledby="name" aria.describedby="jot-ref-guests-1 details"]:
+      > heading.2 [id="name"]: $guest.name <
+      > text [id="details"]: Check in at the desk. <
+      > form:
+        !> field [name="badge" label="Badge" aria.labelledby="name" aria.describedby="details" help="Optional"]
+        !> field [name="group" label="Group" type=radio options="A | B" value="B" aria.labelledby="name"]
+      < form
+    < section
+  <~
+<< document

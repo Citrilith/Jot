@@ -1,7 +1,6 @@
 use crate::{metadata::Page, prerender, presentation::Styles, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::Value;
-use std::collections::HashMap;
 use std::fmt::Write;
 
 const DOM: &str = include_str!(concat!(env!("OUT_DIR"), "/dom.mjs"));
@@ -221,14 +220,13 @@ pub fn document_page(
 ) -> Result<String> {
     let mut styles = Styles::default();
     let mut body = String::new();
-    let mut counts = HashMap::new();
-    prerender::ids(
+    let fragments = prerender::Fragments::new(
         ir["children"]
             .as_array()
             .ok_or("Expected document children.")?,
-        &mut counts,
+        None,
     );
-    nodes(&mut body, ir, &mut styles, &counts, images)?;
+    nodes(&mut body, ir, &mut styles, &fragments, images)?;
     let meta = Page::new(&ir["meta"], page_meta)?;
     let mut page = head(title, "", Some(&meta));
     if let Some(name) = ir["meta"]["theme"].as_str() {
@@ -254,7 +252,7 @@ fn nodes(
     out: &mut String,
     parent: &Value,
     styles: &mut Styles,
-    counts: &HashMap<&str, usize>,
+    fragments: &prerender::Fragments<'_>,
     images: Option<&crate::images::Catalog>,
 ) -> Result<()> {
     prerender::html_children(out, parent, |out, n, table_element| {
@@ -310,7 +308,7 @@ fn nodes(
         if let Some(part) = attrs["part"].as_str() {
             write!(out, " data-part=\"{}\"", escape(part))?;
         }
-        prerender::semantics(out, n, counts)?;
+        prerender::semantics(out, n, fragments)?;
         if tag == "progress" {
             let value = attrs["value"]
                 .as_number()
@@ -344,7 +342,7 @@ fn nodes(
             write!(out, " href=\"{}\"", escape(url))?;
         }
         out.push('>');
-        nodes(out, n, styles, counts, images)?;
+        nodes(out, n, styles, fragments, images)?;
         write!(out, "</{element}>")?;
         Ok(())
     })

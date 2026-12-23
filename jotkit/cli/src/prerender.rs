@@ -1,12 +1,13 @@
 //! The compiled model owns conditionals, loops and initial state.
 //! Request one frame from the same generated Rust used by the Wasm build.
 mod field;
+mod ids;
 mod layout;
 
 use crate::{web::escape, Result};
+pub(super) use ids::Fragments;
 use serde_json::Value;
 use std::{
-    collections::HashMap,
     fmt::Write,
     io::Write as _,
     path::Path,
@@ -149,17 +150,6 @@ pub(super) fn html_children(
     Ok(())
 }
 
-// Jot IDs can repeat across components or keyed rows. Expose only unambiguous
-// fragment targets to the page, retaining scoped data-id on every node.
-pub(super) fn ids<'a>(nodes: &'a [Value], counts: &mut HashMap<&'a str, usize>) {
-    for n in nodes {
-        if let Some(id) = n["attrs"]["id"].as_str() {
-            *counts.entry(id).or_default() += 1;
-        }
-        ids(children(n), counts);
-    }
-}
-
 // Analyze only the first reachable tree. A screen with no events, pending
 // reads or external inputs cannot transition to a different model branch.
 pub fn activation(frame: &Value) -> Result<Option<&str>> {
@@ -201,7 +191,7 @@ fn fragment(view: &Value) -> Result<String> {
 }
 
 struct Ids<'a> {
-    counts: HashMap<&'a str, usize>,
+    fragments: Fragments<'a>,
     field_scope: Option<&'a str>,
     layout: layout::Rules,
     images: Option<&'a crate::images::Catalog>,
@@ -214,11 +204,9 @@ fn render_view(
     container: bool,
     images: Option<crate::images::Catalog>,
 ) -> Result<Initial> {
-    let mut counts = HashMap::new();
     let nodes = view["children"]
         .as_array()
         .ok_or("Expected a screen frame.")?;
-    ids(nodes, &mut counts);
     let mut out = String::from("<div class=\"jot-screen\"");
     if container {
         out.push_str(" data-jot-container");
@@ -235,7 +223,7 @@ fn render_view(
     attr(&mut out, "data-palette", &view["meta"]["theme"])?;
     out.push('>');
     let mut ids = Ids {
-        counts,
+        fragments: Fragments::new(nodes, field_scope),
         field_scope,
         layout: layout::Rules::new(container),
         images: images.as_ref(),
@@ -320,22 +308,13 @@ fn attr(out: &mut String, name: &str, v: &Value) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn references(value: &Value, counts: &HashMap<&str, usize>) -> Option<String> {
-    let names = value
-        .as_str()?
-        .split_ascii_whitespace()
-        .filter(|id| counts.get(*id) == Some(&1))
-        .collect::<Vec<_>>();
-    (!names.is_empty()).then(|| names.join(" "))
-}
-
 pub(super) fn reference_attr(
     out: &mut String,
     name: &str,
-    value: &Value,
-    counts: &HashMap<&str, usize>,
+    node: &Value,
+    fragments: &Fragments<'_>,
 ) -> Result<()> {
-    if let Some(names) = references(value, counts) {
+    if let Some(names) = fragments.references(node, name) {
         write!(out, " aria-{name}=\"{}\"", escaped(&names)?)?;
     }
     Ok(())
@@ -343,17 +322,12 @@ pub(super) fn reference_attr(
 
 // Local and template renderers share one explicit vocabulary. Don't emit
 // ambiguous ID references from repeated components or an absent branch.
-pub(super) fn semantics(out: &mut String, n: &Value, counts: &HashMap<&str, usize>) -> Result<()> {
+pub(super) fn semantics(out: &mut String, n: &Value, fragments: &Fragments<'_>) -> Result<()> {
     let a = &n["attrs"];
     let tag = n["tag"].as_str().unwrap_or("");
     attr(out, "data-id", &a["id"])?;
-    if let Some(id) = a["id"].as_str() {
-        if !id.is_empty()
-            && counts.get(id) == Some(&1)
-            && !id.chars().any(|ch| ch.is_ascii_whitespace())
-        {
-            attr(out, "id", &a["id"])?;
-        }
+    if let Some(id) = fragments.id(n) {
+        write!(out, " id=\"{}\"", escaped(id)?)?;
     }
     if n["on"]["press"].is_null() || tag == "button" {
         attr(out, "role", &n["aria"]["role"])?;
@@ -368,7 +342,7 @@ pub(super) fn semantics(out: &mut String, n: &Value, counts: &HashMap<&str, usiz
     }
     if tag != "field" {
         for k in ["controls", "labelledby", "describedby"] {
-            reference_attr(out, k, &n["aria"][k], counts)?;
+            reference_attr(out, k, n, fragments)?;
         }
     }
     if tag == "image" {
@@ -563,7 +537,7 @@ fn element(
         out.push_str(" scope=\"col\"");
     }
     attr(out, "data-variant", &n["variant"])?;
-    semantics(out, n, &ids.counts)?;
+    semantics(out, n, &ids.fragments)?;
     attr(out, "data-part", &a["part"])?;
     if tag == "link" {
         for key in ["gallery", "photo"] {
@@ -808,6 +782,38 @@ mod tests {
         assert!(html.contains("data-jot-key=\"&quot;&lt;one&gt;&quot;\""));
         assert!(html.contains(" disabled>OK</button>"));
         assert!(!html.contains("privateName") && !html.contains("/blocked"));
+    }
+
+    #[test]
+    fn repeated_labels_belong_to_their_rows_in_static_and_hydratable_html() {
+        let row = |key| {
+            json!({"tag":"section","attrs":{"key":key},
+                "aria":{"labelledby":"name","describedby":"shared"},
+                "children":[{"tag":"heading","attrs":{"id":"name"},"content":["Guest"]}]
+            })
+        };
+        let view = json!({"children":[
+            {"tag":"text","attrs":{"id":"shared"},"aria":{"controls":"name"}},
+            {"tag":"text","attrs":{"id":"jot-ref-1"}},
+            row(0), row(1)
+        ]});
+        for html in [
+            fragment(&view).unwrap(),
+            crate::web::document("Guests", &view).unwrap(),
+        ] {
+            assert!(!html.contains("aria-controls="));
+            assert!(!html.contains(" id=\"name\""));
+            assert_eq!(html.matches(" data-id=\"name\"").count(), 2);
+            assert_eq!(html.matches(" aria-describedby=\"shared\"").count(), 2);
+            for n in [2, 3] {
+                assert_eq!(html.matches(&format!(" id=\"jot-ref-{n}\"")).count(), 1);
+                assert_eq!(
+                    html.matches(&format!(" aria-labelledby=\"jot-ref-{n}\""))
+                        .count(),
+                    1
+                );
+            }
+        }
     }
 
     #[test]

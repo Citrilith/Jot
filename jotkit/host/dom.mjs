@@ -213,14 +213,9 @@ function mountView(root, send, options, group, matched) {
   const instance = ++mountSequence
   // A prerendered page publishes literal deep links. Separate client-only
   // mounts need independent accessibility targets even with the same IDs.
-  function documentId(id) {
-    if (!ids.has(id)) return null
-    return hydrated || options.documentIds ? id : 'jot-' + instance + '-id-' + id
-  }
-  function references(value) {
-    if (typeof value !== 'string') return null
-    return value.split(/[\t\n\f\r ]+/).map(documentId).filter(Boolean).join(' ') || null
-  }
+  const idPrefix = hydrated || options.documentIds ? '' : 'jot-' + instance + '-id-'
+  const fieldScope = matched?.screen.getAttribute('data-jot-field-scope')
+  const references = (node,value) => ids.references(node,value,idPrefix)
   let fieldSequence = 0
   const fields = new Map()
   // Text being composed belongs to the live editor until the IME commits it.
@@ -512,9 +507,9 @@ function mountView(root, send, options, group, matched) {
     if (label.textContent !== caption) label.textContent = caption
     if (help.textContent !== hint) help.textContent = hint
     if (issue.textContent !== problem) issue.textContent = problem
-    const description = [references(node.aria?.describedby),help.textContent && help.id, node.error && issue.id].filter(Boolean).join(' ')
-    attr(input,'aria-labelledby',references(node.aria?.labelledby) ?? (isGroup ? label.id : null))
-    attr(input,'aria-controls',references(node.aria?.controls))
+    const description = [references(node,node.aria?.describedby),help.textContent && help.id, node.error && issue.id].filter(Boolean).join(' ')
+    attr(input,'aria-labelledby',references(node,node.aria?.labelledby) ?? (isGroup ? label.id : null))
+    attr(input,'aria-controls',references(node,node.aria?.controls))
     attr(el, 'data-editor', type)
     if (node.field != null) fields.set(node.field, isGroup ? controls.find((_, i) => choices[i].value === attrs.value) ?? controls[0] : input)
     if (isGroup) {
@@ -641,7 +636,8 @@ function mountView(root, send, options, group, matched) {
     attr(el, 'data-part', attrs.part)
     attr(el, 'data-id', attrs.id)
     if (attrs.id || info.documentId) {
-      info.documentId = documentId(attrs.id)
+      const name = ids.id(node)
+      info.documentId = name ? idPrefix + name : null
       attr(el, 'id', info.documentId)
     }
     if (hydrated) attr(el, 'data-jot-key', JSON.stringify(attrs.key))
@@ -651,7 +647,7 @@ function mountView(root, send, options, group, matched) {
       if (node.aria?.[name] != null || priorAria?.[name] != null) attr(el,'aria-'+name,node.aria?.[name])
     }
     if (node.tag !== 'field') for (const name of ['labelledby','describedby','controls']) {
-      if (node.aria?.[name] != null || priorAria?.[name] != null) attr(el,'aria-'+name,references(node.aria?.[name]))
+      if (node.aria?.[name] != null || priorAria?.[name] != null) attr(el,'aria-'+name,references(node,node.aria?.[name]))
     }
     layout(el, node.tag, attrs)
     if (node.tag === 'flex' && (node.data?.skeleton || el.hasAttribute('data-jot-skeleton'))) loadingShape(el,node)
@@ -729,8 +725,7 @@ function mountView(root, send, options, group, matched) {
       }
       let url = attrs.url
       if (!hydrated && !options.documentIds && typeof url === 'string' && url.startsWith('#')) {
-        const target = documentId(url.slice(1))
-        if (target) url = '#' + target
+        if (ids.has(url.slice(1))) url = '#' + idPrefix + url.slice(1)
       }
       const href = disabled || options.offline ? null : destination(url, doc, false, routeBase)
       if (!hydrated || !href || el.href !== href) attr(el, 'href', href)
@@ -824,7 +819,7 @@ function mountView(root, send, options, group, matched) {
       // Theme metadata belongs to this mounted document. Multiple embedded
       // screens can have different palettes under the same system appearance.
       attr(options.paletteRoot ?? root, 'data-palette', current.view.meta?.theme)
-      ids = fragmentIds(current.view.children)
+      ids = fragmentIds(current.view.children,fieldScope,ids)
       reconcile(screen, current.view.children, false)
       renderers?.sync(rendererNodes)
       carousels.refresh()
