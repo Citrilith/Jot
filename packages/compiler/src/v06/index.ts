@@ -82,7 +82,7 @@ export function compileTemplate(source: string, options: TemplateOptions = {}): 
     const symbolic = mode === 'template'
     const passive = profile === 'document'
     const origins: Origins = new WeakMap()
-    const forms = new FormExpansion()
+    const forms = new FormExpansion(bag)
     const expanded = new Expander(bag, symbolic || passive ? 'static' : 'render', data, {
       edition: EDITION,
       row: (loop, item, row) => identify(loop, item, row, bag),
@@ -118,7 +118,7 @@ export function compileTemplate(source: string, options: TemplateOptions = {}): 
             if (attr) locations.set(action, attr.valueSpan)
           }
         }
-        if (!symbolic) forms.finish(el, node, origins, bag)
+        if (!symbolic) forms.finish(el, node, origins)
         validate(el, node, symbolic || passive, bag)
       },
     })
