@@ -4,6 +4,7 @@ Set IPHONE (UDID), AXE, JOT and optionally FIELDDAY_SERVER. No personal
 identity, system trust change or simulator UI is needed.
 Use --switch with CITRUSCON_SERVER to exercise two independent HTTPS logins.
 Use --shared with the same servers to exercise paired guest sign-in.
+Use --app-login for one app login followed by an authorized event picker.
 """
 import json
 import os
@@ -24,9 +25,10 @@ jot = shutil.which(os.environ.get("JOT", "jot"))
 if not jot or jot == "/usr/bin/jot" or not os.getenv("IPHONE") or not server.is_file():
     raise SystemExit("Set JOT, IPHONE and FIELDDAY_SERVER for the isolated simulator test.")
 flags = sys.argv[1:]
-if flags not in ([], ["--views"], ["--views", "--guest"], ["--citruscon"], ["--switch"], ["--shared"]):
-    raise SystemExit("Expected [--views [--guest] | --citruscon | --switch | --shared]")
-shared = "--shared" in flags
+if flags not in ([], ["--views"], ["--views", "--guest"], ["--citruscon"], ["--switch"], ["--shared"], ["--app-login"]):
+    raise SystemExit("Expected [--views [--guest] | --citruscon | --switch | --shared | --app-login]")
+app_login = "--app-login" in flags
+shared = app_login or "--shared" in flags
 switch = shared or "--switch" in flags
 citrus = switch or "--citruscon" in flags
 con = live.parents[1] / "citruscon"
@@ -42,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix="jot-session-") as tmp:
     # Never replace the developer's regular Fieldday app, even in this simulator.
     bundle = "dev.jotkit.citruscon.sessions" if citrus else "dev.jotkit.fieldday.sessions"
     if switch:
-        bundle = "dev.jotkit.fieldday.events"
+        bundle = "dev.jotkit.fieldday.login" if app_login else "dev.jotkit.fieldday.events"
     Path("jotkit.jd").write_text((live / "jotkit.jd").read_text().replace("com.citrilith.fieldday", bundle))
     Path("public").mkdir()
     Path("public/index.html").write_text("<title>Fieldday</title>")
@@ -61,7 +63,7 @@ with tempfile.TemporaryDirectory(prefix="jot-session-") as tmp:
     env = dict(os.environ, FIELDDAY_SERVER=str(server), FIELDDAY_URL=origin,
                FIELDDAY_SESSION_FIXTURE=str(root), JOT_APP=str(app))
     if citrus:
-        options = ["--shared-sign-in"] if shared else []
+        options = ["--app-login"] if app_login else ["--shared-sign-in"] if shared else []
         subprocess.run([sys.executable, con / "ios/attach.py", app, "--port", str(port), *options], check=True)
         subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", app], check=True)
         host = f"127.0.0.1:{port}"
@@ -89,11 +91,15 @@ with tempfile.TemporaryDirectory(prefix="jot-session-") as tmp:
 
     payload = None
     if switch:
-        # Only the driver gets both passwords. Keep them out of command lines
+        # Only the driver gets the passwords. Keep them out of command lines
         # and the environment inherited by either service or the simulator.
         env.pop("FIELDDAY_PASSWORD", None)
-        passwords = (provision(accounts, "mira", "rowan") if shared else
-                     provision(root / "accounts.json", "mira") + provision(accounts, "rowan"))
+        if app_login:
+            passwords = provision(accounts, "mira", "rowan", "desk")
+        elif shared:
+            passwords = provision(accounts, "mira", "rowan")
+        else:
+            passwords = provision(root / "accounts.json", "mira") + provision(accounts, "rowan")
         payload = json.dumps(passwords).encode()
     else:
         profile = "rowan" if citrus or "--guest" in flags else "desk"

@@ -9,16 +9,24 @@ struct JotWireApp: App {
 
 // Additional services come only from the signed app bundle. The unique
 // storage key identifies one client per event within this window.
-private struct BundledEvent: Decodable {
+struct BundledEvent: Decodable {
     let config: JotWireConfiguration
     let navigation: JotNavigation?
 
     static func catalog() throws -> [Self] {
         let primary = try Self(config: JotWireConfiguration.load(), navigation: JotNavigation.bundled())
-        guard let url = Bundle.main.url(forResource: "JotEvents", withExtension: "json") else { return [primary] }
-        let extras = try JSONDecoder().decode([Self].self, from: Data(contentsOf: url))
+        let extras = try Bundle.main.url(forResource: "JotEvents", withExtension: "json").map {
+            try JSONDecoder().decode([Self].self, from: Data(contentsOf: $0))
+        } ?? []
         let all = [primary] + extras
         guard all.count <= 12, Set(all.map { $0.config.storage }).count == all.count else { throw JotFailure.invalidResponse }
+        if all.contains(where: { $0.config.appLogin == true || $0.config.appGuest == true }) {
+            guard primary.config.appLogin == true, primary.config.appGuest != true,
+                  extras.count == 1, let peer = extras.first?.config,
+                  peer.appGuest == true, peer.appLogin != true,
+                  peer.accounts.allSatisfy({ primary.config.sharesGuestSignIn(with: peer, account: $0.id) })
+            else { throw JotFailure.invalidResponse }
+        }
         for entry in extras {
             _ = try entry.config.connection()
             guard entry.config.transport == primary.config.transport,
@@ -69,7 +77,9 @@ private struct JotWireRoot: View {
     var body: some View {
         Group {
             if let client {
-                if let screen = client.screen {
+                if client.config.appLogin == true, let key = client.config.signInPartner, let peer = clients[key] {
+                    JotWireLobby(issuer: client, peer: peer, catalog: events, faces: faces)
+                } else if let screen = client.screen {
                     JotWireWorkspace(client: client, screen: screen, navigation: navigation, events: events) { event in
                         if client.screen === screen { select(event, from: client) }
                     }
@@ -104,13 +114,20 @@ private struct JotWireRoot: View {
                 faces = Dictionary(uniqueKeysWithValues: catalog.map {
                     ($0.config.storage, JotTypefaces($0.config.typefaces))
                 })
+                if catalog[0].config.appLogin == true {
+                    let issuer = try JotWireClient(config: catalog[0].config)
+                    let peer = try JotWireClient(config: catalog[1].config)
+                    clients = [issuer.config.storage: issuer, peer.config.storage: peer]
+                    client = issuer
+                    return
+                }
                 let preferred = UserDefaults.standard.string(forKey: Self.lastEventKey)
                 let initial = catalog.first { $0.config.storage == preferred } ?? catalog[0]
                 select(initial)
             } catch { failed = true }
         }
         .onChange(of: phase == .active ? client.map(ObjectIdentifier.init) : nil, initial: true) { _, active in
-            guard let active, let client, ObjectIdentifier(client) == active else { return }
+            guard let active, let client, client.config.appLogin != true, ObjectIdentifier(client) == active else { return }
             Task {
                 guard self.client === client else { return }
                 await client.activateEvent()
@@ -124,7 +141,7 @@ private struct JotWireRoot: View {
     }
 }
 
-private struct SignInNotice: View {
+struct SignInNotice: View {
     let message: String
     @State private var dismissed = false
 
@@ -419,11 +436,12 @@ private struct JotWireProfiles: View {
     }
 }
 
-private struct JotWireWorkspace: View {
+struct JotWireWorkspace: View {
     let client: JotWireClient
     let screen: JotSession
     let navigation: JotNavigation?
     let events: [BundledEvent]
+    var appSignOut: (() -> Void)? = nil
     let choose: (BundledEvent) -> Void
     @State private var confirmRemoval = false
     @State private var editingOffline = false
@@ -432,15 +450,18 @@ private struct JotWireWorkspace: View {
     // and field state mounted while the organizer works on local drafts.
     private var needsEditor: Bool { client.paused || client.hasWork }
     private var canFinish: Bool { !needsEditor && client.connected && !client.sending }
+    private func endSession() {
+        guard client.screen === screen else { return }
+        if let appSignOut { appSignOut() }
+        else { client.signOut() }
+    }
     var body: some View {
         if let remote = client.remote {
             let editing = editingOffline || needsEditor
             JotRemoteWorkspace(session: remote, navigation: navigation, account: client.name, editingOffline: editing,
                                workOffline: client.organizer && !client.sending ? {
                 if client.screen === screen { client.pause() }
-            } : nil, signOut: {
-                if client.screen === screen { client.signOut() }
-            }, eventMenu: { eventMenu })
+            } : nil, signOut: endSession, eventMenu: { eventMenu })
             .sheet(isPresented: Binding(get: { editing }, set: { value in
                 if value || canFinish { editingOffline = value }
             })) {
@@ -497,7 +518,7 @@ private struct JotWireWorkspace: View {
             .environment(\.jotDecorations, JotDecorations(symbols: client.config.symbols))
             .confirmationDialog("Remove unsynced edits and drafts from this device?", isPresented: $confirmRemoval) {
                 Button("Sign out and remove drafts", role: .destructive) {
-                    if client.screen === screen { client.signOut() }
+                    endSession()
                 }
             }
             if !client.notice.isEmpty {
@@ -528,7 +549,7 @@ private struct JotWireWorkspace: View {
         Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
             guard client.screen === screen else { return }
             if client.hasWork { confirmRemoval = true }
-            else { client.signOut() }
+            else { endSession() }
         }.disabled(client.sending)
     }
 }

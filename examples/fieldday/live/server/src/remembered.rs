@@ -3,8 +3,12 @@
 use super::*;
 use std::time::SystemTime;
 
+mod application;
+pub(super) use application::{app_activity, app_forget, app_login, app_partner, app_resume};
+
 const HEADER: &str = "x-jotwire-session";
 const BROWSER: &str = "browser-v1";
+const APPLICATION: &str = "app-v1";
 pub(super) const PARTNER: &str = "citruscon";
 use auth::{DeviceRequest as Device, NATIVE_SESSION as NATIVE};
 
@@ -48,19 +52,23 @@ fn browser_secret<'a>(app: &App, headers: &'a HeaderMap) -> Result<&'a str> {
 fn access(
     app: &App,
     db: &mut Database,
-    user: Account,
+    owner: Principal,
     grant: Option<(&str, u64)>,
 ) -> Result<serde_json::Value> {
     let now = Instant::now();
     let token = match grant {
-        Some((id, left)) => db.sessions.issue_linked_for(user, now, id, left),
-        None => db.sessions.issue(user, now),
+        Some((id, left)) => db.sessions.issue_linked_for(owner, now, id, left),
+        None => db.sessions.issue(owner, now),
     }
     .ok_or(BUSY)?;
+    let user = owner.account();
     let mut reply = json!({
         "id": user, "name": user.name(), "organizer": user.organizer(),
         "token": token, "event": db.store.current.event,
     });
+    if matches!(owner, Principal::Application(_)) {
+        reply["appLogin"] = json!(1);
+    }
     if let Some((id, seconds)) = grant {
         reply["sessionId"] = json!(id);
         reply["resumeSeconds"] = json!(seconds);
@@ -97,9 +105,11 @@ pub(super) async fn login(
     let user = authenticate(&app, peer, login).await?;
     let partner = matches!(user, Account::Mira | Account::Rowan)
         && auth::requested_partner(&headers, PARTNER);
-    tokio::task::spawn_blocking(move || signed_in(&app, user, &name, request, partner))
-        .await
-        .map_err(|_| BUSY)?
+    tokio::task::spawn_blocking(move || {
+        signed_in(&app, Principal::Event(user), &name, request, partner)
+    })
+    .await
+    .map_err(|_| BUSY)?
 }
 
 pub(super) async fn exchange(
@@ -126,7 +136,7 @@ pub(super) async fn exchange(
         }
         signed_in(
             &app,
-            user,
+            Principal::Event(user),
             &claim.account,
             claim.remember.then_some(NATIVE),
             false,
@@ -138,7 +148,7 @@ pub(super) async fn exchange(
 
 fn signed_in(
     app: &App,
-    user: Account,
+    owner: Principal,
     name: &str,
     request: Option<&str>,
     partner: bool,
@@ -152,7 +162,7 @@ fn signed_in(
         let mut reply = match access(
             app,
             &mut db,
-            user,
+            owner,
             Some((&grant.id, auth::REMEMBER_SECONDS)),
         ) {
             Ok(reply) => reply,
@@ -165,14 +175,14 @@ fn signed_in(
                 return Err(error);
             }
         };
-        if kind == NATIVE {
+        if matches!(kind, NATIVE | APPLICATION) {
             reply["resumeToken"] = json!(grant.token);
             (reply, None)
         } else {
             (reply, Some(grant.token))
         }
     } else {
-        (access(app, &mut db, user, None)?, None)
+        (access(app, &mut db, owner, None)?, None)
     };
     drop(db);
     // Partner availability must never prevent the original login.
@@ -195,10 +205,10 @@ fn verify<'a>(
     app: &App,
     db: &Database,
     headers: &'a HeaderMap,
+    kind: &'static str,
     now: SystemTime,
-) -> Result<(Account, &'static str, &'a str)> {
-    let kind = kind(headers)?;
-    let secret = if kind == NATIVE {
+) -> Result<(Principal, &'a str)> {
+    let secret = if matches!(kind, NATIVE | APPLICATION) {
         token(headers)?
     } else {
         browser_secret(app, headers)?
@@ -212,7 +222,13 @@ fn verify<'a>(
             now,
         )
         .ok_or(LOGIN)?;
-    Ok((account(id).ok_or(LOGIN)?, kind, secret))
+    let user = account(id).ok_or(LOGIN)?;
+    let owner = if kind == APPLICATION {
+        Principal::Application(user)
+    } else {
+        Principal::Event(user)
+    };
+    Ok((owner, secret))
 }
 
 pub(super) async fn resume(
@@ -220,10 +236,18 @@ pub(super) async fn resume(
     headers: HeaderMap,
     body: Body<Device>,
 ) -> Result<Response> {
-    let device = body.map_err(|_| BAD)?.0;
+    resume_device(&app, &headers, body.map_err(|_| BAD)?.0, kind(&headers)?)
+}
+
+fn resume_device(
+    app: &App,
+    headers: &HeaderMap,
+    device: Device,
+    kind: &'static str,
+) -> Result<Response> {
     let mut db = app.db.lock().map_err(|_| BUSY)?;
     let now = SystemTime::now();
-    let (user, _, _) = verify(&device, &app, &db, &headers, now)?;
+    let (owner, _) = verify(&device, app, &db, headers, kind, now)?;
     let left = db
         .remembered
         .as_ref()
@@ -233,9 +257,9 @@ pub(super) async fn resume(
         return Err(LOGIN);
     }
     Ok(Json(access(
-        &app,
+        app,
         &mut db,
-        user,
+        owner,
         Some((&device.session_id, left)),
     )?)
     .into_response())
@@ -247,9 +271,19 @@ pub(super) async fn forget(
     body: Body<Device>,
 ) -> Result<Response> {
     let device = body.map_err(|_| BAD)?.0;
+    let transport = kind(&headers)?;
+    forget_device(app, headers, device, transport).await
+}
+
+async fn forget_device(
+    app: App,
+    headers: HeaderMap,
+    device: Device,
+    kind: &'static str,
+) -> Result<Response> {
     tokio::task::spawn_blocking(move || {
         let mut db = app.db.lock().map_err(|_| BUSY)?;
-        let (_, kind, secret) = verify(&device, &app, &db, &headers, SystemTime::now())?;
+        let (_, secret) = verify(&device, &app, &db, &headers, kind, SystemTime::now())?;
         if !db
             .remembered
             .as_mut()

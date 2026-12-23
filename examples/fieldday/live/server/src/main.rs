@@ -77,7 +77,7 @@ struct StateData {
 }
 struct Database {
     remembered: Option<auth::Remembered>,
-    sessions: auth::Sessions<Account>,
+    sessions: auth::Sessions<Principal>,
     #[cfg(feature = "server-ui")]
     pages: auth::Sessions<pages::Owner>,
     #[cfg(feature = "server-ui")]
@@ -86,11 +86,26 @@ struct Database {
     layouts: pages::Layouts,
     store: Store,
 }
+// Only an app login can request an additional guest workspace. Ordinary
+// Fieldday handlers deliberately see the account alone.
+#[derive(Clone, Copy)]
+enum Principal {
+    Event(Account),
+    Application(Account),
+}
+impl Principal {
+    fn account(self) -> Account {
+        match self {
+            Self::Event(account) | Self::Application(account) => account,
+        }
+    }
+}
 type App = Arc<StateData>;
 impl Database {
     fn account(&mut self, headers: &HeaderMap, activity: Activity) -> Result<Account> {
         self.sessions
             .account(token(headers)?, Instant::now(), activity)
+            .map(Principal::account)
             .ok_or(LOGIN)
     }
 }
@@ -330,6 +345,19 @@ fn router_with_views(
         .route("/snapshot", get(snapshot))
         .route("/commit", post(commit))
         .route("/receipt", post(receipt));
+    let api = if app
+        .passwords
+        .as_ref()
+        .is_some_and(|passwords| passwords.paired_with("fieldday", remembered::PARTNER))
+    {
+        api.route("/app/login", post(remembered::app_login))
+            .route("/app/resume", post(remembered::app_resume))
+            .route("/app/forget", post(remembered::app_forget))
+            .route("/app/partner", post(remembered::app_partner))
+            .route("/app/activity", post(remembered::app_activity))
+    } else {
+        api
+    };
     #[cfg(feature = "server-ui")]
     let api = if let Some(root) = views {
         api.merge(pages::routes(&policy, root, remember_enabled))

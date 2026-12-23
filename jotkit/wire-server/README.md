@@ -110,6 +110,35 @@ participate in authentication. Use one directory per service pair.
    128 outstanding tickets. Use a blocking worker for both operations.
    Keep tickets out of URLs, logs and device storage.
 
-Resuming a session cannot sign the user back in to a peer they left.
-This local preview assumes a common trust boundary and offers no
-cross-machine identity provider or global logout.
+Resuming an individual event session cannot sign the user back in to a
+peer they left. This local preview assumes a common trust boundary and
+offers no cross-machine identity provider.
+
+## One native app login
+
+The [Fieldday issuer](../../examples/fieldday/live/server/src/remembered/application.rs)
+offers a separate app login when the HTTPS service is paired with CitrusCon.
+Use the existing `native-v1` transport for these POST requests, without
+an Origin, Cookie or `X-JotWire-Partner` header.
+
+- `/app/login` takes `account`, `password` and the boolean `remember`. It
+  authenticates against the same password file and resolves roles on the
+  server. Send no bearer on this request.
+- `/app/resume` and `/app/forget` take the existing device proof and marker.
+  Only the issuer stores a persistent app grant. Its server-side kind is
+  `app-v1`. Keep the device copy separate from individual event grants.
+  Login and resume include `appLogin: 1` to confirm the channel.
+- On entry to CitrusCon, call `/app/partner` with the issuer’s app access
+  bearer, the matching guest `account` and `partner` set to `citruscon`.
+  Exchange the returned `partnerTicket` on the peer with `remember: false`.
+  Obtaining a ticket does not renew the issuer’s idle deadline. Event-only
+  credentials and staff accounts cannot request tickets this way.
+- After explicit user navigation in the companion, `/app/activity` accepts the
+  same issuer bearer, account and partner as `/app/partner`. A successful
+  request renews only the idle deadline and returns 204 without a ticket.
+  Keep it off automatic polls, retries and background refreshes.
+
+The host signs out of each live event with its own bearer and forgets the
+app grant at the issuer. Destroy child workspaces when the app session ends.
+Revocation at the issuer prevents new tickets. It cannot remotely retire a
+previously issued, independent peer bearer on an unreachable service.

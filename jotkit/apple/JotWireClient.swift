@@ -109,12 +109,18 @@ private final class WireHTTP: Sendable {
     enum Failure: Error { case expired, invalid, differentEvent, wrongOwner, throttled, vault, unavailable }
     enum Endpoint {
         case login(remember: Bool, partner: String?)
+        case appLogin, appResume, appForget, appPartner, appActivity
         case exchange, resume, forget, logout, snapshot(after: Int?), commit, receipt
         case view(query: String, poll: Bool, revision: String?)
 
         var path: String {
             switch self {
             case .login: "login"
+            case .appLogin: "app/login"
+            case .appResume: "app/resume"
+            case .appForget: "app/forget"
+            case .appPartner: "app/partner"
+            case .appActivity: "app/activity"
             case .exchange: "session/exchange"
             case .resume: "session/resume"
             case .forget: "session/forget"
@@ -176,7 +182,7 @@ private final class WireHTTP: Sendable {
             guard (!remember && partner == nil) || url.scheme == "https" else { throw Failure.invalid }
             if remember { request.setValue("native-v1", forHTTPHeaderField: "X-JotWire-Session") }
             if let partner { request.setValue(partner, forHTTPHeaderField: "X-JotWire-Partner") }
-        case .exchange, .resume, .forget:
+        case .exchange, .resume, .forget, .appLogin, .appResume, .appForget, .appPartner, .appActivity:
             guard url.scheme == "https" else { throw Failure.invalid }
             request.setValue("native-v1", forHTTPHeaderField: "X-JotWire-Session")
         default: break
@@ -203,11 +209,12 @@ private final class WireHTTP: Sendable {
         if http.statusCode == 429 { throw Failure.throttled }
         if (500...599).contains(http.statusCode) {
             switch endpoint {
-            case .login, .exchange, .resume: throw Failure.unavailable
+            case .login, .exchange, .resume, .appLogin, .appResume, .appPartner: throw Failure.unavailable
             default: break
             }
         }
         if http.statusCode == 204 { return .null }
+        if case .appActivity = endpoint { throw Failure.invalid }
         let limit: Int
         if case .view = endpoint {
             guard http.statusCode == 409 || (http.statusCode == 200 &&
@@ -249,6 +256,13 @@ final class JotWireClient {
     private let api: WireHTTP
     private let vault: any JotWireVault
     private let service: String
+    private let eventService: String
+    private var forgetEndpoint: WireHTTP.Endpoint { config.appLogin == true ? .appForget : .forget }
+    @ObservationIgnored private weak var companion: JotWireClient?
+    @ObservationIgnored private weak var issuer: JotWireClient?
+    @ObservationIgnored private var openingPartner = false
+    @ObservationIgnored private var activity: Task<Void, Never>?
+    @ObservationIgnored private var nextActivity: ContinuousClock.Instant?
     private var sessionID: String?
     var canRestore: Bool { sessionID != nil && group == nil }
     private var scope = UUID().uuidString
@@ -293,6 +307,10 @@ final class JotWireClient {
          defaults: UserDefaults = .standard, protocolClass: URLProtocol.Type? = nil,
          vault: any JotWireVault = WireKeychain()) throws {
         let server = try config.connection()
+        if config.appLogin == true || config.appGuest == true {
+            guard config.requiresPassword, config.signInPartner != nil, config.appLogin != config.appGuest
+            else { throw JotFailure.invalidResponse }
+        }
         self.config = config
         self.defaults = defaults
         self.vault = vault
@@ -301,8 +319,11 @@ final class JotWireClient {
         let namespace = [Bundle.main.bundleIdentifier ?? "", config.storage,
                          server.origin.absoluteString, config.caCertificate ?? ""]
         let digest = SHA256.hash(data: try JSONEncoder().encode(namespace))
-        service = "JotWire.session.v1." + digest.map { String(format: "%02x", $0) }.joined()
-        if config.requiresPassword, let id = defaults.string(forKey: service), WireGrant.valid(id) {
+        let key = digest.map { String(format: "%02x", $0) }.joined()
+        eventService = "JotWire.session.v1." + key
+        service = config.appLogin == true || config.appGuest == true ? "JotWire.app.v1." + key : eventService
+        if config.requiresPassword, config.appGuest != true,
+           let id = defaults.string(forKey: service), WireGrant.valid(id) {
             sessionID = id
         }
         port = server.origin.port ?? 443
@@ -341,16 +362,19 @@ final class JotWireClient {
     }
 
     private var availableForPartner: Bool {
-        !joining && group == nil && sessionID == nil && defaults.string(forKey: service) == nil
+        !joining && group == nil && sessionID == nil &&
+            (config.appGuest == true || defaults.string(forKey: service) == nil)
     }
 
     func canShareSignIn(_ id: String, with peer: JotWireClient) -> Bool {
-        config.sharesGuestSignIn(with: peer.config, account: id) && peer.availableForPartner
+        config.appLogin != true && config.appGuest != true &&
+            peer.config.appLogin != true && peer.config.appGuest != true &&
+            config.sharesGuestSignIn(with: peer.config, account: id) && peer.availableForPartner
     }
 
     func join(_ id: String, password: String? = nil, offline: Bool = false, remember: Bool = false,
               partner: JotWireClient? = nil) async {
-        guard !suspended, !joining, group == nil, !canRestore,
+        guard config.appGuest != true, !suspended, !joining, group == nil, !canRestore,
               config.accounts.contains(where: { $0.id == id }) else { return }
         if config.requiresPassword {
             guard !offline, let password, !password.isEmpty, password.unicodeScalars.count <= 128 else {
@@ -394,7 +418,9 @@ final class JotWireClient {
                 notice = "Couldn’t open \(config.title). Check the local server and saved data."
             } else {
                 switch error {
-                case WireHTTP.Failure.expired: notice = "Sign-in failed. Check your profile and password."
+                case WireHTTP.Failure.expired:
+                    notice = config.appLogin == true ? "Sign-in failed. Check your username and password." :
+                        "Sign-in failed. Check your profile and password."
                 case WireHTTP.Failure.throttled: notice = "Too many attempts. Wait a moment and try again."
                 case WireHTTP.Failure.vault: notice = "Couldn’t save this sign-in securely. Retry or turn off Keep me signed in."
                 case WireHTTP.Failure.unavailable: notice = unavailableNotice
@@ -428,6 +454,54 @@ final class JotWireClient {
         }
     }
 
+    // A chooser can hold a parked app workspace. Validate it without
+    // activating its renderer or renewing access by polling.
+    @discardableResult
+    func checkAppSession() -> Bool {
+        guard config.appLogin == true else { return false }
+        checkAccess()
+        return group != nil && token != nil
+    }
+
+    // A grant belongs exclusively to the app issuer. The companion receives
+    // only a one-use ticket. Its access never outlives the local app session.
+    @discardableResult
+    func openPartner(_ peer: JotWireClient) async -> Bool {
+        guard checkAppSession(), canSwitchEvent, !openingPartner, !Task.isCancelled,
+              peer.config.appGuest == true, config.sharesGuestSignIn(with: peer.config, account: account),
+              let source = group, let token else { return false }
+        peer.checkAccess()
+        if let companion {
+            return companion === peer && peer.account == account && peer.screen != nil
+        }
+        guard peer.availableForPartner else { return false }
+        openingPartner = true
+        defer { openingPartner = false }
+        let generation = activation
+        do {
+            let reply = try await call(.appPartner, .object([
+                "account": .string(account), "partner": .string(peer.config.storage)
+            ]))
+            guard checkAppSession(), group === source, generation == activation,
+                  case .string(let ticket) = reply["partnerTicket"], WireGrant.valid(ticket),
+                  ticket != token, ticket != sessionID, ticket != event,
+                  await peer.exchange(ticket, id: account, remember: false) else { return false }
+            guard !Task.isCancelled, group === source, generation == activation, checkAppSession(),
+                  peer.account == account else {
+                peer.close()
+                return false
+            }
+            companion = peer
+            peer.issuer = self
+            return true
+        } catch WireHTTP.Failure.expired {
+            if group === source && generation == activation { expire() }
+        } catch {
+            // An offline companion cannot invalidate a working app sign-in.
+        }
+        return false
+    }
+
     var canSwitchEvent: Bool {
         !joining && !sending && group?.pendingWrites.isEmpty != false &&
             remote?.busy != true && remote?.retryBody == nil
@@ -448,9 +522,7 @@ final class JotWireClient {
         return true
     }
 
-    // Run synchronously before assigning a cached client to the visible view.
-    // The expiry task may still be waiting for the main actor after sleep.
-    func prepareForDisplay() {
+    private func checkAccess() {
         if let sessionID, defaults.string(forKey: service) != sessionID {
             self.sessionID = nil
             close()
@@ -458,6 +530,12 @@ final class JotWireClient {
         } else if let idleDeadline, ContinuousClock.now >= idleDeadline {
             expire()
         }
+    }
+
+    // Run synchronously before assigning a cached client to the visible view.
+    // The expiry task may still be waiting for the main actor after sleep.
+    func prepareForDisplay() {
+        checkAccess()
         if suspended {
             suspended = false
             group?.inputSuspended = false
@@ -526,6 +604,18 @@ final class JotWireClient {
         guard !suspended, let id = sessionID else { return }
         sessionID = nil
         notice = ""
+        removeGrant(id, service: service, endpoint: forgetEndpoint)
+    }
+
+    // A move to unified sign-in must never import an older event identity.
+    // Retire the old credential separately, preserving the event's draft store.
+    func retireEventSignIn() {
+        guard config.appLogin == true || config.appGuest == true,
+              let id = defaults.string(forKey: eventService), WireGrant.valid(id) else { return }
+        removeGrant(id, service: eventService, endpoint: .forget)
+    }
+
+    private func removeGrant(_ id: String, service: String, endpoint: WireHTTP.Endpoint) {
         if defaults.string(forKey: service) == id { defaults.removeObject(forKey: service) }
         // The local pointer is already gone even if the phone is locked,
         // offline or immediately terminated. Never remove a newer session.
@@ -533,7 +623,7 @@ final class JotWireClient {
             let bytes = try? await vault.read(service: service, id: id)
             await vault.remove(service: service, id: id)
             if let grant = WireGrant.decode(bytes, id: id) {
-                _ = try? await api.call(.forget, token: grant.resumeToken, body: grant.body)
+                _ = try? await api.call(endpoint, token: grant.resumeToken, body: grant.body)
             }
         }
     }
@@ -555,7 +645,11 @@ final class JotWireClient {
         }
         paused = offline
         setConnection(offline ? .offline : .connecting, offline ? "Offline" : "Connecting")
-        if !paused { resume() }
+        if config.appLogin == true {
+            suspended = true
+            fresh.inputSuspended = true
+            remote?.suspendForEventSwitch()
+        } else if !paused { resume() }
     }
 
     @discardableResult
@@ -564,7 +658,8 @@ final class JotWireClient {
         let start = ContinuousClock.now
         let reply: JotValue
         if let saved {
-            reply = try await api.call(.resume, token: saved.resumeToken, body: saved.body)
+            reply = try await api.call(config.appLogin == true ? .appResume : .resume,
+                                       token: saved.resumeToken, body: saved.body)
         } else if let ticket {
             reply = try await api.call(.exchange, token: ticket,
                 body: .object(["account": .string(account), "remember": .bool(remember)]))
@@ -574,14 +669,25 @@ final class JotWireClient {
                 guard let password else { throw WireHTTP.Failure.expired }
                 body["password"] = .string(password)
             }
-            reply = try await api.call(.login(remember: remember, partner: partner), body: .object(body))
+            if config.appLogin == true {
+                body["remember"] = .bool(remember)
+                reply = try await api.call(.appLogin, body: .object(body))
+            } else {
+                reply = try await api.call(.login(remember: remember, partner: partner), body: .object(body))
+            }
         }
         guard case .string(let issued) = reply["token"], WireGrant.valid(issued),
               issued != ticket, issued != saved?.resumeToken, reply["resumeToken"] != .string(issued)
         else { throw WireHTTP.Failure.invalid }
         do {
+            if config.appLogin == true {
+                guard reply["appLogin"] == .int(1), reply.object["partnerTicket"] == nil,
+                      saved != nil || remember ||
+                        ["resumeToken","sessionId","resumeSeconds"].allSatisfy({ reply.object[$0] == nil })
+                else { throw WireHTTP.Failure.invalid }
+            }
             if let ticket {
-                guard defaults.string(forKey: service) == nil,
+                guard config.appGuest == true || defaults.string(forKey: service) == nil,
                       reply.object["partnerTicket"] == nil,
                       reply["resumeToken"] != .string(ticket),
                       remember || ["resumeToken","sessionId","resumeSeconds"].allSatisfy({ reply.object[$0] == nil })
@@ -632,17 +738,18 @@ final class JotWireClient {
                 else { throw WireHTTP.Failure.invalid }
                 let grant = WireGrant(account: account, event: identity, sessionId: id,
                                       resumeToken: secret, organizer: organizer)
+                let revoke = forgetEndpoint
                 do {
                     try await vault.save(JSONEncoder().encode(grant), service: service, id: id)
                 } catch {
-                    Task { [api] in _ = try? await api.call(.forget, token: secret, body: grant.body) }
+                    Task { [api] in _ = try? await api.call(revoke, token: secret, body: grant.body) }
                     throw WireHTTP.Failure.vault
                 }
                 // Another window could have signed in while the Keychain was busy.
                 guard !Task.isCancelled, start.advanced(by: .seconds(idle)) > .now,
-                      !exchanging || defaults.string(forKey: service) == nil else {
+                      !(exchanging || config.appLogin == true) || defaults.string(forKey: service) == nil else {
                     await vault.remove(service: service, id: id)
-                    Task { [api] in _ = try? await api.call(.forget, token: secret, body: grant.body) }
+                    Task { [api] in _ = try? await api.call(revoke, token: secret, body: grant.body) }
                     throw CancellationError()
                 }
                 defaults.set(id, forKey: service)
@@ -666,11 +773,45 @@ final class JotWireClient {
                 guard let self, self.token == issued, !self.paused, !self.suspended else { throw CancellationError() }
                 let generation = self.activation
                 do {
-                    return try await self.call(.view(query: query, poll: poll, revision: revision), body)
+                    // Initial rendering and automatic refreshes aren't user activity.
+                    let navigating = !poll && self.remote?.page != nil
+                    let reply = try await self.call(.view(query: query, poll: poll, revision: revision), body)
+                    if navigating { self.issuer?.recordActivity(from: self) }
+                    return reply
                 } catch WireHTTP.Failure.expired {
                     if self.activation == generation && self.token == issued { self.expire() }
                     throw CancellationError()
                 }
+            }
+        }
+    }
+
+    // The issuer may be parked while another event is in use. Report real
+    // actions only, with no timer, background retry or wait on the UI.
+    private var activityInterval: Duration {
+        .milliseconds(min(60_000, idleSeconds * 1_000 / 3))
+    }
+
+    private func recordActivity(from peer: JotWireClient) {
+        let now = ContinuousClock.now
+        guard companion === peer, !peer.suspended, !peer.paused, peer.account == account,
+              activity == nil, let nextActivity, now >= nextActivity,
+              checkAppSession(), let token, let group else { return }
+        self.nextActivity = now.advanced(by: activityInterval)
+        let generation = activation, peerGeneration = peer.activation
+        let body = JotValue.object(["account": .string(account), "partner": .string(peer.config.storage)])
+        activity = Task { [weak self, weak peer, api] in
+            defer { if self?.group === group { self?.activity = nil } }
+            do {
+                _ = try await api.call(.appActivity, token: token, body: body)
+                guard let self, let peer, self.group === group, self.token == token,
+                      self.activation == generation, self.companion === peer,
+                      peer.activation == peerGeneration, self.checkAppSession() else { return }
+                self.refreshDeadline(since: now)
+            } catch WireHTTP.Failure.expired {
+                if self?.group === group, self?.token == token { self?.expire() }
+            } catch {
+                // No acknowledgement means the old idle deadline still applies.
             }
         }
     }
@@ -680,6 +821,7 @@ final class JotWireClient {
     private func refreshDeadline(since start: ContinuousClock.Instant) {
         guard let sessionDeadline else { return }
         let deadline = min(sessionDeadline, start.advanced(by: .seconds(idleSeconds)))
+        if config.appLogin == true { nextActivity = start.advanced(by: activityInterval) }
         idleDeadline = deadline
         expiry?.cancel()
         expiry = Task { [weak self] in
@@ -692,6 +834,19 @@ final class JotWireClient {
     private func expire() {
         close()
         if !canRestore { notice = "Session ended. Sign back in to resume saved changes." }
+    }
+
+    // Global sign-out can start at the chooser, in the companion, or after
+    // an idle timeout. Check both workspaces before changing either one.
+    @discardableResult
+    func endAppSession() -> Bool {
+        if let issuer { return issuer.endAppSession() }
+        guard config.appLogin == true || config.appGuest == true,
+              canSwitchEvent, companion?.canSwitchEvent != false else { return false }
+        suspended = false
+        if group == nil { forget(); close() }
+        else { signOut() }
+        return true
     }
 
     func signOut() {
@@ -710,6 +865,16 @@ final class JotWireClient {
     }
 
     private func close() {
+        activity?.cancel()
+        activity = nil
+        nextActivity = nil
+        if config.appLogin == true || config.appGuest == true {
+            suspended = false
+            if issuer?.companion === self { issuer?.companion = nil }
+            issuer = nil
+            companion?.close()
+            companion = nil
+        }
         rememberUnavailable = false
         partnerNotice = nil
         remote?.retire()
@@ -846,7 +1011,12 @@ final class JotWireClient {
     }
 
     private func call(_ endpoint: WireHTTP.Endpoint, _ body: JotValue? = nil) async throws -> JotValue {
-        guard !suspended else { throw CancellationError() }
+        if suspended {
+            guard case .appPartner = endpoint else { throw CancellationError() }
+        }
+        if config.appGuest == true {
+            guard let issuer, issuer.companion === self, issuer.checkAppSession() else { throw CancellationError() }
+        }
         let generation = activation
         let start = ContinuousClock.now
         if let idleDeadline, start >= idleDeadline { throw WireHTTP.Failure.expired }
@@ -861,6 +1031,7 @@ final class JotWireClient {
         // are new changes from another organizer.
         if case .snapshot(after: .some) = endpoint { return reply }
         if case .view(_, true, _) = endpoint { return reply }
+        if case .appPartner = endpoint { return reply }
         refreshDeadline(since: start)
         return reply
     }
@@ -1005,6 +1176,7 @@ final class JotWireClient {
             } else {
                 _ = try version(result)
                 guard group.complete(write,with:.value(result["value"])) else { throw WireHTTP.Failure.invalid }
+                issuer?.recordActivity(from: self)
                 if let store, config.edits.contains(command["kind"].text) {
                     store.leaveEditor()
                     if !store.finish(request, applied: true, visible: nil) {

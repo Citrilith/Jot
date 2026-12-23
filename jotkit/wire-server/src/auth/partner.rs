@@ -141,6 +141,14 @@ impl Partner {
 }
 
 impl Passwords {
+    /// Check the exact configured direction before exposing an optional
+    /// app issuer. A password verifier on its own conveys no such authority.
+    pub fn paired_with(&self, local: &str, peer: &str) -> bool {
+        self.partner
+            .as_ref()
+            .is_some_and(|pair| pair.local == local && pair.peer == peer)
+    }
+
     /// Opt in to a single peer using a dedicated local directory shared by
     /// these two services only. All three partner operations use blocking I/O.
     pub fn with_partner(

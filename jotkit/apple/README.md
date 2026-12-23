@@ -77,6 +77,12 @@ Relaunching or returning to the foreground resumes an expired sign-in automatica
 
 ### Switch events on iPhone
 
+For **one app account**, see the [Fieldday app login example](../../examples/citruscon/README.md#one-app-login). Pair the two signed configurations with reciprocal `signInPartner` values, set `appLogin` on the primary and `appGuest` on the companion. The host requires a single pair on the same HTTPS host with matching trust settings. The primary verifies the username and password or a saved app credential before showing the chooser. The companion has no password prompt or stored login. Its guest list limits the visible options, and both services enforce authorization. Signing out closes the app session, including any open companion workspace.
+
+Turning on app login retires previous single-event sign-ins for these two configurations on this installation. It leaves organizer drafts in their existing account and event storage. Account changes, sign-out and app expiry remove in-memory views and forms. Reopening the app with a valid remembered login returns to the event chooser.
+
+#### Independent event accounts
+
 With multiple services in the signed event catalog, **Navigation menu → Switch event** lists the events and marks the current one. Switching preserves each valid workspace in memory, including its unsent form and offline mode. Background events stop polling. Finish or retry an unconfirmed submission before switching. Normal session timeouts still apply.
 
 By default each event requires its own sign-in. To enable **Sign in to both events**, configure [paired services](../wire-server/README.md#paired-native-guest-sign-in) and set each signed configuration’s `signInPartner` to its peer’s `storage` name. The native host requires the same HTTPS host and trust settings, different ports and matching guest IDs. It never replaces an existing sign-in. [Fieldday and CitrusCon](../../examples/citruscon/README.md#sign-in-once-for-both-events) show both directions.

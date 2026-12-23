@@ -13,10 +13,12 @@ const {setTimeout: sleep} = require('node:timers/promises')
 const {IPHONE: id, EVENT_QA: output} = process.env
 const persistent = process.argv.includes('--sessions')
 const citrus = persistent && process.argv.includes('--citruscon')
-const shared = process.argv.includes('--shared')
+const appLogin = process.argv.includes('--app-login')
+const shared = appLogin || process.argv.includes('--shared')
 const switching = shared || process.argv.includes('--switch')
-if (switching) assert.ok(persistent, 'Run --switch or --shared with sessionSimulator.py')
-const bundle = switching ? 'dev.jotkit.fieldday.events' : citrus ? 'dev.jotkit.citruscon.sessions' : persistent ? 'dev.jotkit.fieldday.sessions' : 'com.citrilith.fieldday'
+if (switching) assert.ok(persistent, 'Run --switch, --shared or --app-login with sessionSimulator.py')
+const bundle = appLogin ? 'dev.jotkit.fieldday.login' : switching ? 'dev.jotkit.fieldday.events' :
+  citrus ? 'dev.jotkit.citruscon.sessions' : persistent ? 'dev.jotkit.fieldday.sessions' : 'com.citrilith.fieldday'
 const build = process.env.FIELDDAY_BUILD || path.resolve(__dirname, '../build')
 const app = process.env.JOT_APP || path.join(build,'ios-sim-app/JotApp.app')
 const run = (cmd, args, env = {}) => execFileSync(cmd, args, {
@@ -52,7 +54,7 @@ async function tap(label, expectedID) {
   const {x,y} = await until(() => {
     const rows = controls()
     const target = rows.find(n => n.AXLabel === label && n.enabled !== false &&
-      (['Button', 'PopUpButton', 'MenuItem', 'Link'].includes(n.type) || label === 'Password'))
+      (['Button', 'PopUpButton', 'MenuItem', 'Link'].includes(n.type) || ['Username','Password'].includes(label)))
     if (!target) return
     if (expectedID && target.AXUniqueId) assert.equal(target.AXUniqueId, expectedID)
     const f = target.frame
@@ -143,11 +145,155 @@ function fixtureService(server, origin, con, views) {
 }
 
 const launch = () => run('xcrun', ['simctl','launch','--terminate-running-process',id,bundle])
+const restart = () => { sim('terminate',bundle); launch() }
 async function submit(secret) {
   await tap('Password')
   execFileSync(process.env.AXE || 'axe', ['type','--stdin','--udid',id],
     {input:secret,timeout:15000,stdio:['pipe','ignore','ignore']})
   await tap('Sign in')
+}
+
+async function turnOff(control) {
+  axe('tap','--id',control)
+  await until(() => controls().some(n => n.AXUniqueId === control && n.AXValue === '0'), control + ' disabled')
+}
+async function menu(action) {
+  await tap('Navigation menu')
+  await tap(action, action === 'Sign out' ? undefined : 'switch.' + action.toLowerCase())
+}
+async function draftAcrossSwitch(showCitrus) {
+  await tap('Reserve ↗')
+  const name = 'jot.remote.field.name'
+  const draft = 'Cedar'
+  const hasDraft = () => controls().some(n => n.AXUniqueId === name && n.AXValue === draft)
+  await until(() => controls().some(n => n.AXUniqueId === name), 'guest reservation form')
+  axe('tap','--id',name)
+  axe('type',draft)
+  await until(hasDraft, 'unsubmitted reservation draft')
+  await menu('CitrusCon')
+  await showCitrus()
+  assert.ok(!controls().some(n => n.AXUniqueId === name || n.AXValue === draft))
+  await menu('Fieldday')
+  await until(hasDraft, 'restored reservation draft')
+  console.log('PASS  A warm event switch kept the unsubmitted draft private and restored it on return.')
+}
+
+async function appLoginJourney({field, con, passwords, pages, grants}) {
+  const accounts = ['mira','rowan','desk']
+  function capture(name) {
+    if (!output) return
+    fs.mkdirSync(output,{recursive:true})
+    sim('io','screenshot',path.join(output,name + '.png'))
+  }
+  const loggedOut = async () => {
+    await see('Password')
+    const rows = controls()
+    const find = name => rows.find(n => n.AXUniqueId === 'jot.login.' + name)
+    const username = find('username'), password = find('password')
+    assert.ok(username && (!username.AXValue || username.AXValue === 'Username'))
+    assert.ok(password && (!password.AXValue || password.AXValue === 'Password'))
+    assert.ok(find('remember') && !find('shared'))
+    assert.ok(rows.some(n => n.type === 'Button' && n.AXLabel === 'Sign in'))
+    assert.ok(!rows.some(n => n.AXUniqueId?.startsWith('event.') ||
+      ['Choose event','Mira, Guest','Rowan, Guest','Organizer, Event desk','CitrusCon',...pages].includes(n.AXLabel)))
+  }
+  const chooser = async (staff = false) => {
+    await see('Choose event')
+    const rows = controls()
+    assert.ok(!rows.some(n => ['Username','Password','Sign in',...pages].includes(n.AXLabel)))
+    assert.ok(rows.some(n => n.AXUniqueId === 'event.fieldday' && n.enabled !== false))
+    assert.equal(rows.some(n => n.AXUniqueId === 'event.citruscon'), !staff)
+  }
+  const login = async (index, remember) => {
+    await loggedOut()
+    if (index === 0) capture('login')
+    if (!remember) await turnOff('jot.login.remember')
+    await tap('Username')
+    axe('type',accounts[index])
+    await until(() => controls().some(n => n.AXUniqueId === 'jot.login.username' &&
+      n.AXValue === accounts[index]), 'entered username')
+    if (index === 0) {
+      await submit('IncorrectFixturePassword')
+      await see('Sign-in failed. Check your username and password.')
+      assert.ok(!controls().some(n => n.AXUniqueId?.startsWith('event.')))
+      assert.equal(grants(0).length + grants(1).length,0)
+    }
+    await submit(passwords[index])
+    await chooser(index === 2)
+    if (index === 0) capture('chooser')
+  }
+  const choose = title => tap(title, 'event.' + title.toLowerCase())
+  const active = async index => {
+    await see(pages[index])
+    assert.ok(!controls().some(n => ['Password','Choose event',pages[1-index]].includes(n.AXLabel)))
+  }
+  await login(0,true)
+  const original = grants(0)
+  assert.equal(original.length,1)
+  assert.equal(original[0].kind,'app-v1')
+  assert.equal(original[0].account,'mira')
+  await choose('Fieldday')
+  await active(0)
+  await draftAcrossSwitch(() => active(1))
+  await menu('CitrusCon')
+  await active(1)
+  assert.equal(grants(1).length,0)
+  await menu('Sign out')
+  await see('Discard changes and sign out')
+  capture('confirm')
+  await tap('Cancel')
+  await active(1)
+  assert.ok(!controls().some(n => n.AXLabel === 'Discard changes and sign out'))
+  console.log('PASS  One app sign-in preceded event selection. Both events opened with a single saved app grant.')
+
+  // A cold start verifies the app identity. Event availability is checked
+  // independently, without sending a second password or erasing the grant.
+  await field.stop()
+  await con.stop()
+  restart()
+  await see('Retry')
+  assert.ok(!controls().some(n => ['Choose event','Password',...pages].includes(n.AXLabel)))
+  await field.start()
+  await tap('Retry')
+  await chooser()
+  await choose('CitrusCon')
+  await see('Couldn’t open CitrusCon. Try again or choose another event.')
+  await chooser()
+  await con.start()
+  await choose('CitrusCon')
+  await active(1)
+  assert.ok(JSON.stringify(grants(0)) === JSON.stringify(original), 'Saved app grant changed on resume')
+  assert.equal(grants(1).length,0)
+  console.log('PASS  A cold launch restored the chooser. CitrusCon recovered from an outage without another sign-in.')
+
+  await menu('Sign out')
+  await loggedOut()
+  await until(() => grants(0).length === 0,'app grant revocation')
+  assert.equal(grants(1).length,0)
+  restart()
+  await loggedOut()
+  console.log('PASS  Signing out in CitrusCon closed both events and revoked the app grant.')
+
+  await login(1,false)
+  await choose('CitrusCon')
+  await active(1)
+  await menu('Fieldday')
+  await active(0)
+  assert.ok(!controls().some(n => n.AXValue === 'Cedar'))
+  assert.equal(grants(0).length + grants(1).length,0)
+  restart()
+  await loggedOut()
+  console.log('PASS  A one-time guest login opened both events and stayed signed out on relaunch.')
+
+  await login(2,true)
+  await choose('Fieldday')
+  await active(0)
+  await tap('Navigation menu')
+  assert.ok(!controls().some(n => n.AXLabel === 'CitrusCon' || n.AXUniqueId === 'switch.citruscon'))
+  await tap('Sign out')
+  await loggedOut()
+  await until(() => grants(0).length === 0,'organizer app grant revocation')
+  console.log('PASS  An organizer could access Fieldday only, in both the chooser and event menu.')
 }
 
 async function switchEvents() {
@@ -162,8 +308,11 @@ async function switchEvents() {
   }
   assert.equal(events[0].signInPartner, shared ? events[1].storage : undefined)
   assert.equal(events[1].signInPartner, shared ? events[0].storage : undefined)
+  assert.equal(events[0].appLogin === true, appLogin)
+  assert.equal(events[1].appGuest === true, appLogin)
   const passwords = JSON.parse(fs.readFileSync(0, 'utf8'))
-  assert.ok(passwords.length === 2 && passwords.every(p => /^[a-f0-9]{24}$/.test(p)) && passwords[0] !== passwords[1])
+  assert.ok(passwords.length === (appLogin ? 3 : 2) && passwords.every(p => /^[a-f0-9]{24}$/.test(p)) &&
+    new Set(passwords).size === passwords.length)
   const field = fixtureService(process.env.FIELDDAY_SERVER, primary, false, true)
   const con = fixtureService(process.env.CITRUSCON_SERVER, secondary, true, true)
   const pages = ['Riverfront photo walk', 'Inside AetherVale']
@@ -196,26 +345,21 @@ async function switchEvents() {
     await submit(passwords[profiles[index]])
     await active(index, remember)
   }
-  async function turnOff(control) {
-    axe('tap','--id',control)
-    await until(() => controls().some(n => n.AXUniqueId === control && n.AXValue === '0'), control + ' disabled')
-  }
   async function active(index, remember = true) {
     await see(pages[index])
     assert.ok(!controls().some(n => ['Password','Choose event','Organizer',pages[1-index]].includes(n.AXLabel)))
     if (remember) check(index)
     else assert.equal(grants(index).length, 0)
   }
-  async function menu(action) {
-    await tap('Navigation menu')
-    await tap(action, action === 'Sign out' ? undefined : 'switch.' + action.toLowerCase())
-  }
-  const restart = () => { sim('terminate',bundle); launch() }
   sim('install', app)
   try {
     await field.start()
     await con.start()
     launch()
+    if (appLogin) {
+      await appLoginJourney({field, con, passwords, pages, grants})
+      return
+    }
     await tap('Fieldday')
     await see('Common Ground')
     await enter(0)
@@ -231,21 +375,8 @@ async function switchEvents() {
     }
     await menu('Fieldday')
     await active(0)
-    await tap('Reserve ↗')
-    const name = 'jot.remote.field.name'
-    const draft = 'Cedar'
-    const hasDraft = () => controls().some(n => n.AXUniqueId === name && n.AXValue === draft)
-    await until(() => controls().some(n => n.AXUniqueId === name), 'guest reservation form')
-    axe('tap','--id',name)
-    axe('type',draft)
-    await until(hasDraft, 'unsubmitted reservation draft')
-    await menu('CitrusCon')
-    await active(1)
-    assert.ok(!controls().some(n => n.AXUniqueId === name || n.AXValue === draft))
-    await menu('Fieldday')
-    await until(hasDraft, 'restored reservation draft')
+    await draftAcrossSwitch(() => active(1))
     check(0)
-    console.log('PASS  A warm event switch kept the unsubmitted draft private and restored it on return.')
     await menu('CitrusCon')
     await active(1)
     restart()

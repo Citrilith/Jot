@@ -94,6 +94,10 @@ fn tickets_bind_direction_profile_verifier_choice_and_expiry() {
     let a = f.service("a", "b");
     let b = f.service("b", "a");
     let c = f.service("c", "a");
+    assert!(a.paired_with("a", "b"));
+    assert!(!a.paired_with("a", "c"));
+    assert!(!b.paired_with("a", "b"));
+    assert!(!passwords(1).paired_with("a", "b"));
     let changed = passwords(2)
         .with_partner(&f.dir, &f.site, "b", "a")
         .unwrap();

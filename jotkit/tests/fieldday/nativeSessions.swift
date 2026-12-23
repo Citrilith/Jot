@@ -42,6 +42,7 @@ private final class Authority: URLProtocol, @unchecked Sendable {
     static let fresh = String(repeating: "e", count: 48)
     static let studio = String(repeating: "f", count: 48)
     static let handoff = String(repeating: "7", count: 48)
+    static let guest = String(repeating: "8", count: 48)
     static let password = "fixture only"
     static let owner = JotValue.object(["sessionId": .string(session), "account": .string("desk"), "event": .string(event)])
     struct Plan: Sendable {
@@ -57,6 +58,12 @@ private final class Authority: URLProtocol, @unchecked Sendable {
         var offlineLogout = false
         var holdPoll = false
         var paired = false
+        var partnerStatus = 200
+        var companionStatus = 503
+        var activityStatus = 204
+        var activities = 0
+        var appTickets = 0
+        var appForgets = 0
         var exchanges = 0
         var logins = 0, snapshots = 0, polls = 0, stoppedPolls = 0, commits = 0
         var views = 0
@@ -99,12 +106,36 @@ private final class Authority: URLProtocol, @unchecked Sendable {
         let auth = request.value(forHTTPHeaderField: "Authorization")
         let partner = request.value(forHTTPHeaderField: "X-JotWire-Partner")
         precondition(partner == (plan.paired && path == "/login" ? "citruscon" : nil))
-        let wantsHeader = path.hasPrefix("/session/") || (path == "/login" && plan.remember)
+        let wantsHeader = path.hasPrefix("/session/") || path.hasPrefix("/app/") || (path == "/login" && plan.remember)
         precondition(request.value(forHTTPHeaderField: "X-JotWire-Session") == (wantsHeader ? "native-v1" : nil))
         let read = path == "/snapshot" || (path == "/view" && request.httpBody == nil && request.httpBodyStream == nil)
         precondition(request.httpMethod == (read ? "GET" : "POST"))
         precondition(url.query == nil || (path == "/snapshot" && url.query == "after=1"))
         switch path {
+        case "/app/login":
+            precondition(auth == nil && url.port == nil)
+            precondition(body() == .object(["account": .string(id), "password": .string(Self.password),
+                                            "remember": .bool(plan.remember)]))
+            Self.plan.withLock { $0.logins += 1 }
+        case "/app/partner":
+            precondition(url.port == nil && auth == "Bearer " + (plan.resumes == 0 ? Self.access : Self.fresh))
+            precondition(body() == .object(["account": .string("rowan"), "partner": .string("citruscon")]))
+            Self.plan.withLock { $0.appTickets += 1 }
+            return send(plan.partnerStatus, .object(["partnerTicket": .string(Self.handoff)]))
+        case "/app/activity":
+            precondition(url.port == nil && auth == "Bearer " + Self.access)
+            precondition(body() == .object(["account": .string("rowan"), "partner": .string("citruscon")]))
+            Self.plan.withLock { $0.activities += 1 }
+            return send(plan.activityStatus)
+        case "/app/resume", "/app/forget":
+            var proof = Self.owner.object
+            proof["account"] = .string(id)
+            precondition(url.port == nil && auth == "Bearer " + Self.secret && body() == .object(proof))
+            if path == "/app/forget" {
+                Self.plan.withLock { $0.appForgets += 1 }
+                return send(204)
+            }
+            Self.plan.withLock { $0.resumes += 1 }
         case "/login":
             precondition(auth == nil && body() == .object(["account": .string(id), "password": .string(Self.password)]))
             Self.plan.withLock { $0.logins += 1 }
@@ -112,7 +143,14 @@ private final class Authority: URLProtocol, @unchecked Sendable {
             precondition(plan.paired && url.port == 48444 && auth == "Bearer " + Self.handoff)
             precondition(body() == .object(["account": .string("rowan"), "remember": .bool(false)]))
             Self.plan.withLock { $0.exchanges += 1 }
-            return send(503)
+            let response = JotValue.object(["id": .string("rowan"), "organizer": .bool(false), "serverViews": .int(1),
+                "token": .string(Self.guest), "event": .string(Self.event),
+                "expiresInSeconds": .int(43200), "idleSeconds": .int(1800)])
+            if plan.delayed {
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { self.send(plan.companionStatus, response) }
+                return
+            }
+            return send(plan.companionStatus, response)
         case "/session/resume", "/session/forget":
             precondition(auth == "Bearer " + Self.secret && body() == Self.owner)
             if path == "/session/forget" {
@@ -121,7 +159,7 @@ private final class Authority: URLProtocol, @unchecked Sendable {
             }
             Self.plan.withLock { $0.resumes += 1 }
         case "/view":
-            precondition(auth == "Bearer " + Self.access && !studio)
+            precondition(auth == "Bearer " + (url.port == 48444 ? Self.guest : Self.access) && !studio)
             Self.plan.withLock { $0.views += 1 }
             if !read && plan.views == 1 {
                 DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { self.send(503) }
@@ -133,8 +171,10 @@ private final class Authority: URLProtocol, @unchecked Sendable {
                     .object(["tag": .string("heading"), "variant": .string("1"), "content": .array([.string("Today")])])
                 ])])]))
         case "/logout", "/snapshot", "/commit":
-            let expected = studio ? Self.studio : (plan.resumes == 0 || path == "/logout") ? Self.access : Self.fresh
-            precondition(auth == "Bearer " + expected || (path == "/logout" && auth == "Bearer " + Self.fresh))
+            let expected = url.port == 48444 ? Self.guest :
+                studio ? Self.studio : (plan.resumes == 0 || path == "/logout") ? Self.access : Self.fresh
+            precondition(auth == "Bearer " + expected ||
+                (url.port == nil && path == "/logout" && auth == "Bearer " + Self.fresh))
             if path == "/commit" {
                 precondition(!studio)
                 Self.plan.withLock { $0.commits += 1 }
@@ -166,7 +206,7 @@ private final class Authority: URLProtocol, @unchecked Sendable {
             ])]))
         default: preconditionFailure("Unexpected JotWire request")
         }
-        let login = path == "/login"
+        let login = path == "/login" || path == "/app/login"
         if let code = plan.network {
             let failure = URLError(code, userInfo: [NSLocalizedDescriptionKey: Self.password + Self.secret])
             return client!.urlProtocol(self, didFailWithError: failure)
@@ -178,7 +218,8 @@ private final class Authority: URLProtocol, @unchecked Sendable {
             "event": .string(Self.event), "organizer": .bool(!plan.paired),
             "expiresInSeconds": .int(43200), "idleSeconds": .int(login ? plan.idle : 1800)
         ]
-        if wantsHeader && !plan.legacy {
+        if path.hasPrefix("/app/") { reply["appLogin"] = .int(1) }
+        if wantsHeader && !plan.legacy && (path != "/app/login" || plan.remember) {
             reply["sessionId"] = .string(Self.session)
             reply["resumeSeconds"] = .int(login ? 2592000 : 2591900)
             if login { reply["resumeToken"] = .string(Self.secret) }
@@ -222,7 +263,7 @@ private enum NativeSessions {
             try? FileManager.default.removeItem(at: directory)
         }
         func client(host: String = "fieldday.test", storage: String = "fieldday",
-                    partner: String? = nil) throws -> JotWireClient {
+                    partner: String? = nil, app: Bool = false) throws -> JotWireClient {
             var fields = fixture.object
             fields["title"] = .string("CitrusCon")
             fields["serverViews"] = .object(["root": .string("/desk"), "actions": .array([.string("book")]),
@@ -231,6 +272,7 @@ private enum NativeSessions {
             fields["transport"] = .string("https-v1")
             fields["storage"] = .string(storage)
             if let partner { fields["signInPartner"] = .string(partner) }
+            if app { fields[storage == "fieldday" ? "appLogin" : "appGuest"] = .bool(true) }
             let config = try JSONDecoder().decode(JotWireConfiguration.self, from: JSONEncoder().encode(fields))
             return try JotWireClient(config: config, directory: directory, defaults: defaults,
                                      protocolClass: Authority.self, vault: vault)
@@ -267,6 +309,111 @@ private enum NativeSessions {
             await app.join("desk", password: Authority.password, remember: remember)
             return app
         }
+
+        func issuer() throws -> JotWireClient {
+            try client(partner: "citruscon", app: true)
+        }
+        let companion = try client(host: "fieldday.test:48444", storage: "citruscon", partner: "fieldday", app: true)
+        await companion.join("rowan", password: Authority.password, remember: true)
+        precondition(companion.screen == nil && !companion.canRestore)
+
+        // The old event and new issuer can have the same host and storage
+        // name. A saved event login must never be used to enter the app.
+        Authority.reset()
+        let legacyEvent = try await signIn()
+        try await settle { legacyEvent.connected }
+        let unified = try issuer()
+        await unified.restore()
+        precondition(!unified.canRestore && unified.screen == nil && Authority.state.resumes == 0)
+        unified.retireEventSignIn()
+        unified.retireEventSignIn()
+        legacyEvent.prepareForDisplay()
+        try await settle { Authority.state.forgets == 1 && Authority.state.logouts == 1 }
+        await vault.check(saved: false)
+        print("PASS  Old event logins use another namespace and retire once without signing in to the app.")
+
+        Authority.reset(.init(remember: false, loginFields: ["appLogin": .int(0)]))
+        await unified.join("desk", password: Authority.password)
+        precondition(unified.screen == nil && !unified.canRestore && Authority.state.logouts == 1)
+        Authority.reset(.init(remember: false))
+        await unified.join("desk", password: Authority.password)
+        let staffAccess = await unified.openPartner(companion)
+        precondition(!staffAccess && unified.screen != nil && Authority.state.appTickets == 0)
+        precondition(unified.endAppSession())
+        try await settle { Authority.state.logouts == 1 }
+
+        Authority.reset(.init(paired: true))
+        await unified.join("rowan", password: Authority.password, remember: true)
+        precondition(unified.checkAppSession() && !unified.connected && Authority.state.snapshots == 0)
+        let failedOpen = await unified.openPartner(companion)
+        precondition(!failedOpen && unified.checkAppSession() && companion.screen == nil)
+        Authority.plan.withLock { $0.companionStatus = 200 }
+        let worked = await unified.openPartner(companion)
+        precondition(worked && companion.account == "rowan" && companion.screen != nil)
+        precondition(Authority.state.snapshots == 0 && Authority.state.logins == 1)
+        let legacyCheck = try client()
+        precondition(!legacyCheck.canRestore)
+        await companion.activateEvent()
+        try await settle { companion.connected }
+        let sameScreen = companion.screen
+        precondition(companion.suspendForEventSwitch())
+        let warm = await unified.openPartner(companion)
+        precondition(warm && companion.screen === sameScreen && Authority.state.appTickets == 2)
+        precondition(Authority.state.exchanges == 2 && !companion.canRestore)
+        let relaunched = try issuer()
+        await relaunched.restore()
+        precondition(relaunched.checkAppSession() && !relaunched.connected && Authority.state.resumes == 1)
+        precondition(relaunched.endAppSession())
+        precondition(!unified.checkAppSession() && companion.screen == nil && !unified.canRestore)
+        try await settle { Authority.state.appForgets == 1 && Authority.state.logouts == 3 }
+        await vault.check(saved: false)
+        print("PASS  App login stays parked until selection. Only the issuer saves a grant. Offline recovery, role filtering and global sign-out passed.")
+
+        Authority.reset(.init(remember: false, delayed: true, paired: true, companionStatus: 200))
+        await unified.join("rowan", password: Authority.password)
+        let exchange = Task { await unified.openPartner(companion) }
+        try await settle { Authority.state.exchanges == 1 }
+        precondition(unified.endAppSession())
+        let accepted = await exchange.value
+        precondition(!accepted && unified.screen == nil && companion.screen == nil)
+        try await settle { Authority.state.logouts == 2 }
+        Authority.reset(.init(remember: false, paired: true, partnerStatus: 401))
+        await unified.join("rowan", password: Authority.password)
+        let unauthorized = await unified.openPartner(companion)
+        precondition(!unauthorized && unified.screen == nil && Authority.state.exchanges == 0)
+        try await settle { Authority.state.logouts == 1 }
+        print("PASS  Expired app access or logout during a late exchange cannot open an event.")
+
+        // One simulated second for idle access, a third of that for the
+        // throttle. Automatic loading must never send a keep-alive.
+        for status in [204, 503, 401] {
+            Authority.reset(.init(remember: false, idle: 1, paired: true,
+                                  companionStatus: 200, activityStatus: status))
+            await unified.join("rowan", password: Authority.password)
+            let opened = await unified.openPartner(companion)
+            precondition(opened)
+            await companion.activateEvent()
+            let page = companion.remote!
+            await page.load()
+            await page.load("/desk")
+            try await Task.sleep(for: .milliseconds(500))
+            await page.load(poll: true)
+            precondition(Authority.state.activities == 0)
+            await page.load("/desk")
+            try await settle { Authority.state.activities == 1 }
+            if status == 401 {
+                try await settle { unified.screen == nil && companion.screen == nil }
+            } else {
+                await page.load("/desk")
+                try await Task.sleep(for: .milliseconds(600))
+                precondition(unified.checkAppSession() == (status == 204))
+                await page.load(poll: true)
+                try await settle { unified.screen == nil && companion.screen == nil }
+            }
+            try await settle { Authority.state.logouts == 2 }
+            precondition(Authority.state.activities == 1 && Authority.state.appTickets == 1)
+        }
+        print("PASS  Guest navigation renews app access only after acknowledgement. Polls, errors and rapid taps do not. Revocation locks both.")
 
         let unreachable = "Couldn’t reach the CitrusCon server. Check that it’s running and try again."
         let offline = "Network access to CitrusCon is unavailable. Check your connection and try again."

@@ -41,6 +41,10 @@ struct JotWireConfiguration: Decodable, Sendable {
     var appearance: String?
     var typefaces: [String:String]?
     var signInPartner: String?
+    // An opt-in pair with a single app identity. Only the issuer can own
+    // a saved sign-in. The companion obtains temporary guest access.
+    var appLogin: Bool?
+    var appGuest: Bool?
 
     // Only a reciprocal pair in the signed catalog can exchange a ticket.
     // Sharing a hostname, password verifier or display name is insufficient.

@@ -58,9 +58,11 @@ codesign --verify --strict "$sim/JotApp.app"
 test "$(plutil -extract CFBundleIdentifier raw "$sim/JotApp.app/Info.plist")" = com.citrilith.fieldday
 grep -q 'export_wire_group!' "$sim/bridge.rs"
 grep -q 'JotWireApp: App' "$device/JotHost/JotApp.swift"
+grep -q 'struct JotWireLobby: View' "$device/JotHost/JotWireLobby.swift"
 cp examples/fieldday/pocket/{main.jot,jotkit.jd} "$source_dir/"
 "$jot" build "$source_dir" --target ios-project --offline -o "$device"
 test "$(cat "$device/JotHost/JotWire.json")" = null
+test ! -s "$device/JotHost/JotWireLobby.swift"
 grep -q 'struct JotApp: App' "$device/JotHost/JotApp.swift"
 grep -q 'export_model!' "$device/bridge.rs"
 cmp "$tmp/before" "$project/project.pbxproj"

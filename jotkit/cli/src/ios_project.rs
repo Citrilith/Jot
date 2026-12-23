@@ -88,6 +88,12 @@ pub fn generate(
         out.write("JotHost/JotWire.json", serde_json::to_vec(wire)?)?;
     } else if out.0.join("JotHost/JotWire.json").try_exists()? {
         out.write("JotHost/JotWire.json", b"null")?;
+        // Xcode compiles every Swift file in the synchronized host folder.
+        // The lobby uses types defined only by the wire version of JotApp.
+        let lobby = "JotHost/JotWireLobby.swift";
+        if out.0.join(lobby).try_exists()? {
+            out.write(lobby, b"")?;
+        }
     }
     // Always replace the resource, even when a rebuild removes navigation.
     out.write("JotHost/JotNavigation.json", config.unwrap_or(b"null"))?;

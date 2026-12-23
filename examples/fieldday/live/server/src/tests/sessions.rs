@@ -2,6 +2,8 @@
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 
+mod application;
+
 const ORIGIN: &str = "https://127.0.0.1:12345";
 const KIND: &str = "x-jotwire-session";
 const CLIENT: &str = "native-v1";
@@ -57,10 +59,7 @@ impl Fixture {
     }
 }
 
-#[tokio::test]
-async fn partner_login_is_native_guest_only_and_cannot_be_chained() {
-    use std::time::SystemTime;
-    let root = Fixture::new();
+fn paired(root: &Fixture) -> (Router, auth::Passwords) {
     let dir = root.0.join("partner");
     fs::create_dir(&dir).unwrap();
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
@@ -77,6 +76,14 @@ async fn partner_login_is_native_guest_only_and_cannot_be_chained() {
         .unwrap()
         .with_partner(&dir, &site, "citruscon", "fieldday")
         .unwrap();
+    (app, peer)
+}
+
+#[tokio::test]
+async fn partner_login_is_native_guest_only_and_cannot_be_chained() {
+    use std::time::SystemTime;
+    let root = Fixture::new();
+    let (app, peer) = paired(&root);
     let partner = ("x-jotwire-partner", "citruscon");
     let guest = json!({"account":"mira","password":"guest test passphrase"});
     for (headers, body) in [
@@ -148,6 +155,9 @@ async fn partner_login_is_native_guest_only_and_cannot_be_chained() {
     .await;
     assert_eq!(resumed["id"], "mira");
     assert!(resumed.get("partnerTicket").is_none());
+    for session in [&issued, &resumed] {
+        application::deny_partner(&app, session).await;
+    }
 }
 
 async fn post_json(

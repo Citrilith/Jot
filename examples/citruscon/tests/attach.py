@@ -36,6 +36,7 @@ with TemporaryDirectory() as root:
     (host / "JotNavigation.json").write_text("{}")
     assert "typefaces" not in stage()
     stage(None, "separate Fieldday", "--shared-sign-in")
+    stage(None, "separate Fieldday", "--app-login")
     config.update(transport="https-v1", origin="https://preview.test:48443", storage="fieldday")
     primary = host / "JotWire.json"
     primary.write_text(json.dumps(config))
@@ -45,6 +46,14 @@ with TemporaryDirectory() as root:
     assert paired["signInPartner"] == "fieldday"
     assert json.loads(primary.read_text()) == dict(config, signInPartner="citruscon")
     assert paired == stage(None, None, "--shared-sign-in")
+    app = stage(None, None, "--app-login")
+    assert app == dict(paired, appGuest=True)
+    assert json.loads(primary.read_text()) == dict(config, signInPartner="citruscon", appLogin=True)
+    assert app == stage(None, None, "--app-login")
+    assert paired == stage(None, None, "--shared-sign-in")
+    assert json.loads(primary.read_text()) == dict(config, signInPartner="citruscon")
+    assert app == stage(None, None, "--app-login")
+    stage(None, "not allowed", "--app-login", "--shared-sign-in")
     assert "signInPartner" not in stage()
     assert json.loads(primary.read_text()) == config
     print("PASS Shared guest sign-in is reciprocal, opt-in, HTTPS-only and reversible.")
