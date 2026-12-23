@@ -111,7 +111,7 @@ private final class WireHTTP: Sendable {
         case login(remember: Bool, partner: String?)
         case appLogin, appResume, appForget, appPartner, appActivity
         case exchange, resume, forget, logout, snapshot(after: Int?), commit, receipt
-        case view(query: String, poll: Bool, revision: String?)
+        case view(query: String, poll: Bool, revision: String?), viewReceipt
 
         var path: String {
             switch self {
@@ -128,6 +128,7 @@ private final class WireHTTP: Sendable {
             case .snapshot(let after): after.map { "snapshot?after=\($0)" } ?? "snapshot"
             case .commit: "commit"
             case .receipt: "receipt"
+            case .viewReceipt: "view/receipt"
             case .view(let query, _, _): "view" + query
             }
         }
@@ -763,13 +764,14 @@ final class JotWireClient {
         token = issued
         event = identity
         if let policy = config.serverViews, reply["serverViews"] == .int(1) {
+            let receipts = try viewReceipts(reply["viewReceipts"], policy: policy, issued: issued)
             remote = JotRemoteSession(policy: policy, image: { [weak self] id in
                 guard let self, self.token == issued, !self.paused, !self.suspended else { throw CancellationError() }
                 let generation = self.activation
                 let data = try await self.api.artwork(id, token: issued)
                 guard self.activation == generation, self.token == issued, !self.paused else { throw CancellationError() }
                 return data
-            }) { [weak self] query, body, poll, revision in
+            }, receipts: receipts) { [weak self] query, body, poll, revision in
                 guard let self, self.token == issued, !self.paused, !self.suspended else { throw CancellationError() }
                 let generation = self.activation
                 do {
@@ -782,6 +784,36 @@ final class JotWireClient {
                     if self.activation == generation && self.token == issued { self.expire() }
                     throw CancellationError()
                 }
+            }
+        }
+    }
+
+    // A receipt cannot grant access to a form or authorize a new action.
+    // Bind lookups to this exact login and intersect with the bundled policy.
+    private func viewReceipts(_ capability: JotValue, policy: JotRemotePage.Policy,
+                              issued: String) throws -> JotRemoteSession.Receipts? {
+        guard capability["version"] == .int(1) else { return nil }
+        let paths = Set(policy.actions.filter { capability["actions"].values.contains(.string($0)) }
+            .map { policy.root + "/" + $0 })
+        guard !paths.isEmpty else { return nil }
+        let board = event
+        let scope = try JSONEncoder().encode([service, account, board])
+        let name = SHA256.hash(data: scope).map { String(format: "%02x", $0) }.joined()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let marker = try JotStorage(file: folder.appending(path: "view-" + name), limit: 48)
+        return JotRemoteSession.Receipts(paths: paths, marker: marker) { [weak self] request in
+            guard let self, self.token == issued, !self.paused, !self.suspended,
+                  self.event == board, WireGrant.valid(request) else { throw CancellationError() }
+            let generation = self.activation
+            do {
+                let match = JotValue.object(["event": .string(board), "request": .string(request)])
+                let reply = try await self.call(.viewReceipt, match)
+                guard reply["event"] == match["event"], reply["request"] == match["request"],
+                      case .bool(let applied) = reply["applied"] else { throw WireHTTP.Failure.invalid }
+                return applied
+            } catch WireHTTP.Failure.expired {
+                if self.activation == generation && self.token == issued { self.expire() }
+                throw CancellationError()
             }
         }
     }
@@ -853,6 +885,7 @@ final class JotWireClient {
         guard !suspended, !joining, !sending, group != nil else { return }
         forget()
         do {
+            try remote?.forgetConfirmation()
             try store?.clear()
             if !config.requiresPassword { defaults.removeObject(forKey:key(account)) }
             close()
@@ -1031,6 +1064,7 @@ final class JotWireClient {
         // are new changes from another organizer.
         if case .snapshot(after: .some) = endpoint { return reply }
         if case .view(_, true, _) = endpoint { return reply }
+        if case .viewReceipt = endpoint { return reply }
         if case .appPartner = endpoint { return reply }
         refreshDeadline(since: start)
         return reply

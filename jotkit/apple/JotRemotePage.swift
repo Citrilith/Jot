@@ -299,6 +299,29 @@ final class JotRemoteSession {
     typealias Fetch = @MainActor (String, JotValue?, Bool, String?) async throws -> JotValue
     struct VersionExpired: Error {}
     enum Update: Equatable { case version(String), required }
+    enum Confirmation { case applied, unconfirmed }
+    /// Only the random request ID survives a process exit. The app has
+    /// already scoped the file to the service, account and verified event.
+    struct Receipts {
+        let paths: Set<String>
+        let marker: JotStorage
+        let lookup: @MainActor (String) async throws -> Bool
+
+        var pending: String? { marker.bytes.map { String(decoding: $0, as: UTF8.self) } }
+
+        func begin(_ request: String) throws {
+            guard pending == nil else { throw JotStorage.Failure.changed }
+            try marker.replace(with: Data(request.utf8))
+        }
+
+        func finish(_ request: String) throws {
+            guard pending == request else { throw JotStorage.Failure.changed }
+            try marker.replace(with: nil)
+        }
+    }
+    private let receipts: Receipts?
+    private(set) var confirmation: Confirmation?
+    var canCheckConfirmation: Bool { confirmation == .unconfirmed && receipts?.pending != nil }
     let policy: Policy
     private let fetch: Fetch
     typealias ImageFetch = @MainActor (String) async throws -> Data
@@ -320,7 +343,7 @@ final class JotRemoteSession {
     private(set) var update: Update?
     private var dismissed: Update?
     var toast: Update? {
-        guard !dirty, !hold, retryBody == nil, update != dismissed else { return nil }
+        guard !dirty, !hold, retryBody == nil, confirmation == nil, update != dismissed else { return nil }
         return update
     }
 
@@ -341,8 +364,9 @@ final class JotRemoteSession {
         didSet { if dirty { generation += 1 } }
     }
 
-    init(policy: Policy, image: ImageFetch? = nil, fetch: @escaping Fetch) {
+    init(policy: Policy, image: ImageFetch? = nil, receipts: Receipts? = nil, fetch: @escaping Fetch) {
         self.image = image
+        self.receipts = receipts
         self.policy = policy
         self.fetch = fetch
     }
@@ -380,16 +404,26 @@ final class JotRemoteSession {
         update = nil
         dismissed = nil
         retryBody = nil
+        confirmation = nil
         history.removeAll()
         navigationPath.removeAll()
         activeTab = nil
     }
 
     func submit(path: String, id: Int, version: Int, fields: [String:String]) async {
-        guard !busy, retryBody == nil, !stopped, page != nil,
+        guard !busy, retryBody == nil, !stopped, !suspended, page != nil, update != .required,
+              confirmation != .unconfirmed,
               policy.actions.contains(where: { path == policy.root + "/" + $0 }),
               fields.keys.allSatisfy(policy.inputs.contains) else { return }
         let request = (0..<24).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+        if let receipts, receipts.paths.contains(path) {
+            do { try receipts.begin(request) }
+            catch {
+                issue = "Couldn’t save the request ID. Check device storage and reopen the event before submitting."
+                return
+            }
+        }
+        confirmation = nil
         let body = JotValue.object(["path": .string(path), "request": .string(request), "id": .int(id),
                                     "version": .int(version), "fields": .object(fields.mapValues(JotValue.string))])
         await load(body: body)
@@ -398,6 +432,42 @@ final class JotRemoteSession {
     func retry() async {
         guard let retryBody else { return }
         await load(body: retryBody)
+    }
+
+    func checkConfirmation() async {
+        guard !busy, !stopped, !suspended, confirmation == .unconfirmed else { return }
+        busy = true
+        generation += 1
+        await recover(generation)
+        busy = false
+    }
+
+    func dismissConfirmation() {
+        guard !busy, confirmation != nil else { return }
+        do { try forgetConfirmation() }
+        catch { issue = "Couldn’t clear the request ID. Reopen the event to check it again."; return }
+        confirmation = nil
+    }
+
+    func forgetConfirmation() throws {
+        if let receipts, let pending = receipts.pending { try receipts.finish(pending) }
+    }
+
+    // A missing receipt is inconclusive. The original write might still
+    // arrive, so never submit a replacement to resolve an uncertain result.
+    private func recover(_ attempt: Int, submittedForm: Bool = false) async {
+        confirmation = .unconfirmed
+        guard let receipts, let request = receipts.pending else { return }
+        guard (try? await receipts.lookup(request)) == true,
+              generation == attempt, !stopped, !suspended, !Task.isCancelled else { return }
+        do { try receipts.finish(request) }
+        catch { return }
+        confirmation = .applied
+        // A later manual check may be viewing an unrelated draft.
+        if submittedForm {
+            dirty = false
+            hold = false
+        }
     }
 
     func back(to depth: Int? = nil) async {
@@ -411,6 +481,8 @@ final class JotRemoteSession {
         guard !stopped, !suspended, !busy, !poll || (!dirty && !hold && page != nil),
               retryBody == nil || retryBody == body else { return }
         let pinned = policy.updates == .notify && !applying ? page?.revision : nil
+        let restoring = page == nil && receipts?.pending != nil
+        let retrying = retryBody != nil
         generation += 1
         let attempt = generation
         if !poll { busy = true }
@@ -427,8 +499,15 @@ final class JotRemoteSession {
             if let pinned, fresh.revision != pinned {
                 // A previous server may ignore the request header. Never
                 // install a different revision without an explicit choice.
-                update = .version(fresh.revision)
-                issue = poll ? "" : "Update to continue on this server."
+                if body != nil {
+                    update = .required
+                    retryBody = nil
+                    issue = ""
+                    await recover(attempt, submittedForm: true)
+                } else {
+                    update = .version(fresh.revision)
+                    issue = poll ? "" : "Update to continue on this server."
+                }
                 return
             }
             if policy.updates == .notify {
@@ -449,6 +528,9 @@ final class JotRemoteSession {
                     fresh.artwork = try? await image(id)
                     guard attempt == generation, !stopped, !Task.isCancelled else { return }
                 }
+            }
+            if let body, let receipts, receipts.pending == body["request"].text {
+                try receipts.finish(body["request"].text)
             }
             issue = ""
             retryBody = nil
@@ -492,12 +574,21 @@ final class JotRemoteSession {
             dirty = raw["keepInput"] == .bool(true)
             epoch += 1
             page = fresh
+            if restoring { await recover(attempt) }
         } catch is VersionExpired {
             guard attempt == generation, !stopped else { return }
-            // This response precedes dispatch. No submission was accepted.
+            // This attempt was rejected before dispatch. A previous attempt
+            // with the same ID might already have committed under the old pin.
             update = .required
             retryBody = nil
-            issue = poll ? "" : "This version is no longer available. Update to continue."
+            issue = ""
+            if let body, let receipts, receipts.pending == body["request"].text {
+                if retrying { await recover(attempt, submittedForm: true) }
+                else {
+                    do { try receipts.finish(body["request"].text) }
+                    catch { confirmation = .unconfirmed }
+                }
+            } else if retrying { confirmation = .unconfirmed }
         } catch {
             guard attempt == generation, !stopped else { return }
             if let body {

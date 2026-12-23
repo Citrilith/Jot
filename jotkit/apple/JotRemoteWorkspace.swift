@@ -198,6 +198,27 @@ struct JotRemoteWorkspace<EventMenu: View>: View {
         } else { stack }
     }
 
+    @ViewBuilder private var confirmationBar: some View {
+        if let status = session.confirmation {
+            VStack(alignment: .leading, spacing: 8) {
+                if status == .applied {
+                    Label("Your previous submission was saved.", systemImage: "checkmark.circle")
+                } else {
+                    Text("No confirmation yet. Check your event before submitting again.")
+                }
+                HStack {
+                    if session.canCheckConfirmation {
+                        Button("Check again") { Task { await session.checkConfirmation() } }
+                    }
+                    Spacer()
+                    Button("Dismiss") { session.dismissConfirmation() }
+                }
+            }
+            .disabled(session.busy)
+            .padding().background(.bar)
+        }
+    }
+
     var body: some View {
         destinations
             .environment(\.jotSceneState, sceneState)
@@ -206,14 +227,24 @@ struct JotRemoteWorkspace<EventMenu: View>: View {
                 if phase == .active, !editingOffline, let offer = session.toast { toast(offer) }
             }
             .safeAreaInset(edge: .bottom) {
-                if !session.issue.isEmpty {
-                    HStack {
-                        Text(session.issue).font(.footnote)
-                        Button("Retry") {
-                            if session.retryBody != nil { Task { await session.retry() } }
-                            else { leaving { Task { await session.load() } } }
-                        }.disabled(session.busy)
-                    }.padding().background(.bar)
+                VStack(spacing: 0) {
+                    confirmationBar
+                    if session.update == .required && session.toast == nil {
+                        HStack {
+                            Text("This version is no longer available.").font(.footnote)
+                            Spacer()
+                            Button("Update") { install(.required) }.disabled(session.busy)
+                        }.padding().background(.bar)
+                    }
+                    if !session.issue.isEmpty {
+                        HStack {
+                            Text(session.issue).font(.footnote)
+                            Button("Retry") {
+                                if session.retryBody != nil { Task { await session.retry() } }
+                                else { leaving { Task { await session.load() } } }
+                            }.disabled(session.busy)
+                        }.padding().background(.bar)
+                    }
                 }
             }
             .confirmationDialog("Discard unsaved changes?", isPresented: Binding(

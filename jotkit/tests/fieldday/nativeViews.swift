@@ -1,7 +1,7 @@
 import Foundation
 
-/// No network, UI, disk storage or user defaults. This drives the actual Apple
-/// document validator and navigation controller, including delayed responses.
+/// No network, UI or user defaults. Test the Apple document validator and
+/// controller, including delayed responses and a disposable receipt file.
 @main @MainActor
 struct NativeViews {
     static let policy = JotRemotePage.Policy(root: "/desk", actions: ["book"], inputs: ["name"], updates: nil)
@@ -118,7 +118,86 @@ struct NativeViews {
         await late.value
         precondition(session.page == nil)
         await notifications()
+        try await receipts()
         print("Remote screen restrictions, late responses, editing, retry and session changes passed.")
+    }
+
+    static func receipts() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "pending")
+        let marker = try JotStorage(file: file, limit: 48)
+        let policy = JotRemotePage.Policy(root: "/desk", actions: ["book", "find"], inputs: ["name"], updates: .notify)
+        var reads = 0, writes = 0
+        var request = ""
+        var delayed: CheckedContinuation<Bool, Never>?
+        let tracker = JotRemoteSession.Receipts(paths: ["/desk/book"], marker: marker) { id in
+            precondition(id == request)
+            reads += 1
+            switch reads {
+            case 1: return false // The original POST may still be in flight.
+            case 2: throw URLError(.timedOut)
+            case 3: return true
+            default: return await withCheckedContinuation { delayed = $0 }
+            }
+        }
+        let session = JotRemoteSession(policy: policy, receipts: tracker) { _, body, _, _ in
+            guard let body else { return make(form(field)) }
+            if body["path"] == .string("/desk/find") {
+                precondition(marker.bytes == nil)
+                return make(form(field))
+            }
+            writes += 1
+            request = body["request"].text
+            precondition(request.utf8.count == 48 && marker.bytes == Data(request.utf8))
+            switch writes {
+            case 1: throw URLError(.networkConnectionLost)
+            case 2, 3: throw JotRemoteSession.VersionExpired()
+            default: return make()
+            }
+        }
+        await session.load()
+        await session.submit(path: "/desk/find", id: 1, version: 0, fields: ["name":"Private"])
+        session.dirty = true
+        await session.submit(path: "/desk/book", id: 1, version: 0, fields: ["name":"Private"])
+        let original = request
+        await session.retry()
+        precondition(writes == 2 && request == original && reads == 1)
+        precondition(session.confirmation == .unconfirmed && session.canCheckConfirmation)
+        precondition(session.dirty && session.retryBody == nil && session.update == .required)
+        await session.checkConfirmation()
+        precondition(reads == 2 && session.canCheckConfirmation && tracker.pending == original)
+        await session.applyUpdate(.required, discard: true)
+        session.dirty = true
+        await session.submit(path: "/desk/book", id: 1, version: 0, fields: [:])
+        precondition(writes == 2) // Don't overwrite a pending request.
+        await session.checkConfirmation()
+        precondition(session.confirmation == .applied && session.dirty && tracker.pending == nil)
+        session.dismissConfirmation()
+        // A first-attempt 409 never dispatched. Preserve the edit without
+        // checking a receipt or allowing another POST to the expired page.
+        await session.submit(path: "/desk/book", id: 1, version: 0, fields: [:])
+        await session.submit(path: "/desk/book", id: 1, version: 0, fields: [:])
+        precondition(writes == 3 && reads == 3 && tracker.pending == nil && session.dirty)
+        await session.applyUpdate(.required, discard: true)
+        await session.submit(path: "/desk/book", id: 1, version: 0, fields: [:])
+        precondition(writes == 4 && tracker.pending == nil && session.confirmation == nil)
+        session.retire()
+
+        // A reply that arrives after session retirement must not affect
+        // the next sign-in, even when both access the same scoped file.
+        try tracker.begin(request)
+        let resumed = JotRemoteSession(policy: policy, receipts: tracker) { _,_,_,_ in make() }
+        let loading = Task { await resumed.load() }
+        while delayed == nil { await Task.yield() }
+        resumed.retire()
+        delayed?.resume(returning: true)
+        await loading.value
+        precondition(tracker.pending == request && resumed.confirmation == nil)
+        try resumed.forgetConfirmation()
+        precondition(marker.bytes == nil && !FileManager.default.fileExists(atPath: file.path))
+        print("PASS  Lost replies, late confirmation, expired layouts, storage and draft protection")
     }
 
     static func switchEvents() async {

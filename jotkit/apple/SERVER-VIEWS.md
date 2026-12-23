@@ -54,6 +54,14 @@ The server owns the release identifier. Give a release a new revision even when 
 
 Upgrade the server first. A server that ignores the header can leave the workspace waiting for a manual update before data or navigation can refresh.
 
+### Recovering an unanswered submission
+
+A layout can expire after the server commits a change and before the phone gets the reply. A 409 only rules out a write on that particular attempt. To support confirmation after a retry or a process restart, the sign-in response can advertise `"viewReceipts": {"version":1, "actions":["book","cancel"]}`. List only operations that record successful writes. The host intersects this list with its bundled actions.
+
+Before sending a covered form, the host saves only the random 48-character request ID in a file scoped to the service, account and event. An ordinary response clears the ID. A retry in the same session reuses the original request and layout. If that retry hits an expired layout, or if a verified session reopens with a pending ID, the host sends an authenticated, read-only `POST /view/receipt` with `event` and `request`. Return HTTP 200 with both matching IDs and a Boolean `applied`. The server must scope the lookup to the authenticated account, current event and view request namespace. This check is independent of layout versions and does not extend the idle session.
+
+The app reports a confirmed write without applying a new layout automatically. A missing receipt can mean the request is still in flight. The person can check again or dismiss the warning after checking the event. Dismissing clears the saved ID. The app never replays a form on launch, stores submitted fields in this file or treats a missing receipt as permission to send a new write. Search and other unadvertised operations retain their existing in-memory behavior.
+
 ## Server contract
 
 1. A successful JotWire login can advertise `"serverViews": 1`. Both sides must opt in. Omit this field to keep the bundled app. Pending offline work takes priority.
