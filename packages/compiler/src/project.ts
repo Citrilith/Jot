@@ -1,8 +1,10 @@
 /** Node project host shared by the CLI and the language server. */
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { findProjectConfig } from './cli/v05'
-import { readDataDocument, readTextFile, hasManifest } from './cli/data'
+import { findProjectConfig, readDataFile } from './cli/v05'
+import { dataOptions, readDataDocument, readTextFile, hasManifest } from './cli/data'
+import { compareJotData } from './tooling/data-review'
+export { compareJotData, formatDataReview, type DataReview, type DataRevision } from './tooling/data-review'
 import { JotDataError } from './jotdata'
 import { manifestNames, parseProjectManifest } from './manifest'
 import * as old from './v05'
@@ -10,6 +12,11 @@ import * as current from './v06'
 import { type StyleSettings, validateSettings } from './v06/presentation'
 import { servicePaths } from './jotscript/services'
 import { checkModule, compileLocal, type ModuleOptions } from './jotscript'
+import type { BehaviorSnapshot } from './tooling/behavior'
+import type { Contracts } from './tooling/coverage'
+import { reviewScreen } from './tooling/review'
+export { printable, formatInspection, formatReview } from './tooling/review-output'
+import { dataDiagnostic, fileDiagnostic, manifestDiagnostic } from './tooling/check'
 
 export type Edition = '0.5' | '0.6'
 export interface Overrides {
@@ -44,7 +51,8 @@ function readJSON(path: string): Record<string, unknown> {
 function readManifest(path: string, unsaved?: string) {
   try { return parseProjectManifest(unsaved ?? readTextFile(path), path) }
   catch (e) {
-    throw new ProjectError(path, 'Cannot read the project settings. ' + (e as Error).message, e instanceof JotDataError ? e.line : 1)
+    const diagnostic = manifestDiagnostic(path, e)
+    throw new ProjectError(path, diagnostic.message, diagnostic.line)
   }
 }
 
@@ -189,6 +197,20 @@ export interface ProjectOptions extends Overrides, current.TargetOptions {
   project?: Project
 }
 
+/** A failed input read belongs to the data file, including an imported JD
+ * document. Never silently retry the check without the requested inputs. */
+export function checkProjectFile(path: string, options: ProjectOptions & { dataFile?: string } = {}): current.CompileIRResult {
+  const { dataFile, ...settings } = options
+  if (dataFile !== undefined) {
+    try {
+      settings.data = readDataFile(dataFile)
+    } catch (error) {
+      return { ir: null, diagnostics: [dataDiagnostic(resolve(dataFile), error)] }
+    }
+  }
+  return compileProjectFile(resolve(path), { ...settings, check: true })
+}
+
 export function compileProjectFile(path: string, options: ProjectOptions = {}): current.CompileIRResult {
   try {
     const isManifest = manifestNames.some(name => basename(path) === name)
@@ -237,11 +259,55 @@ export function compileProjectFile(path: string, options: ProjectOptions = {}): 
     }
     return current.compileToIR(source, { ...opts, data: options.data })
   } catch (error) {
-    if (!(error instanceof ProjectError || error instanceof JotDataError)) throw error
-    const file = error instanceof JotDataError ? resolve(dirname(path), error.file) : error.file
-    return { ir: null, diagnostics: [{
-      file, line: error.line, column: 1, endLine: error.line, endColumn: 1, severity: 'error',
-      code: error instanceof JotDataError ? 'jd-' + error.code : 'invalid-config', message: error.message,
-    }] }
+    if (error instanceof JotDataError) return { ir: null, diagnostics: [dataDiagnostic(resolve(path), error)] }
+    if (error instanceof ProjectError) {
+      return { ir: null, diagnostics: [fileDiagnostic(error.file, 'invalid-config', error.message, error.line)] }
+    }
+    if (options.check && error instanceof Error && ('errno' in error || path.endsWith('.jd'))) {
+      return { ir: null, diagnostics: [fileDiagnostic(resolve(path), 'read-error', 'Cannot read this file.')] }
+    }
+    throw error
   }
+}
+
+export function reviewDataFiles(before: string, after: string) {
+  const entry = (path: string) => ({ source:readTextFile(path), options:dataOptions(path) })
+  return compareJotData(entry(before),entry(after))
+}
+
+export { compareBehavior, type BehaviorReport, type BehaviorSnapshot, type BehaviorChange, type Control } from './tooling/behavior'
+export type { CheckCoverage, CheckedInput, CheckedHandler } from './tooling/coverage'
+export { compareRendered, type RenderedComparison, type RenderedSite, type RenderedEdit } from './tooling/instances'
+
+export interface ReviewOptions extends Contracts {
+  /** Explicit template sample. The reviewer never guesses a nearby data file. */
+  dataFile?: string
+}
+
+/** Review a saved 0.6 entry point using its own project boundary. */
+export function reviewProjectFile(path: string, options: ReviewOptions = {}): BehaviorSnapshot {
+  path = resolve(path)
+  const project = resolveProject(path)
+  if (project.edition !== '0.6' || project.profile === 'document' || !path.endsWith('.jot')) {
+    throw new ProjectError(path, 'Review requires a Jot 0.6 local or template screen.')
+  }
+  const profile = project.profile
+  const source = readTextFile(path)
+  const settings = projectSettings(path, project)
+  const modules = scriptSettings(path, project)
+  if (profile === 'local' && (options.dataFile !== undefined || options.props || options.actions)) {
+    throw new ProjectError(path, 'External samples and contracts require a template screen.')
+  }
+  const {dataFile, props, actions} = options
+  const schema = { props, actions }
+  const declarations = new Map<string, string | undefined>()
+  const readModule = (name: string) => {
+    if (!declarations.has(name)) declarations.set(name, readDeclaration(project, path, name))
+    return declarations.get(name)
+  }
+  const context = { ...settings, ...modules, ...schema, profile, strict: project.strict, readModule }
+  return reviewScreen(source, path, context, dataFile === undefined ? undefined : () => {
+    try { return { data: readDataFile(dataFile) } }
+    catch (error) { return { problems: [dataDiagnostic(resolve(dataFile), error)] } }
+  })
 }

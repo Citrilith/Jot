@@ -103,6 +103,114 @@ it('does not suspend a synchronous action, initializer or pure function', () => 
   expect(good.rust).toContain('self.store_account.get_name(reads, boundary)')
 })
 
+const wireScreen = (code: string) => screen('> button [on.press=@save]: Save <',
+  `import { wire } from "jot/wire"
+type Draft = { id: String, name: String }
+state row: Draft = {id:"local",name:"Ada"}
+${code}`)
+
+it('reads host status independently of the board and handles multiple typed destinations', () => {
+  const source = wireScreen(`derive online = wire.connected(account.user)
+derive stateName = wire.status(account.user)
+derive total = wire.pendingCount(account.user)
+derive pending = wire.pending(account.user, row.id)
+derive waiting = wire.queued(account.user, row.id)
+derive blocked = wire.blocked(account.user, row.id)
+derive confirming = wire.confirming(account.user, row.id)
+derive transport = wire.error(account.user) ?? ""
+derive reason = wire.error(account.user, row.id) ?? ""
+derive extra = wire.pending(account.friends, 0)
+action save() { if !wire.connected(account.user) { wire.enqueue(account.user, row) } }`)
+  const result = compileLocal(source,options())
+  expect(result.diagnostics).toEqual([])
+  expect(result.rust).toContain('fn replace_wire_status(')
+  expect(result.rust).toContain('status.check_ids("String")')
+  expect(result.rust).toContain('status.check_ids("Int")')
+  expect(result.rust?.match(/#\[serde\(skip\)\] wire_\d+: jotkit::WireStatus/g)).toHaveLength(2)
+  expect(result.rust).toContain('if mount != jotkit::Mount::Identity { self.wire_0 = old.wire_0.clone(); }')
+  expect(result.rust).toContain('fn get_pending(&self) -> bool')
+  expect(compileLocal(screen(arms),options()).rust).not.toContain('WireStatus')
+})
+
+it('type checks reusable pure review functions and requires handling the unresolved case', () => {
+  const source = wireScreen(`fn resolve(a: Draft, b: Draft, c: Draft) -> Draft? {
+  wire.resolve(a,b,c,[],wire.conflicts(a,b,c))
+}
+derive combined = resolve(row,row,row) ?? row
+action save() { wire.draft(account.user,combined) }`)
+  const result = compileLocal(source,options())
+  expect(result.diagnostics).toEqual([])
+  expect(result.rust).toContain('jotkit::wire_conflicts(')
+  expect(result.rust).toContain('jotkit::wire_resolve(')
+  expect(result.rust).not.toContain('WireStatus')
+})
+
+it.each([
+  'state online = wire.connected(account.user)',
+  'fn check() -> Bool { wire.connected(account.user) }',
+  'let initial = [1].some(i => wire.pending(account.user, i))',
+  'derive mixed = wire.pending(account.user, 1) && wire.queued(account.user, "1")',
+  'derive invalid = wire.blocked(account.name, "1")',
+  'derive invalid = wire.status("account.user")',
+  'derive invalid = wire.confirming(account.user, false)',
+  'derive invalid = wire.pendingCount(account.user, "id")',
+  'derive invalid = wire.resolve(row,row,row,[true],[])',
+  'derive invalid = wire.resolve(row,row,row,[],[]).name',
+  'derive invalid = wire.conflicts(row,row,1)',
+  'derive invalid = wire.conflicts("base","mine","theirs")',
+  'type Other = {id: String, name: String}\nfn mismatch(other: Other) -> String[] { wire.conflicts(row,row,other) }',
+  'derive invalid = wire.enqueue(account.user, row)',
+  'derive invalid = [1].some(wire => wire.pending(account.user, "1"))',
+])('rejects unsafe status or review calls in %s', code => {
+  const result = compileLocal(wireScreen(code+'\naction save() {}'),options())
+  expect(result.rust,code).toBeNull()
+  expect(result.diagnostics[0]?.severity).toBe('error')
+})
+
+it('checks JotWire destinations without requiring a successful read or a package lookup', () => {
+  const source = wireScreen(`action record() { wire.draft(account.user, row) }
+action save() { wire.enqueue(account.user, row) }
+action remove() { wire.discard(account.user, row.id) }
+action back() { wire.leave(account.user) }`)
+  const result = compileLocal(source,options())
+  expect(result.diagnostics).toEqual([])
+  expect(result.dependencies).toEqual(['api.json','account.jots'])
+  expect(result.rust).toContain('#[serde(skip)] pending_wire')
+  expect(result.rust).toContain('fn take_wire(')
+  expect(result.rust).toContain('"action":"enqueue","resource":"account.user"')
+  expect(compileLocal(screen(arms,'state wire = 1'),options()).rust).not.toContain('pending_wire')
+  expect(compileLocal(formatJot(source).source,options()).diagnostics).toEqual([])
+})
+
+it.each([
+  ['wire.draft(account.name, row)', /store resource/],
+  ['wire.enqueue(account.missing, row)', /store resource/],
+  ['wire.draft("account.user", row)', /store.resource/],
+  ['wire.enqueue(account.user, "Ada")', /draft record/],
+  ['wire.discard(account.user, true)', /Int or String/],
+  ['wire.draft(account.user, row)\nwire.discard(account.user, 1)', /String/],
+  ['wire.enqueue(account.user)', /expects 2/],
+  ['wire.retry(account.user)', /wire.draft/],
+  ['let wire = 2', /shadow/],
+])('rejects invalid JotWire statement %s', (statement, message) => {
+  const result = compileLocal(wireScreen(`action save() { ${statement} }`),options())
+  expect(result.rust).toBeNull()
+  expect(result.diagnostics[0]?.message).toMatch(message)
+})
+
+it('limits JotWire to explicit imports, synchronous screen actions and matching record identities', () => {
+  const source = wireScreen('action save() { wire.enqueue(account.user, row) }')
+  for (const invalid of [
+    source.replace('import { wire } from "jot/wire"',''),
+    source.replace('import { wire }','import { other }'),
+    source.replace('import { wire }','import { wire, wire }'),
+    source.replace('action save()', 'fn pure() -> String { wire.leave(account.user)\n "x" }\naction save()'),
+    source.replace('action save()', 'action save(wire: Int)'),
+    source.replace('id: String','key: String').replace('id:"local"','key:"local"'),
+    source.replace('action save()', 'type Other = { id: String, name: String }\naction edit(other: Other) { wire.draft(account.user, other) }\naction save()'),
+  ]) expect(compileLocal(invalid,options()).rust,invalid).toBeNull()
+})
+
 it('rejects malformed or untrusted contracts before linking a model', () => {
   for (const contract of [{}, null, {...api,module:'app/unrelated'}, {...api, lifetime:'request'},
     {...api, types:{'Injected()':{}}}, {...api, operations:{me:{...api.operations.me,returns:'Result<User,Failure> let x = 1'}}},

@@ -12,6 +12,7 @@ const dist = join(compiler, 'dist/jotkit')
 const include = [
   'Cargo.toml', 'Cargo.lock', 'runtime/Cargo.toml', 'host/jotkit.h',
   'host/wasm.mjs', 'host/dom.mjs', 'host/theme.css', 'examples/jotkit.json',
+  'host/wire.mjs', 'host/wire-queue.mjs',
   'dev/index.html', 'dev/dev.mjs', 'dev/dev.css',
 ]
 function sources(dir, extension) {
@@ -27,6 +28,7 @@ sources('examples', '.jot')
 sources('examples', '.jots')
 sources('examples', '.joss')
 sources('examples', '.jotstyle')
+for (const ext of ['.jot', '.jots', '.joss', '.test.jd']) sources('cli/starters', ext)
 for (const name of include) {
   mkdirSync(dirname(join(dist, name)), { recursive: true })
   if (name === 'host/theme.css') writeFileSync(join(dist, name), host + '\n' + badge)

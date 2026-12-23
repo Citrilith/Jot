@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="FIELD_ICON">
+  <link rel="stylesheet" href="/index.css">
+  <title>Fieldday · Common Ground</title>
+  <script src="/focus.js" defer></script>
+  <script type="module" src="/client.mjs"></script>
+</head>
+<body>
+  <main id="welcome">
+    <div class="identity"><span class="wordmark">Fieldday</span><span id="mode" class="label">Connecting…</span></div>
+    <div class="cover">
+      <div>
+        <span class="date">Portland, OR · July 17, 2027</span>
+        <h1>Common Ground</h1>
+        <p>A day of music, art and discovery along the Willamette River.</p>
+      </div>
+    </div>
+    <section id="demo" hidden>
+      <h2>Choose your role</h2>
+      <p class="lead">Open a different profile in each tab to see reservations and check-ins update together.</p>
+      <div class="people">
+        <button data-account="rowan"><span class="avatar">R</span><span><strong>Rowan</strong>Guest</span></button>
+        <button data-account="mira"><span class="avatar">M</span><span><strong>Mira</strong>Guest</span></button>
+        <button data-account="desk"><span class="avatar"></span><span><strong>Organizer</strong>Event desk</span></button>
+        <button data-account="studio"><span class="avatar">S</span><span><strong>Studio</strong>Second organizer</span></button>
+      </div>
+      <div class="local-profiles">
+        <button id="local-desk" hidden>Open offline · Organizer</button>
+        <button id="local-studio" hidden>Open offline · Studio</button>
+      </div>
+      <p class="hint">These profiles share one local event. Anyone with access can choose a profile. Organizer drafts stay in this browser until sign-out. Use sample details only.</p>
+    </section>
+    <div id="access">
+      <template id="login-template">
+        <section id="saved-sign-in" hidden>
+          <h2>Welcome back</h2>
+          <button id="resume-session" type="button"></button>
+          <button id="forget-session" type="button">Forget saved sign-in</button>
+        </section>
+        <form id="credentials" method="post" action="/login" aria-labelledby="login-title">
+          <h2 id="login-title">Welcome back</h2>
+          <p class="lead">Sign in with the account your event organizer gave you.</p>
+          <label for="account">Account</label>
+          <input id="account" name="account" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <label class="remember"><input id="remember" type="checkbox">Keep me signed in for 30 days</label>
+          <button id="sign-in" type="submit">Sign in</button>
+          <p class="hint">Use this option only on a personal device. Sign out to remove local drafts.</p>
+        </form>
+      </template>
+      <p id="error" role="alert"></p>
+      <button id="check-access" type="button" hidden>Retry connection</button>
+      <noscript>Enable JavaScript to join the live event.</noscript>
+    </div>
+  </main>
+  <div id="workspace" hidden>
+    <div id="bar">
+      <div>
+        <strong id="who"></strong>
+        <span id="status" role="status"></span>
+        <button id="pause" hidden title="Pause JotWire in this tab only">Work offline</button>
+        <button id="retry" hidden>Reconnect</button>
+        <span id="delivery" role="status" hidden></span>
+        <a href="/" target="_blank" rel="noopener">New tab <span aria-hidden="true">↗</span></a>
+        <button id="logout">Sign out</button>
+      </div>
+    </div>
+    <div id="page"><div id="app"></div></div>
+  </div>
+</body>
+</html>

@@ -35,6 +35,10 @@ jobs:
         run: |
           npm test --workspace jotlang --workspace jotlang-lsp --workspace jotlang-language --workspace jotlang-server --workspace solid-jotlang
           node --test spec/drafts/packages/checks/contract.test.mjs
+          node --test jotkit/tests/review.mjs
+          node --test jotkit/tests/skeletons.mjs
+          node --test jotkit/tests/booking-recovery.mjs jotkit/tests/table-dom.mjs
+          node --test jotkit/tests/wire.mjs jotkit/tests/wire-dom.mjs jotkit/tests/outbox.mjs
       - name: Test JotKit and build the preview interpreter
         run: |
           rustup target add wasm32-unknown-unknown
@@ -42,7 +46,7 @@ jobs:
           cargo build --release --locked --target wasm32-unknown-unknown --manifest-path jotkit/play/Cargo.toml
       - name: Check the getting started app
         run: |
-          npm run jot -- new "$RUNNER_TEMP/my-counter" --example counter
+          npm run jot -- init "$RUNNER_TEMP/my-counter" --example counter
           test -f "$RUNNER_TEMP/my-counter/jotkit.jd"
           npm run jot -- check "$RUNNER_TEMP/my-counter/main.jot"
           npm run jot -- build "$RUNNER_TEMP/my-counter/main.jot" --target web -o "$RUNNER_TEMP/my-counter/build/main" --release
@@ -55,3 +59,36 @@ jobs:
           export JOT_COMPILER_BUNDLE="$RUNNER_TEMP/compiler.js"
           export JOT_DOM_BUNDLE="$PWD/packages/compiler/dist/jotkit/host/dom.mjs"
           cargo test --locked --manifest-path jotkit/cli/Cargo.toml
+          node --test jotkit/tests/check-json.mjs
+          JOT_NATIVE_REVIEW=jotkit/cli/target/debug/jot node --test jotkit/tests/review.mjs
+      - name: Run compiled app scenarios with the standalone command
+        run: |
+          export PATH="$PWD/jotkit/cli/target/debug:$PATH"
+          jot init "$RUNNER_TEMP/test-app" --yes
+          jot test "$RUNNER_TEMP/test-app" --offline
+          mkdir "$RUNNER_TEMP/test-components"
+          jot init "$RUNNER_TEMP/test-components" --template components
+          jot test "$RUNNER_TEMP/test-components" --offline
+          jot init "$RUNNER_TEMP/test-counter" --example counter
+          jot test "$RUNNER_TEMP/test-counter" --offline
+          jot check jotkit/tests/resources/edit.jot --ux --deny-warnings
+          jot test jotkit/tests/resources/edit.jot --case jotkit/tests/scenarios/profile.test.jd --offline
+          jot check examples/fieldday/main.jot --ux --deny-warnings
+          jot test examples/fieldday --offline
+
+          JOT_BIN="$PWD/jotkit/cli/target/debug/jot" node --test jotkit/tests/semantics.mjs
+          JOT_CLI=jot node --test --test-concurrency=1 jotkit/tests/group.mjs jotkit/tests/observations.mjs
+      - name: Test JotWire reservations and offline organizer edits
+        run: |
+          export PATH="$PWD/jotkit/cli/target/debug:$PATH"
+          cargo test --locked --manifest-path jotkit/wire-server/Cargo.toml
+          cargo test --locked --manifest-path examples/fieldday/live/server/Cargo.toml
+          node_modules/.bin/esbuild jotkit/server-views/compiler.ts --bundle --platform=browser --format=iife --minify --outfile="$RUNNER_TEMP/jot-server-views.js"
+          export JOT_SERVER_VIEWS_BUNDLE="$RUNNER_TEMP/jot-server-views.js"
+          jot check examples/fieldday/live/views/page.jot --deny-warnings
+          jot check examples/fieldday/live/views/afterhours/page.jot --deny-warnings
+          cargo test --locked --manifest-path jotkit/server-views/Cargo.toml
+          cargo test --locked --manifest-path examples/fieldday/live/server/Cargo.toml --features server-ui
+          python3 examples/fieldday/live/build.py --offline
+          cargo test --locked --offline --manifest-path examples/fieldday/live/build/Cargo.toml
+          node --test examples/fieldday/live/tests/compiled.mjs examples/fieldday/live/tests/drafts.mjs examples/fieldday/live/tests/worker.mjs examples/fieldday/live/tests/sync.mjs

@@ -475,3 +475,83 @@ fn private_state_and_detached_writes_expire_on_every_owner_change() {
     app.unmount("x").unwrap();
     assert_eq!(login(&mut app, true)["session"]["active"], true);
 }
+
+#[cfg(feature = "observe-preview")]
+mod observations {
+    use super::*;
+
+    fn start(v: &Value, name: &str) -> Value {
+        json!({"op":"observe","scope":"login-1","layout":"name-v1",
+          "generation":v["session"]["generation"],"request":v["reads"][0]["request"],
+          "cursor":1,"value":name})
+    }
+
+    #[test]
+    fn only_explicit_host_and_existing_shared_read_can_open_a_watch() {
+        let (mut app, v) = both();
+        assert!(v.get("observations").is_none());
+        assert_eq!(
+            app.request(start(&v, "Sam"))["error"]["code"],
+            "bad-request"
+        );
+        assert_eq!(view(&mut app), v);
+        let mut local = SessionGroup::new();
+        local.mount::<Screen<LOCAL>>("a").unwrap();
+        let v = login(&mut local, true);
+        let bad = local.request_observed(start(&v, "Sam"));
+        assert_eq!(bad["error"]["code"], "stale-read");
+        assert_eq!(bad["reads"], v["reads"]);
+        assert_eq!(bad["observations"], json!([]));
+    }
+
+    #[test]
+    fn rejected_receiver_rolls_back_snapshot_cursor_and_all_roots() {
+        let (mut app, _) = both();
+        let v = app.mount::<Screen<REJECT_VALUE>>("z").unwrap();
+        let failed = app.request_observed(start(&v, "forbidden"));
+        assert_eq!(failed["error"]["code"], "invalid-peer");
+        assert_eq!(failed["observations"], json!([]));
+        assert_eq!(view(&mut app), v);
+        let initial = app.request_observed(start(&v, "Sam"));
+        let watch = &initial["observations"][0]["watch"];
+        let mut update = json!({"op":"update","watch":watch,"cursor":3,"value":"forbidden"});
+        let failed = app.request_observed(update.clone());
+        assert_eq!(failed["error"]["code"], "invalid-peer");
+        assert_eq!(app.request_observed(json!({"op":"view"})), initial);
+        update["value"] = json!("Kit");
+        let replay = app.request_observed(update);
+        assert_eq!(replay["observations"][0]["cursor"], 3);
+        for id in ["a", "b", "z"] {
+            assert_eq!(text(&replay, id, 1), "Kit");
+        }
+    }
+
+    #[test]
+    fn only_last_unmount_or_argument_change_stops_the_continuation() {
+        let (mut app, v) = both();
+        let initial = app.request_observed(start(&v, "Sam"));
+        let watch = &initial["observations"][0]["watch"];
+        let mut update = json!({"op":"update","watch":watch,"cursor":2,"value":"Kit"});
+        press(&mut app, "a", 1);
+        let other = app.request_observed(update.clone());
+        assert_eq!(other["observations"][0]["cursor"], 2);
+        assert_eq!(text(&other, "b", 1), "Kit");
+        assert_eq!(other["reads"][0]["args"], json!([true]));
+        assert_ne!(text(&other, "a", 1), "Kit");
+        app.unmount("b").unwrap();
+        update["cursor"] = json!(3);
+        let stale = app.request_observed(update);
+        assert_eq!(stale["error"]["code"], "stale-watch");
+        assert_eq!(stale["observations"], json!([]));
+        let rebound = app.request_observed(start(&stale, "New"));
+        assert_eq!(text(&rebound, "a", 1), "New");
+        press(&mut app, "a", 0);
+        let hidden = app.request_observed(json!({"op":"view"}));
+        assert_eq!(hidden["observations"], json!([]));
+        press(&mut app, "a", 0);
+        assert_eq!(
+            app.request_observed(json!({"op":"view"}))["observations"],
+            json!([])
+        );
+    }
+}

@@ -1,0 +1,18 @@
+%% Display one item and ask the parent screen to change its status.
+>> props:
+  task: Task
+<< props
+
+>> script:
+  import { Task } from "../logic/tasks.jots"
+  event toggle(id: Int)
+<< script
+
+>> style [from="../styles/app.joss"]
+
+>> document:
+  > flex [dir=row align=center class="row"]:
+    > text [grow=1]: &task.label <
+    > button [size=sm on.press=@toggle(&task.id) aria.label={if &task.done { "Undo " + &task.label } else { "Done with " + &task.label }}]: {if &task.done { "Undo" } else { "Done" }} <
+  < flex
+<< document

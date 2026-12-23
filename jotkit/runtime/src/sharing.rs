@@ -112,8 +112,16 @@ impl Slot {
     }
 }
 
+#[cfg(feature = "observe-preview")]
+#[path = "observations.rs"]
+mod observations;
+
 #[derive(Clone, Default)]
-pub(crate) struct SessionResources(HashMap<Key, Slot>);
+pub(crate) struct SessionResources {
+    slots: HashMap<Key, Slot>,
+    #[cfg(feature = "observe-preview")]
+    watches: observations::Index,
+}
 
 impl Reads {
     pub(crate) fn join_group(&mut self) {
@@ -151,7 +159,7 @@ impl SessionResources {
                 continue;
             }
             if old.write.is_some() || (old.active && (slot.active || slot.write.is_some())) {
-                self.0.insert(slot.key(), slot.published());
+                self.slots.insert(slot.key(), slot.published());
             }
         }
     }
@@ -163,7 +171,10 @@ impl SessionResources {
             .values_mut()
             .filter(|s| s.active && s.shared.is_some())
         {
-            let current = self.0.entry(slot.key()).or_insert_with(|| slot.published());
+            let current = self
+                .slots
+                .entry(slot.key())
+                .or_insert_with(|| slot.published());
             current.observe();
             changed |= slot.adopt(current)?;
         }
@@ -184,17 +195,19 @@ impl SessionResources {
                 active.insert(slot.key());
             }
         }
-        self.0.retain(|key, slot| {
+        self.slots.retain(|key, slot| {
             if !active.contains(key) {
                 slot.flight = None;
                 slot.entry.reading = None;
             }
             held.contains(key) || slot.write.is_some()
         });
+        #[cfg(feature = "observe-preview")]
+        self.watches.prune(&self.slots, &active);
     }
 
     pub(crate) fn extra_writes(&self) -> Vec<Value> {
-        self.0
+        self.slots
             .values()
             .filter_map(|slot| slot.write.as_ref().map(|p| p.message()))
             .collect()
@@ -208,7 +221,7 @@ impl SessionResources {
         result: &WriteReply,
     ) -> Result<(), Fault> {
         let target = self
-            .0
+            .slots
             .values_mut()
             .find(|s| s.write.as_ref().is_some_and(|p| p.matches(request)))
             .ok_or_else(|| Fault::new("stale-write", "This write is no longer active."))?;

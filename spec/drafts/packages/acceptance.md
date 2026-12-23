@@ -26,7 +26,7 @@ A development check mapped the example's three bare specifiers to explicit relat
 
 ### Counter save check
 
-At the same revision, a native build of the existing `jot new counter --example counter` saved a count of 2. A build with identical source and the proposed manifest and lock restored the value. The preview compiler ignores the new package fields. A third build extracted the Add button as in the [counter example](examples/counter/main.jot), using the current relative import in place of `"controls"`. Its runtime returned `incompatible-save` for that same snapshot. The [schema calculation](../../../jotkit/cli/compiler.ts) includes source text. This result motivates a [save compatibility gate](resolution.md#saves-and-package-changes). It does not establish that a package resolver, saved-data migration or automatic recovery exists.
+At the same revision, a native build of the existing counter starter saved a count of 2. A build with identical source and the proposed manifest and lock restored the value. The preview compiler ignores the new package fields. A third build extracted the Add button as in the [counter example](examples/counter/main.jot), using the current relative import in place of `"controls"`. Its runtime returned `incompatible-save` for that same snapshot. The [schema calculation](../../../jotkit/cli/compiler.ts) includes source text. This result motivates a [save compatibility gate](resolution.md#saves-and-package-changes). It does not establish that a package resolver, saved-data migration or automatic recovery exists.
 
 ## Release 1 · Editable packages
 

@@ -1,0 +1,12 @@
+>> counter
+  > steps
+    # [op: expect tag: heading text: "0"]
+    # [op: expect text: Reset disabled: true]
+    # [op: press text: "Add 2"]
+    # [op: expect tag: heading text: "2"]
+    # [op: expect text: "Double is 4"]
+    # [op: save]
+    # [op: press text: Reset]
+    # [op: expect tag: heading text: "0"]
+    # [op: restore]
+    # [op: expect tag: heading text: "2"]

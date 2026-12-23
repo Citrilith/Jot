@@ -76,11 +76,12 @@ test('the full planner contains the editable source and a compiled model with wo
   }
 })
 
-test('the board accepts just the two known predecessors and validates the complete model before replacing it', async () => {
+test('the board accepts only known predecessors and validates the complete model before replacing it', async () => {
   const app = embedded('payload', await file('build/launch-app/index.html').text())
   const send = await openModel(binary(app.wasm))
   const withDialog = 'jot_launch-89add4a6bd10e65e7de7b078'
   const previous = 'jot_launch-bdb669f4973e8174871704a6'
+  const unchanged = [previous, 'jot_launch-b463ee4f11d5879b42b07848', 'jot_launch-039c22023449b3c301df9426']
   const restore = (saved: unknown) => send({ op:'restore', saved:JSON.parse(readBoard(JSON.stringify(saved))) })
   try {
     const initial = send({ op:'save' }).saved
@@ -90,12 +91,15 @@ test('the board accepts just the two known predecessors and validates the comple
     expect(readBoard(JSON.stringify(initial))).toBe(JSON.stringify(initial))
     expect(restore({ schema:withDialog, model:{ ...model, confirm:true } }).ok).toBe(true)
     expect(send({ op:'save' }).saved).toEqual({ schema:boardSchema, model })
-    expect(restore({ schema:previous, model:initial.model }).ok).toBe(true)
-    expect(send({ op:'save' }).saved).toEqual(initial)
+    for (const schema of unchanged) {
+      expect(restore({ schema, model:initial.model }).ok).toBe(true)
+      expect(send({ op:'save' }).saved).toEqual(initial)
+      expect(restore({ schema, model:{ ...model, tasks:'lost' } }).ok).toBe(false)
+      expect(send({ op:'save' }).saved).toEqual(initial)
+    }
     for (const bad of [
       { schema:withDialog, model },
       { schema:withDialog, model:{ ...model, confirm:'true' } },
-      { schema:previous, model:{ ...model, tasks:'lost' } },
       { schema:'future-board', model },
     ]) {
       expect(restore(bad).ok).toBe(false)

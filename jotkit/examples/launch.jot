@@ -188,12 +188,12 @@
       !> field [type=select label="Stage" options=&stages bind=&status]
       !> field [type=select label="Effort" options=&sizes bind=&points]
       !> field [type=checkbox label="High priority" bind=&priority]
-      > button.primary [on.press=@form.submit]: Save task <
+      > button.primary [part="save-task" on.press=@form.submit]: Save task <
     < form
     ~ if (&editing != 0):
       > dialog.ghost [part="remove" label="Delete task" title="Remove this task?" cancel="Keep"]:
         > text: You can restore “&originalTitle” with Undo. <
-        > button.danger [on.press=@remove]: Remove <
+        > button.danger [part="remove-task" on.press=@remove]: Remove <
       < dialog
     ~<
   ~ else:
@@ -215,16 +215,16 @@
       < flex
     < card
     > flex [dir=row part="pages"]:
-      > button [aria.pressed={&page == "Board"} on.press=@show("Board")]: Board <
-      > button [aria.pressed={&page == "Team"} on.press=@show("Team")]: Team <
-      > button [aria.pressed={&page == "Activity"} on.press=@show("Activity")]: Activity <
+      > button [aria.pressed={&page == "Board"} part="show-board" on.press=@show("Board")]: Board <
+      > button [aria.pressed={&page == "Team"} part="show-team" on.press=@show("Team")]: Team <
+      > button [aria.pressed={&page == "Activity"} part="show-activity" on.press=@show("Activity")]: Activity <
     < flex
     ~ if (&page == "Board"):
       > flex [dir=row part="filters" align=center gap=sm]:
         !> field [grow=1 part="search" label="Search tasks" placeholder="Find task or owner" bind=&query]
         > button [size=sm part="priority" aria.label="High priority only" aria.pressed=&urgentOnly on.press=@priorities]: High <
         > popover [size=sm part="owner-filter" label={if &owner == "" { "Owner" } else { &owner }} aria.label="Filter by owner" title="Filter by owner"]:
-          > button.ghost [aria.pressed={&owner == ""} on.press=@byOwner("")]: Everyone <
+          > button.ghost [aria.pressed={&owner == ""} part="everyone" on.press=@byOwner("")]: Everyone <
           ~ for (&people as $name):
             > button.ghost [key=$name aria.pressed={&owner == $name} on.press=@byOwner($name)]: $name <
           ~<
@@ -233,7 +233,7 @@
       ~ if (&owner != "" || &query != "" || &urgentOnly):
         > flex [dir=row align=center justify=between part="status"]:
           > text: &visible.length {if &visible.length == 1 { "task" } else { "tasks" }}{if &owner == "" { "" } else { " · " + &owner }} <
-          > button.link [on.press=@filter("")]: Clear filters <
+          > button.link [part="clear-filters" on.press=@filter("")]: Clear filters <
         < flex
       ~<
       ~ if (&visible.length == 0):
@@ -248,8 +248,8 @@
                   > button.ghost [size=sm part="check" on.press=@toggle($task) aria.pressed={$task.stage == "Done"} aria.label={if $task.stage == "Done" { "Reopen " + $task.title } else { "Complete " + $task.title }}]: {if $task.stage == "Done" { "✓" } else { "○" }} <
                   > button.ghost [grow=1 part="task-details" on.press=@edit($task) aria.label={"Edit " + $task.title}]: /> strong: $task.title </ /> span [part="meta"]: $task.owner · $task.points pt </ /> span [part="flag"]: {if $task.urgent { "High" } else { "" }} </ <
                   > slot.actions:
-                    > button.ghost [on.press=@flag($task)]: {if $task.urgent { "Clear priority" } else { "Mark high priority" }} <
-                    > button.ghost [on.press=@edit($task)]: Edit task <
+                    > button.ghost [part="set-priority" on.press=@flag($task)]: {if $task.urgent { "Clear priority" } else { "Mark high priority" }} <
+                    > button.ghost [part="edit-task" on.press=@edit($task)]: Edit task <
                   < slot
                 < flex
               ~<

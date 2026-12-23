@@ -39,10 +39,6 @@ function sameDefault(input, value) {
   return raw === (value == null ? null : String(value))
 }
 
-function references(ids,value) {
-  return typeof value === 'string' && value.split(/[\t\n\f\r ]+/).filter(id=>ids.has(id)).join(' ') || null
-}
-
 export function matchField(el, node, disabled, drafts, path, scope, a11yIds) {
   const a = node.attrs ?? {}
   const type = a.type ?? 'text'
@@ -67,7 +63,7 @@ export function matchField(el, node, disabled, drafts, path, scope, a11yIds) {
   const offset = select && a.value == null ? 1 : 0
   if (group || select) {
     if (group) {
-      check(input.getAttribute('role') === 'radiogroup' && input.getAttribute('aria-labelledby') === (references(a11yIds,node.aria?.labelledby) ?? label.id), 'group')
+      check(input.getAttribute('role') === 'radiogroup' && input.getAttribute('aria-labelledby') === (a11yIds.references(node,node.aria?.labelledby) ?? label.id), 'group')
     } else {
       check(!input.multiple, 'multiple')
       if (offset) {

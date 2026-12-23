@@ -110,7 +110,7 @@ export function buildApple(dir: string, archive: string, app: AppleSettings) {
   const contents = mac ? join(root, 'Contents') : root
   const bin = mac ? join(contents, 'MacOS') : contents
   const src = join(kitRoot, 'apple')
-  const sources = ['JotModel', 'JotView', 'JotField', 'JotControls', 'JotCarousel', 'JotStyle', 'JotApp'].map(name => join(src, name + '.swift'))
+  const sources = ['JotModel', 'JotView', 'JotField', 'JotControls', 'JotCarousel', 'JotStyle', 'JotNavigation', 'JotApp'].map(name => join(src, name + '.swift'))
   let canClean = true
   try {
     mkdirSync(bin, { recursive: true })

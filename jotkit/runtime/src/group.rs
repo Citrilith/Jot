@@ -17,7 +17,7 @@ trait Mounted: Send + Sync {
     fn view(&self) -> Value;
     fn revision(&self) -> u64;
     fn owner(&self, active: bool, reset: bool) -> Result<Root, Fault>;
-    fn dispatch(&self, input: Request) -> Result<(Root, Value), Fault>;
+    fn dispatch(&self, input: Request, generation: Option<u64>) -> Result<(Root, Value), Fault>;
     fn project(&self, pool: &mut SessionResources) -> Result<Option<Root>, Fault>;
 }
 
@@ -58,9 +58,9 @@ impl<M: Model + Send + Sync + 'static> Mounted for Session<M> {
         Ok(Arc::new(next))
     }
 
-    fn dispatch(&self, input: Request) -> Result<(Root, Value), Fault> {
+    fn dispatch(&self, input: Request, generation: Option<u64>) -> Result<(Root, Value), Fault> {
         let mut next = self.candidate();
-        let out = next.handle(input)?;
+        let out = next.handle(input, generation)?;
         Ok((Arc::new(next), out))
     }
 
@@ -177,7 +177,7 @@ impl SessionGroup {
         *self = next;
         let mut out = self.view();
         if let Some((id, body)) = response {
-            for key in ["effect", "actionError", "error", "focus", "ok"] {
+            for key in ["effect", "wire", "actionError", "error", "focus", "ok"] {
                 if let Some(v) = body.get(key) {
                     out["screens"][&id][key] = v.clone();
                 }
@@ -249,7 +249,7 @@ impl SessionGroup {
         // an unrelated in-flight login. Focus changes may still update
         // private draft state without changing the event revision.
         let inspection = matches!(message, Request::View {} | Request::Refresh { .. });
-        let (screen, response) = current.dispatch(message)?;
+        let (screen, response) = current.dispatch(message, self.generation)?;
         if inspection && screen.revision() == current.revision() {
             return Ok(self.view());
         }
@@ -331,14 +331,40 @@ impl SessionGroup {
         self.commit(next, None)
     }
 
+    /// Experimental host entry point for already authorized service results.
+    /// Only this entry point accepts observations. Network input must never
+    /// select arbitrary group operations, session identities or local events.
+    #[cfg(feature = "observe-preview")]
+    pub fn request_observed(&mut self, input: Value) -> Value {
+        let mut out = if matches!(
+            input["op"].as_str(),
+            Some("observe" | "update" | "patch" | "check" | "release")
+        ) {
+            let mut next = self.stage();
+            match next.pool.apply_observation(next.generation, input) {
+                Ok(true) => self.commit(next, None),
+                Ok(false) => Ok(self.view()),
+                Err(error) => Err(error),
+            }
+            .unwrap_or_else(|error| self.failed(error))
+        } else {
+            self.request(input)
+        };
+        out["observations"] = self.pool.observations();
+        out
+    }
+
+    fn failed(&self, error: Fault) -> Value {
+        let mut out = self.view();
+        out["ok"] = json!(false);
+        out["error"] = json!(error);
+        out
+    }
+
     /// Group frames list physical requests once. Check the per-screen result
     /// for form feedback, focus, effects and recoverable application errors.
     pub fn request(&mut self, input: Value) -> Value {
-        self.handle(input).unwrap_or_else(|error| {
-            let mut out = self.view();
-            out["ok"] = json!(false);
-            out["error"] = json!(error);
-            out
-        })
+        self.handle(input)
+            .unwrap_or_else(|error| self.failed(error))
     }
 }

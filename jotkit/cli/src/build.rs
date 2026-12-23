@@ -1,4 +1,4 @@
-use crate::{prerender, project::Project, web, Options, Result};
+use crate::{apple, prerender, project::Project, web, Options, Result};
 use serde_json::Value;
 use std::{
     env, fs,
@@ -92,9 +92,20 @@ impl Output {
     }
 }
 
-fn crate_files(out: &Output, p: &Project, compiled: &Value) -> Result<()> {
+fn crate_files(out: &Output, p: &Project, compiled: &Value, policy: Option<&str>) -> Result<()> {
     let name = &p.name;
-    let features = &compiled["features"];
+    let mut features = compiled["features"].clone();
+    let endpoint = if let Some(source) = policy {
+        let config = p.wire.as_ref().ok_or("Missing JotWire configuration.")?;
+        features
+            .as_array_mut()
+            .ok_or("Missing compiler features.")?
+            .push(Value::from("observe-preview"));
+        out.write("wire_policy.rs", source)?;
+        format!("mod wire_policy;\njotkit::export_wire_group!(WireGroup, wire_policy::WirePolicy, {{ {:?} => Screen }});", config.screen)
+    } else {
+        "jotkit::export_model!(Screen);".to_owned()
+    };
     let code = compiled["rust"]
         .as_str()
         .ok_or("The compiler did not produce Rust.")?;
@@ -113,7 +124,7 @@ fn crate_files(out: &Output, p: &Project, compiled: &Value) -> Result<()> {
     out.write("screen.rs", code)?;
     out.write(
         "bridge.rs",
-        "mod screen;\npub use screen::Screen;\njotkit::export_model!(Screen);\nconst _: Option<&str> = option_env!(\"JOTKIT_SCREEN_DIGEST\");\n",
+        format!("mod screen;\npub use screen::Screen;\n{endpoint}\nconst _: Option<&str> = option_env!(\"JOTKIT_SCREEN_DIGEST\");\n"),
     )?;
     out.write(
         "main.rs",
@@ -174,6 +185,7 @@ fn shared_artifact(name: &str) -> Result<Option<fs::File>> {
 
 fn cargo(out: &Output, p: &Project, options: &Options, target: &str) -> Result<PathBuf> {
     let native = matches!(target, "native" | "prerender");
+    let ios = apple::rust_target(target);
     let mut cmd = Command::new("cargo");
     // Different generated projects can have identical crate names and relative
     // source paths. Their mtimes need not be newer than a warm shared cache.
@@ -191,18 +203,30 @@ fn cargo(out: &Output, p: &Project, options: &Options, target: &str) -> Result<P
         screen.update(fs::read(out.0.join(generated))?);
         screen.update([0]);
     }
+    if options.wire_policy.is_some() {
+        screen.update(fs::read(out.0.join("wire_policy.rs"))?);
+    }
     cmd.env("JOTKIT_RUNTIME_DIGEST", format!("{:x}", runtime.finalize()));
     cmd.env("JOTKIT_SCREEN_DIGEST", format!("{:x}", screen.finalize()));
     let cache = match env::var_os("CARGO_TARGET_DIR") {
         Some(path) => env::current_dir()?.join(path),
         None => out.0.join("target"),
     };
-    cmd.args(["build", "--quiet", "--manifest-path"])
+    cmd.arg(if ios.is_some() { "rustc" } else { "build" })
+        .args(["--quiet", "--manifest-path"])
         .arg(out.0.join("Cargo.toml"))
         .arg("--target-dir")
         .arg(&cache);
     if native {
         cmd.args(["--bin", &p.name]);
+    } else if let Some(triple) = ios {
+        cmd.env("IPHONEOS_DEPLOYMENT_TARGET", "17.0").args([
+            "--lib",
+            "--crate-type",
+            "staticlib",
+            "--target",
+            triple,
+        ]);
     } else {
         cmd.args(["--lib", "--target", TARGET]);
     }
@@ -236,13 +260,19 @@ fn cargo(out: &Output, p: &Project, options: &Options, target: &str) -> Result<P
     }
     let status = cmd.status().map_err(|e| format!("Cannot start Cargo ({e}). Compiled builds need Rust and Cargo. For standalone screens, use --target preview."))?;
     if !status.success() {
+        if let Some(triple) = ios {
+            return Err(format!("The iOS build failed. Check the errors above and install the Rust target with rustup target add {triple}.").into());
+        }
         return Err("Cargo failed. Web builds need the Rust wasm32-unknown-unknown target.".into());
     }
-    let folder = if native { cache } else { cache.join(TARGET) }.join(if options.release {
-        "release"
-    } else {
-        "debug"
-    });
+    let profile = if options.release { "release" } else { "debug" };
+    if let Some(triple) = ios {
+        return Ok(cache
+            .join(triple)
+            .join(profile)
+            .join(format!("lib{}.a", p.name)));
+    }
+    let folder = if native { cache } else { cache.join(TARGET) }.join(profile);
     let ext = if native {
         env::consts::EXE_SUFFIX
     } else {
@@ -315,16 +345,19 @@ impl Selection {
 /// complete local language, including module graphs and project breakpoints.
 pub fn page(p: &Project, opts: &Options, output: Mode<'_>) -> Result<Built> {
     let target = &*opts.target;
+    let policy = crate::wire::policy(p, opts)?;
     let mode = if opts.diagnostics {
         "diagnostics"
-    } else if target == "preview" {
-        "preview"
+    } else if policy.is_some() {
+        "build"
+    } else if matches!(target, "ios-sim-app" | "ios-project" | "preview") {
+        target
     } else if matches!(output, Mode::Dev(_)) && !opts.persist && opts.shell.is_none() {
         "dev"
     } else {
         "build"
     };
-    let result = p.compile(mode, opts.data.as_deref())?;
+    let result = p.compile_with_loading(mode, opts.data.as_deref(), opts.skeletons)?;
     let images = opts
         .images
         .as_deref()
@@ -409,6 +442,14 @@ pub fn page(p: &Project, opts: &Options, output: Mode<'_>) -> Result<Built> {
     if props.as_ref().is_some_and(|v| !v.is_object()) {
         return Err("Provide a public JSON object with --props.".into());
     }
+    let navigation = if matches!(target, "rust" | "ios-sim-app" | "ios-project") {
+        crate::navigation::load(p)?
+    } else {
+        None
+    };
+    if target == "ios-sim-app" {
+        apple::check_platform()?;
+    }
     let _guard = if target != "rust" {
         shared_artifact(&p.name)?
     } else {
@@ -419,7 +460,7 @@ pub fn page(p: &Project, opts: &Options, output: Mode<'_>) -> Result<Built> {
         // The native model and any embedded Wasm are private build inputs.
         // Choose from the actual public frame before invoking a Wasm compiler.
         let work = Output::create(&out.0.join(".jot-model"), &p.file)?;
-        crate_files(&work, p, &result)?;
+        crate_files(&work, p, &result, None)?;
         let runner = cargo(&work, p, opts, "prerender")?;
         let frame = prerender::first_frame(&runner, props.as_ref())?;
         let trigger = if target == "html" {
@@ -473,8 +514,18 @@ pub fn page(p: &Project, opts: &Options, output: Mode<'_>) -> Result<Built> {
         fragment.write(&out)?;
         return Ok(built);
     }
-    crate_files(&out, p, &result)?;
+    crate_files(&out, p, &result, policy.as_deref())?;
     if target == "rust" {
+        apple::resource(&out, navigation.as_deref())?;
+        return Ok(Built::explicit(String::new()));
+    }
+    if matches!(target, "ios-sim-app" | "ios-project") {
+        let archive = cargo(&out, p, opts, target)?;
+        if target == "ios-project" {
+            crate::ios_project::generate(&out, p, opts, &archive, navigation.as_deref())?;
+        } else {
+            apple::bundle(&out, p, opts, &archive, navigation.as_deref())?;
+        }
         return Ok(Built::explicit(String::new()));
     }
     let initial = if opts.prerender {

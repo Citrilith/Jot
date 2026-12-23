@@ -13,27 +13,104 @@ export function htmlChildren(nodes) {
   return result
 }
 
-export function nodeKey(node, i) {
-  return node.attrs?.key === undefined ? 'i' + i : 'k' + JSON.stringify(node.attrs.key)
+// Live notices and validation messages can appear above a focused editor.
+// Preserve named fields across those insertions in both hydration and updates.
+// Repeated unkeyed names are ambiguous and retain positional matching.
+export function fieldNames(nodes) {
+  let names
+  for (const node of nodes) {
+    const name = node.tag === 'field' && node.attrs?.name
+    if (typeof name !== 'string' || !name || node.attrs.key !== undefined) continue
+    names ??= new Map()
+    names.set(name, !names.has(name))
+  }
+  return names
 }
 
-// Only unique, whitespace-free IDs become document fragment targets. Scoped
-// IDs still appear as data-id, including on repeated components.
-export function fragmentIds(nodes) {
-  const seen = new Set(), unique = new Set()
-  function visit(children) {
-    for (const node of children) {
+export function nodeKey(node, i, names) {
+  if (node.attrs?.key !== undefined) return 'k' + JSON.stringify(node.attrs.key)
+  if (node.tag === 'field' && names?.get(node.attrs?.name)) return 'f' + node.attrs.name
+  return 'i' + i
+}
+
+// The model has one row list. The browser groups headers and entries in
+// different elements, so both claiming and updating must split it identically.
+export function tableGroups(children) {
+  return children[0]?.tag === 'headers'
+    ? [[children[0]], children.slice(1)]
+    : [[], children]
+}
+
+// Only globally unique IDs can be addressed by URL. An ARIA reference
+// can also name a target in its own keyed row or an enclosing row. Build
+// the whole index first so a section can refer to a heading below it.
+export function fragmentIds(nodes, fieldScope, prior) {
+  const targets = new Map(), owners = new WeakMap(), sources = []
+  const document = { names:new Map(), path:[] }
+  const path = []
+  function register(map,id,node) {
+    map.set(id,map.has(id) ? null : node)
+  }
+  function visit(children,parent) {
+    for (const [i,node] of children.entries()) {
+      if (typeof node === 'string') continue
+      path.push(nodeKey(node,i))
+      const scope = node.attrs?.key === undefined ? parent : {parent,names:new Map(),path:path.slice()}
       const id = node.attrs?.id
-      if (id && !/[\t\n\f\r ]/.test(id)) {
-        if (seen.has(id)) unique.delete(id)
-        else unique.add(id)
-        seen.add(id)
+      if (typeof id === 'string' && id && !/[\t\n\f\r ]/.test(id)) {
+        register(targets,id,node)
+        register(scope.names,id,node)
+        owners.set(node,scope)
       }
-      visit(node.children ?? node.content ?? [])
+      if (node.aria) {
+        owners.set(node,scope)
+        sources.push(node)
+      }
+      visit(node.children ?? node.content ?? [],scope)
+      path.pop()
     }
   }
-  visit(nodes)
-  return unique
+  visit(nodes,document)
+  function resolve(node,name) {
+    const owner = owners.get(node)
+    for (let scope=owner; scope; scope=scope.parent) {
+      if (scope.names.has(name)) return scope.names.get(name)
+    }
+    // Never borrow a sibling's label when a row hides its own.
+    return owner === document ? targets.get(name) : null
+  }
+
+  // Match prerender/ids.rs on the initial frame. Thereafter retain only
+  // the current frame's keyed paths so reordering keeps IDs stable.
+  const generated = new WeakMap(), names = new Map()
+  let serial = prior?.serial ?? 0
+  const prefix = 'jot-ref-' + (fieldScope ? fieldScope + '-' : '')
+  const tokens = value => typeof value === 'string' ? value.split(/[\t\n\f\r ]+/) : []
+  for (const source of sources) {
+    for (const attr of ['controls','labelledby','describedby']) {
+      for (const name of tokens(source.aria[attr])) {
+        if (targets.get(name) !== null) continue
+        const target = resolve(source,name)
+        if (!target || generated.has(target)) continue
+        const key = JSON.stringify([owners.get(target).path,name])
+        let id = prior?.names.get(key)
+        while (!id || targets.has(id)) id = prefix + ++serial
+        generated.set(target,id)
+        names.set(key,id)
+      }
+    }
+  }
+  function id(node) {
+    const name = node?.attrs?.id
+    return name && targets.get(name) === node ? name : generated.get(node)
+  }
+  return {
+    serial, names, id,
+    has: name => Boolean(targets.get(name)),
+    references(node,value,prefix='') {
+      return tokens(value).map(name=>id(resolve(node,name))).filter(Boolean).map(name=>prefix+name).join(' ') || null
+    }
+  }
 }
 
 export function dialogLink(nodes) {
@@ -54,17 +131,16 @@ export function matchInitial(root, initial, tagFor, parts, images) {
   if (!initial?.ok || view?.jotl !== '0.6' || !Array.isArray(view.children)) {
     throw new Error('The model did not return an initial Jot 0.6 view.')
   }
-  const ids = fragmentIds(view.children)
   function check(matches, where) {
     if (!matches) throw new HydrationMismatch(where)
   }
   function attribute(el, name, expected, path) {
     check(el.getAttribute(name) === (expected == null ? null : String(expected)), path + ' ' + name)
   }
-  function walk(parent, children, blocked, path, form = false) {
+  function walk(parent, children, blocked, path, tail = null, offset = 0) {
     const nodes = htmlChildren(children)
-    check(parent.childNodes.length === nodes.length + Number(form), path + ' children')
-    if (form) {
+    check(parent.childNodes.length === nodes.length + Number(tail !== null), path + ' children')
+    if (tail === 'form') {
       const hint = parent.lastChild
       check(hint.localName === 'small' && hint.hasAttribute('data-jot-waiting') &&
         hint.getAttribute('role') === 'status' && !hint.children.length, path + ' waiting')
@@ -72,9 +148,10 @@ export function matchInitial(root, initial, tagFor, parts, images) {
       metadata.set(hint, {auxiliary:true})
     }
     const keys = new Set()
+    const names = fieldNames(nodes)
     nodes.forEach((node, i) => {
       const el = parent.childNodes[i]
-      const here = path + '/' + i
+      const here = path + '/' + (i + offset)
       if (typeof node === 'string') {
         check(el.nodeType === 3 && el.data === node, here + ' text')
         metadata.set(el, { key:nodeKey(node,i) })
@@ -82,16 +159,17 @@ export function matchInitial(root, initial, tagFor, parts, images) {
       }
       const a = node.attrs ?? {}
       const disabled = blocked || Boolean(a.disabled)
-      const key = nodeKey(node,i)
+      const key = nodeKey(node,i,names)
       check(!keys.has(key), here + ' duplicate key')
       keys.add(key)
-      check(el.namespaceURI === 'http://www.w3.org/1999/xhtml' && el.localName === tagFor(node), here)
+      check(el.namespaceURI === 'http://www.w3.org/1999/xhtml' && el.localName === tagFor(node, parent), here)
+      if (el.localName === 'th') attribute(el, 'scope', 'col', here)
       attribute(el, 'data-jot', node.tag, here)
       attribute(el, 'data-variant', node.variant, here)
       attribute(el, 'data-id', a.id, here)
       attribute(el, 'data-part', a.part, here)
       attribute(el, 'data-jot-key', JSON.stringify(a.key), here)
-      attribute(el, 'id', ids.has(a.id) ? a.id : null, here)
+      attribute(el, 'id', ids.id(node), here)
       if (node.tag === 'link') {
         attribute(el, 'href', disabled ? null : a.url, here)
         for (const key of ['gallery','photo']) {
@@ -120,7 +198,20 @@ export function matchInitial(root, initial, tagFor, parts, images) {
       }
       if (node.tag === 'form') {
         check(el.getAttribute('method') === 'dialog' && !el.hasAttribute('action') && el.noValidate, here + ' form')
-        return walk(el, content, disabled, here, true)
+        return walk(el, content, disabled, here, 'form')
+      }
+      if (node.tag === 'table') {
+        const [headers, rows] = tableGroups(content)
+        const body = el.lastChild
+        check(body?.localName === 'tbody', here + ' tbody')
+        metadata.set(body, {auxiliary:true})
+        walk(el, headers, disabled, here, 'tbody')
+        // Keep diagnostic paths relative to the original model, without wrappers.
+        return walk(body, rows, disabled, here, null, headers.length)
+      }
+      if (node.tag === 'headers') {
+        check(el.childNodes.length === 1 && el.firstChild.localName === 'tr', here + ' header row')
+        return walk(el.firstChild, content, disabled, here)
       }
       // A host can claim one exact element in an otherwise empty named part.
       // Never infer ownership from a data attribute supplied by the document.
@@ -167,6 +258,7 @@ export function matchInitial(root, initial, tagFor, parts, images) {
     screen.dataset.jotHydrate === '1', 'screen')
   check(error.localName === 'div' && error.classList.contains('jot-error') &&
     error.getAttribute('role') === 'alert' && !error.childNodes.length, 'error')
+  const ids = fragmentIds(view.children,fieldScope)
   walk(screen, view.children, false, 'screen')
   return { initial, metadata, screen, error, drafts, waiting, images }
 }

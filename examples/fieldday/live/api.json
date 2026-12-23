@@ -1,0 +1,22 @@
+{
+  "module": "app/api",
+  "service": "api",
+  "lifetime": "session",
+  "types": {
+    "ApiError": {"code":"String","message":"String"},
+    "Session": {
+      "id":"Int","title":"String","kind":"String","time":"String","place":"String",
+      "seats":"Int","open":"Bool","detail":"String","version":"Int","taken":"Int","arrived":"Int"
+    },
+    "Ticket": {"id":"Int","session":"Int","name":"String","email":"String","inside":"Bool","mine":"Bool"},
+    "Board": {"id":"String","name":"String","organizer":"Bool","events":"Session[]","tickets":"Ticket[]"},
+    "Command": {
+      "kind":"String","id":"Int","version":"Int","name":"String","email":"String",
+      "title":"String","place":"String","time":"String","category":"String","seats":"Int","detail":"String"
+    }
+  },
+  "operations": {
+    "snapshot": {"effect":"read","params":[],"async":true,"returns":"Result<Board, ApiError>"},
+    "commit": {"effect":"write","params":["Command"],"async":true,"returns":"Result<Board, ApiError>"}
+  }
+}

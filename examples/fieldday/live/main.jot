@@ -1,0 +1,557 @@
+>> meta [title="Common Ground · Fieldday" lang="en" description="Explore a one-day festival in Portland, reserve a place and check in at the door."]
+
+>> props [from="./helpers.jots" type="Connection"]
+
+>> script:
+  import { wire } from "jot/wire"
+  import { live } from "./live.jots"
+  import { Session, Ticket, Command, ApiError } from "app/api"
+  import { Draft, Edit, slot, pass, filled, sizes, blank, formFor, compare, asEdit, mark } from "./helpers.jots"
+
+  state busy = false
+  state version = 0
+  state problem = ""
+  state reason = ""
+  derive connected = wire.connected(live.board)
+  derive connection = wire.status(live.board)
+  derive syncError = wire.error(live.board) ?? ""
+  derive pendingCount = wire.pendingCount(live.board)
+  derive waiting = saved.filter(d => wire.pending(live.board, d.id)).map(d => d.id)
+  derive blocked = saved.filter(d => wire.blocked(live.board, d.id)).map(d => d.id)
+  derive verifying = saved.filter(d => wire.confirming(live.board, d.id)).map(d => d.id)
+  derive events = live.board.events
+  derive tickets = live.board.tickets
+  derive organizer = live.board.organizer
+  state page = "Program"
+  state editorFrom = "Desk"
+  derive route = if page == "Create" { editorFrom + "/Create" } else { page }
+  state genre = "All"
+  state active = 0
+  state desk = 1
+  state query = ""
+  state notice = ""
+  state pendingCancel = 0
+  state registrant = ""
+  state address = ""
+  state drafts: Draft[] = []
+  state editing = 0
+  state base: Edit = blank
+  state comparing = 0
+  state useShared: String[] = []
+  state useLocal: String[] = []
+  state title = ""
+  state venue = ""
+  state hour = "3:00 PM"
+  state category = "Workshop"
+  state seats = 12
+  state description = ""
+
+  let genres = ["All", "Outdoors", "Workshop", "Music"]
+  let hours = ["8:00 AM", "9:00 AM", "10:00 AM", "11:00 AM", "12:00 PM", "1:00 PM", "2:00 PM", "3:00 PM", "4:00 PM", "5:00 PM", "6:30 PM", "7:00 PM", "8:00 PM"]
+  let none: String[] = []
+  let noEvents: Session[] = []
+  derive scheduled = hours.reduce((list, time) => events.filter(s => s.time == time).reduce((out, item) => out.append(item), list), noEvents)
+  derive slots = scheduled.map(s => slot(s))
+  derive agenda = slots.filter(s => genre == "All" || s.sessionInfo.kind == genre)
+  derive editor = asEdit(editing, version, title, venue, hour, category, seats, description)
+  derive checkpoint = mark(base, editor)
+  derive alreadySaved = received != null && (received?.local ?? blank) == editor
+  derive availableOffline = cached.filter(s => !saved.some(row => row.id == s.id))
+  derive queued = wire.queued(live.board, editing)
+  derive confirming = wire.confirming(live.board, editing)
+  derive stopReason = wire.error(live.board, editing) ?? ""
+  derive locked = busy || alreadySaved || queued
+  derive incomplete = title.trim() == "" || venue.trim() == "" || description.trim() == ""
+  derive conflicts = events.filter(s => !queued && !alreadySaved && s.id == editing && s.version != version)
+  derive newest = conflicts.map(s => formFor(s)).get(0) ?? blank
+  %% Compare the same trimmed fields as the outbox. A new version expires every choice.
+  derive review = asEdit(editing, version, title.trim(), venue.trim(), hour, category, seats, description.trim())
+  derive differences = compare(base, review, newest)
+  derive overlaps = wire.conflicts(base, review, newest)
+  derive keep = if comparing == newest.version { useLocal } else { none }
+  derive take = if comparing == newest.version { useShared } else { none }
+  derive resolved = wire.resolve(base, review, newest, keep, take)
+  derive selected = slots.filter(s => s.id == active)
+  derive showIssue = problem != "" && (reason != "sold-out" || selected.some(s => s.left == 0)) && (reason != "paused" || selected.some(s => !s.sessionInfo.open))
+  derive booked = tickets.some(t => t.mine && t.session == active && t.email == address.trim().toLowerCase())
+  derive passes = tickets.filter(t => t.mine).map(t => pass(t, events)).reverse()
+  derive managing = slots.filter(s => s.id == desk)
+  derive term = query.toLowerCase().trim()
+  derive roster = tickets.filter(t => t.session == desk && (t.name + " " + t.email + " FD-" + toString(t.id)).toLowerCase().contains(term))
+  derive present = tickets.filter(t => t.inside).length
+  derive staff = page == "Desk" || page == "Create"
+
+  action go(target: String) {
+    if page == "Reserve" {
+      drafts = drafts.filter(d => d.id != active).append({id:active, name:registrant, email:address})
+      active = 0
+      registrant = ""
+      address = ""
+    }
+    notice = ""
+    problem = ""
+    pendingCancel = 0
+    query = ""
+    page = target
+  }
+  action filterGenre(value: String) { genre = value }
+  action choose(id: Int) {
+    let lastDraft = drafts.filter(d => d.id == id).get(0)
+    active = id
+    registrant = lastDraft?.name ?? ""
+    address = lastDraft?.email ?? ""
+    page = "Reserve"
+    notice = ""
+    problem = ""
+  }
+  action clearIssue() { problem = "" }
+  action ask(id: Int) { pendingCancel = id }
+  action manage(id: Int) {
+    desk = id
+    query = ""
+    notice = ""
+    problem = ""
+  }
+  action chooseField(field: String, shared: Bool, latest: Int) {
+    if comparing != latest {
+      useShared = []
+      useLocal = []
+      comparing = latest
+    }
+    useShared = useShared.filter(k => k != field)
+    useLocal = useLocal.filter(k => k != field)
+    if shared { useShared = useShared.append(field) }
+    else { useLocal = useLocal.append(field) }
+  }
+  action resetReview() {
+    comparing = 0
+    useLocal = []
+    useShared = []
+    problem = ""
+    wire.draft(live.board, checkpoint)
+  }
+  action editSession(original: Edit, resume: Bool) {
+    if page != "Create" { editorFrom = page }
+    let draftRow = saved.filter(d => d.id == original.id && resume).get(0)
+    let s = draftRow?.local ?? original
+    base = draftRow?.base ?? original
+    editing = s.id
+    version = s.version
+    title = s.title
+    hour = s.time
+    venue = s.place
+    seats = s.seats
+    category = s.kind
+    description = s.detail
+    desk = if s.id == 0 { 1 } else { s.id }
+    comparing = 0
+    useShared = []
+    useLocal = []
+    problem = ""
+    page = "Create"
+    wire.draft(live.board, checkpoint)
+  }
+  action merge(latest: Edit, resolution: Edit?) {
+    if resolution == null { return }
+    let combined = resolution ?? latest
+    base = latest
+    version = latest.version
+    title = combined.title
+    hour = combined.time
+    venue = combined.place
+    seats = combined.seats
+    category = combined.kind
+    description = combined.detail
+    comparing = 0
+    useShared = []
+    useLocal = []
+    problem = ""
+    wire.draft(live.board, checkpoint)
+  }
+  %% Only this explicit button authorizes automatic delivery by the host.
+  action saveOffline() {
+    problem = ""
+    wire.enqueue(live.board, checkpoint)
+  }
+  action discardSession(id: Int) {
+    page = "Desk"
+    problem = ""
+    notice = ""
+    wire.discard(live.board, id)
+  }
+  action leaveEditor(target: String) {
+    wire.leave(live.board)
+    page = target
+    notice = if alreadySaved { "Session saved." }
+      else if queued { "Saved offline. Sync starts when you reconnect." }
+      else if editor == base { "" }
+      else if durable { "Your draft is saved on this device." }
+      else { "Storage unavailable. Keep this tab open to retain your draft." }
+    problem = ""
+  }
+  %% Submit a command, never a client-computed count, role or owner.
+  async action change(kind: String, id: Int, expected: Int) {
+    if busy || !connected { return }
+    let publishing = kind == "create" || kind == "edit"
+    if publishing && (queued || alreadySaved || editor == base) { return }
+    let request: Command = {
+      kind, id, version:expected,
+      name:if kind == "book" { registrant.trim() } else { "" },
+      email:if kind == "book" { address.trim().toLowerCase() } else { "" },
+      title:if publishing { title.trim() } else { "" },
+      place:if publishing { venue.trim() } else { "" },
+      time:if publishing { hour } else { "" },
+      category:if publishing { category } else { "" },
+      seats:if publishing { seats } else { 0 },
+      detail:if publishing { description.trim() } else { "" }
+    }
+    busy = true
+    notice = ""
+    problem = ""
+    let board = await live.send(request) catch err {
+      problem = err.message
+      reason = err.code
+      busy = false
+      return
+    }
+    busy = false
+    if kind == "book" {
+      drafts = drafts.filter(d => d.id != id)
+      notice = "Your seat is reserved."
+      page = "Tickets"
+      pendingCancel = 0
+      registrant = ""
+      address = ""
+      active = 0
+    } else if kind == "cancel" {
+      pendingCancel = 0
+      notice = "Ticket FD-" + toString(id) + " cancelled."
+    } else if publishing {
+      desk = if id == 0 { board.events.reduce((max, s) => if s.id > max { s.id } else { max }, 0) } else { id }
+      query = ""
+      genre = "All"
+      notice = if id == 0 { "Session added to the program." } else { "Session updated." }
+      page = "Desk"
+    } else if kind == "open" || kind == "pause" {
+      notice = if kind == "open" { "Reservations reopened." } else { "Reservations paused. Existing tickets still work." }
+    } else {
+      notice = "FD-" + toString(id) + if kind == "checkin" { " checked in." } else { " check-in reversed." }
+    }
+  }
+<< script
+
+>> style [from="./app.joss"]
+>> document:
+  ~> if (&page == "Create"):
+    > header [part="mast"]:
+      > button.ghost [part="brand" disabled=&busy on.press=@leaveEditor("Program")]: Fieldday <
+      > button.ghost [part="draftBack" disabled=&busy on.press=@leaveEditor(&editorFrom)]: {if &editorFrom == "Program" { "Back to program" } else { "Back to organizer" }} <
+    < header
+    > main [key=&route]:
+      > form [part="createForm" on.submit=@change({if &editing == 0 { "create" } else { "edit" }}, &editing, &version) class="panel"]:
+        > heading.1: {if &editing == 0 { "New session" } else { "Edit session" }} <
+        > text [class="secondary"]: Common Ground · Saturday, July 17 <
+        ~> if (&syncError != ""):
+          > text [part="syncError" aria.live=assertive]: &syncError <
+        <~
+        ~> if (&alreadySaved):
+          > text [part="applied" aria.live=polite]: The server confirmed your change. Reopen the session to see its latest details. <
+        ~> else if (&queued):
+          > text [part="queued" aria.live=polite]: {if &connected { "Syncing your saved changes…" } else { "Saved offline · Sync starts automatically when you reconnect." }} <
+        ~> else if (&confirming && !&busy):
+          > text [part="confirming" aria.live=polite]: Waiting for save confirmation. Your draft is still here. <
+        ~> else if (&stopReason != ""):
+          > text [part="stopped" aria.live=assertive]: &stopReason <
+        ~> else if (!&durable):
+          > text [part="volatile" aria.live=assertive]: Draft storage is unavailable. Keep this tab open and copy your edits before reloading. <
+        ~> else if (&connection == "connecting"):
+          > text [part="connecting" aria.live=polite]: Checking the latest program… <
+        ~> else if (!&connected && !&busy):
+          > text [part="offline" aria.live=polite]: Offline · Save offline to sync automatically, or reconnect to review your draft first. <
+        ~> else if (&editor != &base && !&busy):
+          > text [part="localDraft" aria.live=polite]: Draft saved on this device. Changes are not published yet. <
+        <~
+        ~> if (&problem != ""):
+          > text [part="problem" aria.live=assertive]: &problem <
+        <~
+        !> field [on.input=@resetReview disabled=&locked name="title" label="Session title" required maxLength=64 validate=filled bind=&title]
+        !> field [on.input=@resetReview disabled=&locked name="venue" label="Location" required maxLength=60 validate=filled bind=&venue]
+        > flex [dir=col dir^tablet=row part="choices" gap=sm]:
+          !> field [on.change=@resetReview disabled=&locked name="start" label="Start time" type=select options=&hours bind=&hour]
+          !> field [on.change=@resetReview disabled=&locked name="kind" label="Category" type=select options="Workshop|Music|Outdoors" bind=&category]
+          !> field [on.change=@resetReview disabled=&locked name="capacity" label="Capacity" type=select options=&sizes bind=&seats]
+        < flex
+        !> field [on.input=@resetReview disabled=&locked name="description" type=textarea label="Description" rows=3 required maxLength=320 validate=filled bind=&description]
+        ~> boundary:
+          ~> for (&conflicts as $new):
+            > flex [key=$new.id part="conflict" gap=sm]:
+              > heading.2: Review changes <
+              > text [part="reviewSummary" aria.live=polite]: {if &overlaps.length == 0 { "These edits can be combined. Review the changes before applying them." } else if &overlaps.length == 1 { "One field changed on both devices. Choose which value to keep." } else { toString(&overlaps.length) + " fields changed on both devices. Choose a value for each." }} <
+              ~> for (&differences as $diff):
+                > flex [part="difference" key=$diff.id gap=xs]:
+                  > text [class="strong"]: $diff.label <
+                  ~> if ($diff.original == $diff.local):
+                    > text [part="incoming"]: Updated to $diff.shared <
+                  ~> else:
+                    > text [class="secondary"]: Previously $diff.original <
+                    > flex [dir=col dir^tablet=row part="pair" gap=xs]:
+                      > button.ghost [part="mine" aria.pressed={&comparing == $new.version && &useLocal.some(k => k == $diff.id)} on.press=@chooseField($diff.id, false, $new.version)]: My draft · $diff.local <
+                      > button.ghost [part="theirs" aria.pressed={&comparing == $new.version && &useShared.some(k => k == $diff.id)} on.press=@chooseField($diff.id, true, $new.version)]: Published · $diff.shared <
+                    < flex
+                  <~
+                < flex
+              <~
+              > button [part="merge" disabled={!&connected || &resolved == null} on.press=@merge({formFor($new)}, &resolved)]: Apply to draft <
+              > button.ghost [part="latest" disabled={!&connected} on.press=@editSession({formFor($new)}, false)]: Discard draft and load latest <
+            < flex
+          <~
+          > button.primary [disabled={&locked || !&connected || &editor == &base || &conflicts.length > 0} part="publish" on.press=@form.submit]: {if &busy { "Saving…" } else if &editing == 0 { "Add to program" } else { "Save changes" }} <
+        ~> loading:
+          > text [aria.live=polite]: Waiting to check the published version. <
+          > button.primary [part="publish" disabled=true on.press=@form.submit]: {if &editing == 0 { "Add to program" } else { "Save changes" }} <
+        ~> catch (err: ApiError):
+          > text [aria.live=polite]: $err.message <
+        <~
+        ~> if (!&connected && &durable && !&locked && &stopReason == ""):
+          > button.primary [part="saveOffline" disabled={&incomplete || &editor == &base} on.press=@saveOffline]: Save offline <
+        <~
+        ~> if (&alreadySaved || &queued):
+          > button.ghost [part="done" on.press=@leaveEditor("Desk")]: Return to organizer <
+        ~> else:
+          > button.ghost [disabled=&busy part="discard" on.press=@discardSession(&editing)]: Discard draft <
+        <~
+      < form
+    < main
+  ~> else:
+    ~> if (&syncError != ""):
+      > text [part="syncError" aria.live=assertive]: &syncError <
+    <~
+    ~> if (&page == "Program" || &page == "Desk"):
+      ~> if (&pendingCount > 0):
+        > text [part="pendingSummary" aria.live=polite]: {toString(&pendingCount) + if &pendingCount == 1 { " pending change" } else { " pending changes" }} <
+      <~
+      ~> for (&saved as $d):
+        > flex [key={"draft/" + toString($d.id)} part="resumeRow" align=center dir=row wrap gap=sm]:
+          > text: {if &blocked.some(key => key == $d.id) { "Review changes" } else if &verifying.some(key => key == $d.id) { "Awaiting confirmation" } else if &waiting.some(key => key == $d.id) { "Waiting to sync" } else if &durable { "Draft on this device" } else { "Draft in this tab" }} · {if $d.local.title == "" { "New session" } else { $d.local.title }} <
+          > button [part="resume" on.press=@editSession($d.base, true)]: Resume draft <
+        < flex
+      <~
+    <~
+    ~> boundary:
+      > header [part="mast"]:
+        > button.ghost [disabled=&busy part="brand" aria.label="Fieldday program" on.press=@go("Program")]: Fieldday <
+        > nav [aria.label="Festival"]:
+          > button.ghost [disabled=&busy part="program" aria.pressed={&page == "Program" || &page == "Reserve"} on.press=@go("Program")]: Program <
+          ~> if (!&organizer):
+            > button.ghost [disabled=&busy part="tickets" aria.pressed={&page == "Tickets"} on.press=@go("Tickets")]: My tickets /> span: &passes.length </ <
+          <~
+        < nav
+        ~> if (&organizer):
+          > button.ghost [disabled=&busy part="organize" aria.pressed=&staff on.press=@go("Desk")]: Organizer <
+        <~
+      < header
+      > main [key=&route]:
+        ~> if (&showIssue):
+          > text [part="problem" aria.live=assertive]: &problem <
+        <~
+        ~> if (&page == "Program"):
+          > section [part="poster"]:
+            > text [part="eyebrow"]: PORTLAND, OR   ·   JULY 17, 2027 <
+            > heading.1: Common Ground <
+            > text [part="intro"]: A day of music, art and discovery along the Willamette River. <
+            > flex [part="facts" dir=row wrap gap=md]:
+              > text [part="date"]: Sat, July 17 <
+              > text [part="location"]: Eastbank Park <
+              > text [part="cost"]: Free entry <
+            < flex
+          < section
+          > flex [part="bar" dir=row justify=between align=center wrap gap=sm]:
+            > heading.2: Festival program <
+            > flex [part="filters" dir=row gap=xs wrap aria.role=group aria.label="Filter sessions"]:
+              ~> for (&genres as $g):
+                > button.ghost [disabled=&busy part="genre" size=sm key=$g aria.pressed={&genre == $g} on.press=@filterGenre($g)]: $g <
+              <~
+            < flex
+          < flex
+          > section [part="agenda"]:
+            ~> for (&agenda as $s):
+              > article [part="session" key=$s.id]:
+                ~> if ($s.sessionInfo.kind == "Outdoors"):
+                  > text [part="walk"]: $s.sessionInfo.time <
+                ~> else if ($s.sessionInfo.kind == "Music"):
+                  > text [part="sound"]: $s.sessionInfo.time <
+                ~> else:
+                  > text [part="print"]: $s.sessionInfo.time <
+                <~
+                > flex [class="stack" part="info"]:
+                  > text [part="kind"]: $s.sessionInfo.kind <
+                  > heading.3: $s.sessionInfo.title <
+                  > text [part="venue" class="secondary"]: $s.sessionInfo.place <
+                < flex
+                > flex [part="availability" gap=sm align=center]:
+                  > text [part="spots"]: {if !$s.sessionInfo.open { "On hold" } else if $s.left == 0 { "Sold out" } else if $s.left == 1 { "1 spot left" } else { toString($s.left) + " spots left" }} <
+                  ~> if (!&organizer):
+                    > button.primary [part="reserve" disabled={!$s.sessionInfo.open || $s.left == 0} aria.label={"Reserve " + $s.sessionInfo.title} on.press=@choose($s.id)]: Reserve <
+                  <~
+                < flex
+              < article
+            <~
+          < section
+        ~> else if (&page == "Reserve"):
+          > button.ghost [disabled=&busy part="back" on.press=@go("Program")]: All sessions <
+          ~> for (&selected as $s):
+            > section [part="booking" key=$s.id]:
+              > article [part="about" class="panel"]:
+                ~> if ($s.sessionInfo.kind == "Outdoors"):
+                  > text [part="walk"]: $s.sessionInfo.kind <
+                ~> else if ($s.sessionInfo.kind == "Music"):
+                  > text [part="sound"]: $s.sessionInfo.kind <
+                ~> else:
+                  > text [part="print"]: $s.sessionInfo.kind <
+                <~
+                > heading.1: $s.sessionInfo.title <
+                > text [part="date"]: July 17 · $s.sessionInfo.time <
+                > text [part="venue"]: $s.sessionInfo.place <
+                > text [part="description"]: $s.sessionInfo.detail <
+              < article
+              > form [part="bookingForm" class="panel" on.submit=@change("book", &active, 0)]:
+                > heading.2: Reserve a seat <
+                > text [class="secondary"]: One free ticket per email for this session. <
+                !> field [disabled=&busy name="registrant" label="Full name" required validate=filled maxLength=80 bind=&registrant]
+                !> field [disabled=&busy name="email" label="Email" type=email required maxLength=200 bind=&address on.input=@clearIssue]
+                ~> if (!$s.sessionInfo.open || $s.left == 0):
+                  > text [part="unavailable" aria.live=polite]: {if !$s.sessionInfo.open { "Reservations are paused. Your draft is still here." } else { "Sold out. Keep this form open in case a seat becomes available." }} <
+                <~
+                ~> if (&booked):
+                  > text [part="booked" aria.live=polite]: This reservation is in My tickets. You can enter a different email to book for another guest. <
+                <~
+                > button.primary [part="confirm" disabled={&busy || !&connected || &booked || !$s.sessionInfo.open || $s.left == 0} on.press=@form.submit]: {if &busy { "Reserving…" } else { "Confirm reservation" }} <
+                > text [class="secondary"]: Use sample details. The organizer can see your name and email. <
+              < form
+            < section
+          <~
+        ~> else if (&page == "Tickets"):
+          > heading.1: My tickets <
+          > text [part="message" aria.live=polite]: &notice <
+          ~> if (&passes.length == 0):
+            > section [part="empty" class="panel"]:
+              > heading.2: No tickets yet <
+              > text: Choose a session to reserve your first seat. <
+              > button.primary [disabled=&busy on.press=@go("Program")]: Browse program <
+            < section
+          ~> else:
+            ~> for (&passes as $p):
+              > article [part="pass" class="panel" key=$p.id]:
+                > flex [gap=xs part="info"]:
+                  > text [part="number"]: FD-$p.id <
+                  > heading.2: $p.sessionInfo.title <
+                  > text [class="secondary"]: July 17 · $p.sessionInfo.time · $p.sessionInfo.place <
+                  > text [class="strong"]: $p.seat.name <
+                  > text [class="secondary"]: $p.seat.email <
+                < flex
+                > flex [part="ticketAction" gap=sm]:
+                  ~> if ($p.seat.inside):
+                    > text [part="badge"]: Checked in <
+                  ~> else if (&pendingCancel == $p.id):
+                    > text [class="strong"]: Release this seat? <
+                    > button [disabled=&busy part="keep" on.press=@ask(0)]: Keep ticket <
+                    > button [disabled={&busy || !&connected} part="release" on.press=@change("cancel", $p.id, 0)]: Yes, cancel ticket <
+                  ~> else:
+                    > text [part="badge"]: Reserved <
+                    > button.ghost [disabled=&busy part="ask" on.press=@ask($p.id)]: Cancel ticket <
+                  <~
+                < flex
+              < article
+            <~
+          <~
+        ~> else:
+          > flex [dir=row justify=between gap=sm align=center wrap part="toolbar"]:
+            > heading.1: Organizer <
+            > button.primary [disabled=&busy part="create" on.press=@editSession(&blank, true)]: Add session <
+          < flex
+          > text [part="stats"]: &events.length sessions · &tickets.length reservations · &present checked in <
+          > text [part="message" aria.live=polite]: &notice <
+          > section [part="overview" class="panel"]:
+            > heading.2: Session overview <
+            > table [aria.label="Registration and attendance"]:
+              > headers:
+                - Session
+                - Booked
+                - Arrived
+                - Status
+              < headers
+              ~> for (&slots as $s):
+                > entry [key=$s.id]:
+                  - $s.sessionInfo.title
+                  - $s.taken / $s.sessionInfo.seats
+                  - $s.arrived
+                  - {if !$s.sessionInfo.open { "Paused" } else if $s.left == 0 { "Full" } else { "Open" }}
+                < entry
+              <~
+            < table
+          < section
+          > section [part="desk" class="panel"]:
+            > heading.2: Guest check-in <
+            > flex [part="sessionPicker" dir=row wrap gap=xs aria.role=group aria.label="Select session"]:
+              ~> for (&scheduled as $s):
+                > button.ghost [disabled=&busy key=$s.id part="pick" size=sm on.press=@manage($s.id) aria.pressed={&desk == $s.id}]: $s.title <
+              <~
+            < flex
+            ~> for (&managing as $s):
+              > flex [dir=row justify=between align=center gap=sm wrap part="gate" key=$s.id]:
+                > text [class="secondary"]: $s.arrived of $s.taken checked in · {if $s.left == 1 { "1 seat available" } else { toString($s.left) + " seats available" }} <
+                > button.ghost [disabled=&busy part="editSession" on.press=@editSession({formFor($s.sessionInfo)}, true)]: Edit session <
+                > button.ghost [disabled={&busy || !&connected} part="doors" on.press=@change({if $s.sessionInfo.open { "pause" } else { "open" }}, $s.id, $s.sessionInfo.version)]: {if $s.sessionInfo.open { "Pause reservations" } else { "Reopen reservations" }} <
+              < flex
+            <~
+            !> field [disabled=&busy name="search" part="search" label="Find a guest" placeholder="Name, email or ticket number" bind=&query]
+            ~> if (&roster.length == 0):
+              > text [part="emptyRoster"]: {if &term == "" { "No reservations for this session yet." } else { "No matching guests. Try a different search." }} <
+            <~
+            ~> for (&roster as $t):
+              > flex [dir=row gap=md align=center part="guest" key=$t.id]:
+                > text [part="number"]: FD-$t.id <
+                > flex [grow=1 gap=xs]:
+                  > text [class="strong"]: $t.name <
+                  > text [class="secondary"]: $t.email <
+                < flex
+                ~> if ($t.inside):
+                  > text [part="badge"]: Checked in <
+                  > button.ghost [disabled={&busy || !&connected} part="undo" size=sm aria.label={"Undo check-in FD-" + toString($t.id)} on.press=@change("undo", $t.id, 0)]: Undo <
+                ~> else:
+                  > button [disabled={&busy || !&connected} part="checkin" size=sm aria.label={"Check in FD-" + toString($t.id)} on.press=@change("checkin", $t.id, 0)]: Check in <
+                <~
+              < flex
+            <~
+          < section
+        <~
+      < main
+      > footer [part="foot"]:
+        > text [class="secondary"]: Fieldday · Shared demo <
+        > text [class="secondary"]: Sample data is shared on this server. <
+      < footer
+    ~> loading:
+      ~> if (!&connected && &cached.length > 0):
+        > main [part="deviceProgram"]:
+          > heading.1: Offline program <
+          > text [class="secondary"]: Last saved on this device. Reconnect for current details and check-in. <
+          ~> for (&availableOffline as $s):
+            > flex [key=$s.id part="resumeRow" align=center dir=row wrap gap=sm]:
+              > flex [gap=xs]:
+                > heading.2: $s.title <
+                > text [class="secondary"]: $s.time · $s.place <
+              < flex
+              > button [part="editCached" on.press=@editSession($s, true)]: Edit session <
+            < flex
+          <~
+          > button.primary [part="newCached" on.press=@editSession(&blank, true)]: Add session <
+        < main
+      ~> else:
+        > text [aria.live=polite]: Loading the festival program… <
+      <~
+    ~> catch (err: ApiError):
+      > text [aria.live=polite]: $err.message <
+      > button [on.press=@resource.retry]: Try again <
+    <~
+  <~
+<< document

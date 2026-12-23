@@ -15,5 +15,5 @@
 >> document:
   > heading.1: Hello, &name <
   !> field [label="Your name" bind=&draft]
-  > button.primary [on.press=@save]: Save <
+  > button.primary [part="save" on.press=@save]: Save <
 << document

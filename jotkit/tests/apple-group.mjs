@@ -12,18 +12,21 @@ const units = ['JotModel', 'JotField', 'JotView', 'JotControls', 'JotCarousel', 
   .map(name => join(root, 'apple', name + '.swift'))
 const header = join(root, 'host', 'jotkit.h')
 
+function check(folder, test, archive) {
+  const triple = (process.arch === 'arm64' ? 'arm64' : 'x86_64') + '-apple-macosx14.0'
+  const file = join(folder, test)
+  execFileSync('xcrun', [
+    'swiftc', '-target', triple, '-swift-version', '6', '-warnings-as-errors', '-parse-as-library',
+    '-import-objc-header', header, ...(test === 'appleGroupWindow' ? units : [units[0]]),
+    join(root, 'tests', test + '.swift'), archive, '-o', file,
+  ], { stdio: 'inherit' })
+  execFileSync(file, [], { stdio: 'inherit' })
+}
+
 export function checkAccount(folder, window = true) {
   const archive = buildArchive()
-  const triple = (process.arch === 'arm64' ? 'arm64' : 'x86_64') + '-apple-macosx14.0'
-  for (const test of window ? ['appleGroup', 'appleGroupWindow'] : ['appleGroup']) {
-    const file = join(folder, test)
-    execFileSync('xcrun', [
-      'swiftc', '-target', triple, '-swift-version', '6', '-warnings-as-errors', '-parse-as-library',
-      '-import-objc-header', header, ...(test === 'appleGroup' ? [units[0]] : units),
-      join(root, 'tests', test + '.swift'), archive, '-o', file,
-    ], { stdio: 'inherit' })
-    execFileSync(file, [], { stdio: 'inherit' })
-  }
+  check(folder, 'appleGroup', archive)
+  if (window) check(folder, 'appleGroupWindow', archive)
 }
 
 function generateProject(folder) {
@@ -42,12 +45,18 @@ function generateProject(folder) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.platform !== 'darwin') throw new Error('These tests require macOS with Xcode and Swift 6.')
   const simulator = process.argv[2] === '--simulator-project'
-  if (process.argv.length !== (simulator ? 3 : 2)) throw new Error('Use apple-group.mjs [--simulator-project].')
+  const headless = process.argv[2] === '--headless'
+  if (process.argv.length !== (simulator || headless ? 3 : 2)) {
+    throw new Error('Use apple-group.mjs [--simulator-project | --headless].')
+  }
   mkdirSync(join(root, 'build'), { recursive: true })
   const folder = mkdtempSync(join(root, 'build', simulator ? 'account-ios-' : 'account-mac-'))
   if (simulator) generateProject(folder)
   else {
-    try { checkAccount(folder) }
+    try {
+      checkAccount(folder, !headless)
+      if (headless) check(folder, 'appleObservations', buildArchive(undefined, false, {observe:true}))
+    }
     finally { rmSync(folder, { recursive: true, force: true }) }
   }
 }

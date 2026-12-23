@@ -11,7 +11,7 @@ import { runDev } from './cli/dev'
 import { runFormat } from './cli/format'
 import { runMigration } from './cli/migrate'
 import { readDataFile } from './cli/v05'
-import { compileProjectFile, resolveProject, ProjectError } from './project'
+import { checkProjectFile, compileProjectFile, resolveProject, ProjectError } from './project'
 import { formatDiagnostic } from './v05/diagnostics'
 import { irToDart } from './v05/dart'
 
@@ -19,13 +19,14 @@ function printHelp(): void {
   console.log(`Jot 0.6 preview · jotlang
 
 Usage:
-  jotlang new <directory> [--example <name>]   Start a local Jot project
-  jotlang new --list                           List runnable examples
+  jotlang init <directory> [--template app|components|blank | --example <name>]
+                                             Start a local Jot project
+  jotlang init --list                         List runnable examples
   jotlang dev <input.jot> [--port <n>] [--offline]   Live local preview
   jotlang doctor [--json]                      Check installed Rust support
   jotlang compile <input.jot> [options]
   jotlang build <input.jot> [--target native|library|static|wasm|web|rust|all|ios|ios-sim|android|mac-app|ios-sim-app]
-                         [--out-dir <path>] [--arch <cpu>] [--app-name <name>] [--release] [--offline] [--persist]
+                         [--out-dir <path>] [--arch <cpu>] [--app-name <name>] [--release] [--offline] [--persist] [--skeletons]
   jotlang check <input.jot> [--data <file.json|file.jd> | --template] [--json]
   jotlang migrate [path] --from 0.5 --to 0.6 [--remote] [--write] [--json]
   jotlang fmt <input.jot> [--edition 0.6] [--check | --write]
@@ -68,6 +69,7 @@ dev options:
   --port <n>            Loopback port (default 3848, 0 picks a free port)
   -o, --out-dir <path>  Temporary build location (default build/.dev-<name>)
   --offline             Use installed Rust dependencies
+  --skeletons           Preview automatic loading layouts inside local resource boundaries
 
 serve options:
   --host <addr>         Bind address (default: 127.0.0.1)
@@ -101,7 +103,7 @@ function main(): void {
   }
 
   const command = argv[0]
-  if (command === 'new') {
+  if (command === 'init') {
     createProject(argv.slice(1))
     return
   }
@@ -153,17 +155,17 @@ function main(): void {
   if (command !== 'compile' && (values.target || values.output)) throw new Error('--target and --output apply to compile.')
   if (command !== 'check' && (values.json || template)) throw new Error('--template and --json apply to check.')
   if (template && profile && profile !== 'template') throw new Error('--template conflicts with the selected profile.')
-  const data = values.data === undefined ? undefined : readDataFile(values.data)
-
-  const settings = { edition, profile, strict, template, data, targetIR: version } as const
+  const overrides = { edition, profile, strict, template, targetIR: version } as const
   if (command === 'check') {
-    const result = compileProjectFile(path, { ...settings, check: true })
+    const result = checkProjectFile(path, { ...overrides, dataFile: values.data })
     if (values.json) process.stdout.write(JSON.stringify(result.diagnostics, null, 2) + '\n')
     else if (result.diagnostics.length === 0) console.log(`${path}: no problems`)
     else for (const d of result.diagnostics) console.error(formatDiagnostic(d, path))
     if (result.diagnostics.some(d => d.severity === 'error')) process.exitCode = 1
     return
   }
+  const data = values.data === undefined ? undefined : readDataFile(values.data)
+  const settings = { ...overrides, data }
   const project = resolveProject(path, settings)
   if (command === 'info') {
     process.stdout.write(JSON.stringify(project, null, 2) + '\n')

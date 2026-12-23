@@ -33,6 +33,33 @@ describe('form participation', () => {
     expect(result.ir?.children[0]?.children?.slice(0, 2).map(n => n.attrs?.value)).toEqual(['Ada', 'Ben'])
   })
 
+  it('validates computed collection names before and after removing the last guest', () => {
+    const editor = compileTemplate(guests.replace('"guests[]"', '&fieldName'), options)
+    const people = [{ id: 1, name: 'Ada' }]
+    const render = (fieldName: string, rows: typeof people, locked = false) =>
+      editor.render({ editing: true, guests: rows, fieldName, locked })
+    expect(editor.diagnostics).toEqual([])
+    for (const rows of [people, [], people]) {
+      for (const name of ['[]', 'attendees[][]', ' x[]']) {
+        const result = render(name, rows)
+        expect(result.ir).toBeNull()
+        expect(result.diagnostics).toMatchObject([{ code: 'invalid-field-name', line: 5 }])
+      }
+      expect(render('attendees[]', rows).ir?.children[0]?.attrs?.collections).toEqual(['attendees'])
+      const locked = render('attendees[]', rows, true)
+      expect(locked.diagnostics).toEqual([])
+      expect(locked.ir?.children[0]?.attrs?.collections).toBeUndefined()
+    }
+    expect(editor.render({ editing: false }).diagnostics).toEqual([])
+  })
+
+  it('does not resolve a row-dependent field name for an empty list', () => {
+    const editor = compileTemplate(guests.replace('"guests[]"', '$guest.fieldName'), options)
+    const empty = editor.render({ editing: true, guests: [] })
+    expect(empty.diagnostics).toEqual([])
+    expect(empty.ir?.children[0]?.attrs?.collections).toBeUndefined()
+  })
+
   it('allows names on distinct forms, on mutually exclusive branches and in collections', () => {
     const valid = `> form:
   ~ if (&active):

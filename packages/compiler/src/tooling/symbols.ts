@@ -149,7 +149,7 @@ function scriptSymbols(result: Outline, src: SourceText, script: { source: strin
     const imports = linker.imports(unit)
     for (const spec of unit.imports) for (const token of spec.names) {
       const external = imports.get(token.name)
-      if (!external || external.kind === 'service') continue
+      if (!external || external.kind === 'service' || external.kind === 'wire') continue
       if (external.kind === 'store') stores.set(token.name, external)
       const item = { ...external.declaration, at: token.at }
       const source = linker.dependencies.find(d => d.file === external.file)?.source

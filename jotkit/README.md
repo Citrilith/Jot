@@ -6,7 +6,7 @@ Each screen owns a Rust model. The same runtime crate builds for native targets 
 
 The [Rust CLI and server](cli/README.md) support single-file previews, server-side
 templates and complete web builds without a Node installation. Run the packaged
-`./jot new hello` and `./jot dev hello/main.jot` to try a project with no other
+`./jot init hello` and `./jot dev hello/main.jot` to try a project with no other
 tools installed. The TypeScript CLI below remains available for features such as
 Apple packaging, migration and legacy editions.
 
@@ -27,7 +27,7 @@ The [Jot website](site/README.md) teaches state, list transformations, form vali
 
 See [Jot controls](../spec/CONTROLS.md) for editable examples, slots, styling hooks, drag and drop, overlays, notifications and navigation.
 
-[Weekend Walks](examples/trails.jot) uses [Joss](../spec/JOTSTYLE.md) to highlight only the featured instance of a shared trail card. Choose a different walk, reopen a persisted build and use Undo. The shared [Jot Style Sheet](examples/trails/guide.joss) and the two component files are in [trails](examples/trails). The native CLI can create them with `./jot new walks --example trails`. Use `./jot dev walks/main.jot --target web` with Cargo and the WebAssembly target for the component build.
+[Weekend Walks](examples/trails.jot) uses [Joss](../spec/JOTSTYLE.md) to highlight only the featured instance of a shared trail card. Choose a different walk, reopen a persisted build and use Undo. The shared [Jot Style Sheet](examples/trails/guide.joss) and the two component files are in [trails](examples/trails). The native CLI can create them with `./jot init walks --example trails`. Use `./jot dev walks/main.jot --target web` with Cargo and the WebAssembly target for the component build.
 
 ## Start a new app
 
@@ -35,12 +35,12 @@ Build the CLI with `npm run build --workspace jotlang`. The command in a checkou
 
 ```sh
 node packages/compiler/dist/jotl.mjs doctor
-node packages/compiler/dist/jotl.mjs new my-app --example registration
+node packages/compiler/dist/jotl.mjs init my-app --example registration
 node packages/compiler/dist/jotl.mjs check my-app/main.jot
 node packages/compiler/dist/jotl.mjs build my-app/main.jot --target web --release
 ```
 
-Open `build/main/index.html`. Use `new --list` for the other starters. A new project has a strict local manifest, one screen, a short guide and a build-directory ignore rule. Existing nonempty directories are protected.
+Open `build/main/index.html`. Use `init --list` for the other starters. A new project has a strict local manifest, one screen, a short guide and a build-directory ignore rule. Existing nonempty directories are protected.
 
 Run `npm run kit:jotkit -- ./build/Jot --vendor` to create a portable kit with the built CLI, runnable examples, versioned fixtures and pinned Cargo sources. Omit `--vendor` to use Cargo's ordinary cache. The kit includes no native binaries. The [quick start](tools/START.md) walks through the browser and native targets. `npm run test:kit` relocates a fresh kit, empties the build cache by using a new temporary directory and compares a native and WebAssembly interaction offline.
 
@@ -53,7 +53,7 @@ The preview serves only its fixed assets, the latest compiled module and build s
 ## Share JotScript code
 
 ```sh
-node packages/compiler/dist/jotl.mjs new shop --example basket
+node packages/compiler/dist/jotl.mjs init shop --example basket
 node packages/compiler/dist/jotl.mjs check shop/basket/money.jots
 node packages/compiler/dist/jotl.mjs dev shop/main.jot --offline
 ```
@@ -118,6 +118,33 @@ Use `storage:'local'` with a `storageKey` to let the host acquire browser storag
 [The DOM adapter](host/dom.mjs) renders a subset of Jot using browser controls, including keyed updates, keyboard activation, bound fields, headings, lists, links, grids and flex layouts. The included theme is an example host theme. Applications embedding a model can pass `onEffect`, `onStorageError` and `onResponse` to `mount`. Use `describeError(error, node)` to translate typed validation failures to text. The adapter associates inline errors with fields, focuses the first invalid editable control and supports Enter inside forms. Call `dispose()` when removing the mounted tree. Pass `ownModel: true` to close the model with the tree, or manage `send.close()` yourself. The adapter needs a compiled, trusted local model.
 
 In [Guests](examples/guests.jot), a keyed row can move while someone is composing text. The browser keeps the active editor attached. Only the final value reaches the current Rust field handle. A reset, account change or removal discards the pending editor. The browser ignores a form submission during composition. Submit again after committing the text.
+
+## Native navigation on iOS
+
+Start with [Fieldday Pocket](../examples/fieldday/pocket). Run `jot build examples/fieldday/pocket --target ios-sim-app --persist` from the repository root on a Mac set up for iOS. Its [manifest](../examples/fieldday/pocket/jotkit.jd) declares the native menu, destinations and Back actions. The [iOS guide](apple/README.md) covers the device project and the limits of the standalone host.
+
+### Embedding in an existing SwiftUI app
+
+For an iOS 17+ SwiftUI host, wrap one session in `JotNavigationStack` to opt in to the system navigation bar, Back button and interactive edge swipe. Keep route state and leave actions in Jot. The host maps the current document to an ordered list of destinations above the root and supplies the trailing toolbar content. Ordinary `JotScreen` hosts keep their inline controls.
+
+```swift
+JotNavigationStack(session: screen, title: "Program", replacing: ["mast"]) { root in
+    let route = root.first { $0.tag == "main" }?.attrs["key"].text
+    return route == "Desk"
+        ? [JotDestination(id: "desk", title: "Organizer", back: "program")]
+        : []
+} controls: {
+    if let button = screen.navigationButton("organize") {
+        Button("Organizer", systemImage: "calendar") {
+            if let current = screen.navigationButton("organize") { screen.press(current) }
+        }.disabled(button.disabled)
+    }
+}
+```
+
+Use distinct, stable destination IDs. Each `back` names a unique Jot button part in the current document. The host resolves the button again at each step of a pop. Missing, ambiguous or disabled buttons prevent that step. The `replacing` set hides the corresponding inline parts in this stack only. The buttons remain in the document for dispatch. Include only parts that the native UI replaces.
+
+[Live Fieldday](../examples/fieldday/live) opts into the [JotWire host](apple/JotWireApp.swift), which uses `JotNavigationHost` to append sign-out to a menu defined in [JotData](../examples/fieldday/live/jotkit.jd). Its [Jot screen](../examples/fieldday/live/main.jot) stores the origin and decides how to leave a draft.
 
 ## SwiftUI apps on a Mac
 
@@ -293,6 +320,12 @@ A response contains exactly one of `value`, `error` or `uncertain:true`. Only se
 On Apple platforms, pass `write:` to `JotSession(load:write:)`. A `JotWrite` exposes `resource`, `method`, `arguments` and `id`. Return `JotWriteReply.value`, `.error` or `.uncertain`. The session cancels obsolete tasks. A manual adapter can observe `pendingWrites` and call `complete(_:with:)`.
 
 The frame's optional `writes` array uses the same shape as `reads`. Execute each operation once per handle and request. Later frames may list the same pending operation while the user types. The runtime fences stale reads and checks subject and schema. A typed save failure reaches the editor's `catch` or the response's separate `actionError`. A read boundary handles read failures only. An interrupted write needs a fresh read before another save. The host must invalidate credentials when the account changes. A local token alone cannot prevent a remote duplicate after a process crash.
+
+## Offline edits and interrupted writes
+
+For apps with an idempotent service, the [JotWire preview](runtime/OBSERVATIONS.md#connect-a-screen) shares queue and receipt decisions between native Rust and WebAssembly. Use `export_wire_group!` to bind a screen to its policy. The browser's `connectWire` adapter and Swift's `JotWireOutbox` use the same compiled endpoint. [Fieldday](../examples/fieldday/live) demonstrates an explicit offline save, conflict review, and recovery when the server committed a change but its reply was lost.
+
+To [call JotWire from JotScript](runtime/OBSERVATIONS.md#call-jotwire-from-jotscript), import `{ wire }` from `"jot/wire"`. Synchronous screen actions can draft, enqueue, discard or leave an editor. The browser's `onIntent` and Swift's `bindWire` route each accepted request to a handler for its screen and session resource. Screen actions and derived values can [read connectivity, pending changes and sync errors](runtime/OBSERVATIONS.md#read-delivery-status). Use `wire.conflicts` and `wire.resolve` for [three-way review](runtime/OBSERVATIONS.md#review-concurrent-edits).
 
 ## Account lifetime
 

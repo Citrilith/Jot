@@ -1,0 +1,12 @@
+import { api, ApiError, Board, Command } from "app/api"
+
+@session
+export store live {
+  resource board: Result<Board, ApiError> = await api.snapshot()
+
+  async action send(change: Command) -> Result<Board, ApiError> {
+    let updated = try await api.commit(change)
+    board.set(updated)
+    updated
+  }
+}

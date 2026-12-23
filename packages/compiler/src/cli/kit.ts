@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { compileLocal } from '../jotscript'
@@ -28,39 +29,56 @@ function available() {
 
 export function createProject(args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
-    example: { type: 'string' }, list: { type: 'boolean' },
+    example: { type: 'string' }, template: { type: 'string' }, list: { type: 'boolean' },
+    'dry-run': { type: 'boolean' },
   } })
   const starters = available()
   const examples = [...starters.keys()].sort()
   if (values.list) {
-    if (positionals.length || values.example) throw new Error('Use new --list alone to list examples.')
+    if (args.length !== 1) throw new Error('Use init --list alone to list examples.')
     console.log(examples.join('\n'))
     return
   }
-  if (positionals.length !== 1 || !positionals[0]?.trim()) throw new Error('Give the new project a directory name.')
+  if (positionals.length !== 1 || !positionals[0]?.trim()) {
+    throw new Error('Use init <folder> or init . here. For guided setup run the standalone jot init command.')
+  }
+  if (values.example !== undefined && values.template !== undefined) {
+    throw new Error('Choose one --template or --example.')
+  }
   const dir = resolve(positionals[0])
-  const example = values.example ?? 'counter'
-  if (!examples.includes(example)) throw new Error('Choose --example ' + examples.join(', ') + '.')
-  const entry = starters.get(example)!
+  const example = values.example
+  const template = values.template ?? 'app'
+  if (example !== undefined && !starters.has(example)) throw new Error('Choose --example ' + examples.join(', ') + '.')
+  if (!['app','components','blank'].includes(template)) throw new Error('Choose --template app, components or blank.')
+  const starterRoot = join(kitRoot, 'cli/starters')
+  const root = example ? exampleDir : join(starterRoot,template)
+  const entry = example ? starters.get(example)! : join(root,'main.jot')
   const source = formatJot(readFileSync(entry, 'utf8')).source
-  const project = resolveProject(entry)
-  const result = compileLocal(source, scriptSettings(entry, { ...project, root: exampleDir }))
-  if (!result.rust) throw new Error('The selected example is incompatible with this compiler.')
-  if (existsSync(dir) && (!lstatSync(dir).isDirectory() || readdirSync(dir).length)) {
-    throw new Error('Choose a new or empty project directory.')
+  const project = resolveProject(join(exampleDir, 'counter.jot'))
+  const result = compileLocal(source, scriptSettings(entry, { ...project, root }))
+  if (!result.rust) throw new Error('The selected starter is incompatible with this compiler.')
+  const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false })
+  const folder = stat(dir)
+  if (folder && !folder.isDirectory()) throw new Error('Choose a regular project directory.')
+  for (const config of ['jotkit.json','jot.config.json','jotl.config.jot']) {
+    if (stat(join(dir,config))) throw new Error('Keep existing settings. Use standalone jot init to check the project.')
   }
-  mkdirSync(dir, { recursive: true })
-  const write = (file: string, data: string) => writeFileSync(join(dir, file), data, { flag: 'wx' })
-  write('jotkit.jd', starterManifest('local', { strict: true }))
-  write('main.jot', source)
+  const files = new Map<string,string>()
+  files.set('jotkit.jd', starterManifest('local', { strict: true, appId:'app-' + randomUUID() }))
+  files.set('main.jot', source)
   for (const file of result.dependencies) {
-    const path = relative(exampleDir, file)
-    mkdirSync(dirname(join(dir, path)), { recursive: true })
+    const path = relative(root,file)
     const text = readFileSync(file, 'utf8')
-    write(path, path.endsWith('.jot') ? formatJot(text).source : text)
+    files.set(path, path.endsWith('.jot') ? formatJot(text).source : text)
   }
-  write('.gitignore', '/build/\n')
-  write('README.md', [
+  if (!example) {
+    const blank = template === 'blank'
+    const test = blank ? 'screen.test.jd' : 'checklist.test.jd'
+    files.set(join('tests',test),readFileSync(join(blank ? root : starterRoot,test),'utf8'))
+  }
+  if (!stat(join(dir,'.gitignore'))) files.set('.gitignore', '/build/\n')
+  const guide = ['README.md','JOT-START.md'].find(name=>!stat(join(dir,name)))
+  if (guide) files.set(guide, [
     '# My Jot app', '',
     'Open `main.jot`. Its script defines the model and its document describes the view.',
     'The project uses the Jot 0.6 local preview. The build directory is generated.', '',
@@ -74,7 +92,26 @@ export function createProject(args: string[]) {
     'Checking needs Node. A native build also needs Rust. The web target uses `wasm32-unknown-unknown`.',
     'With the portable kit, use `node /path/to/jot.mjs` in place of `jotlang`.', '',
   ].join('\n'))
-  console.log('Created ' + join(dir, 'main.jot') + ' from ' + example + '.')
+  for (const path of files.keys()) {
+    let parent = dir
+    const segments = path.split(sep)
+    if (segments.includes('..') || resolve(dir,path) !== join(dir,path)) throw new Error('Invalid starter path.')
+    for (const segment of segments.slice(0,-1)) {
+      parent = join(parent,segment)
+      const status = stat(parent)
+      if (status && !status.isDirectory()) throw new Error('Choose a regular project directory.')
+    }
+    if (stat(join(dir,path))) throw new Error('Already exists: ' + path + '. Use standalone jot init to check the project.')
+  }
+  if (values['dry-run']) {
+    for (const path of files.keys()) console.log('+ ' + join(dir,path))
+    return
+  }
+  for (const [path,content] of files) {
+    mkdirSync(dirname(join(dir,path)),{recursive:true})
+    writeFileSync(join(dir,path),content,{flag:'wx'})
+  }
+  console.log('Created ' + join(dir, 'main.jot') + ' from ' + (example ?? template) + '.')
 }
 
 function query(command: string, args: string[]): string | null {

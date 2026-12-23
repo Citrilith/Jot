@@ -76,7 +76,7 @@ highlight(siteSource, new TextDecoder().decode(bytes(boot.source)))
 const syntax = element('code', '> text: &glasses <', 'sample')
 const terminal = element('pre', null, 'terminal')
 terminal.tabIndex = 0
-for (const command of ['./jot new hello', './jot dev hello/main.jot']) {
+for (const command of ['./jot init hello --example counter', './jot dev hello/main.jot']) {
   const code = element('code', command)
   terminal.append(code)
 }

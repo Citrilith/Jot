@@ -86,7 +86,7 @@
   < grid
   > text [aria.live=polite]: &hint <
   > flex [dir=row gap=sm]:
-    > button.primary [on.press=@undo disabled={&selected < 0 && &moves.length == 0}]: Undo <
-    > button [on.press=@restart]: Restart <
+    > button.primary [part="undo" on.press=@undo disabled={&selected < 0 && &moves.length == 0}]: Undo <
+    > button [part="restart" on.press=@restart]: Restart <
   < flex
 << document

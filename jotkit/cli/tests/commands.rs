@@ -55,9 +55,211 @@ impl Drop for Work {
 }
 
 #[test]
+fn live_wire_requires_an_explicit_policy_and_validates_the_project_before_cargo() {
+    let w = Work::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/fieldday/live");
+    for file in [
+        "main.jot",
+        "helpers.jots",
+        "live.jots",
+        "app.joss",
+        "api.json",
+        "jotkit.jd",
+    ] {
+        fs::copy(root.join(file), w.0.join(file)).unwrap();
+    }
+    let original = w.read("jotkit.jd");
+    // A check or ordinary Rust build never discovers or executes native code.
+    w.write("policy.rs", "compile_error!(\"unexpected policy\");");
+    w.run(&["check", ".", "--ux", "--deny-warnings"], true);
+    w.run(&["build", ".", "-t", "rust"], true);
+    assert!(!w.0.join("build/rust/wire_policy.rs").exists());
+    assert!(w.read("build/rust/bridge.rs").contains("export_model!"));
+    let reject = |args: &[&str], needle: &str| {
+        let output = w.run(args, false);
+        let message = String::from_utf8_lossy(&output.stderr);
+        assert!(message.contains(needle), "{message}");
+    };
+    let remote = original.replace("loopback-demo-v1", "https-v1").replace(
+        "port: 4388\n    portVariable: FIELDDAY_PORT",
+        "origin: \"https://events.example.org:8443\"",
+    );
+    w.write("jotkit.jd", &remote);
+    w.run(&["check", "."], true);
+    let with_domains = format!(
+        "{remote}\n  # ios\n    appIdPrefix: \"ABCDE12345\"\n    > associatedDomains | \"webcredentials:fieldday.example.org\"\n"
+    );
+    w.write("jotkit.jd", &with_domains);
+    w.run(&["check", "."], true);
+    for bad in [
+        "webcredentials:127.0.0.1",
+        "https://events.example.org",
+        "webcredentials:fieldday.example.org:443",
+    ] {
+        w.write(
+            "jotkit.jd",
+            &with_domains.replace("webcredentials:fieldday.example.org", bad),
+        );
+        reject(&["check", "."], "ios.associatedDomains");
+    }
+    w.write("jotkit.jd", &with_domains.replace("ABCDE12345", "short"));
+    reject(&["check", "."], "ios.appIdPrefix");
+    w.write(
+        "jotkit.jd",
+        &format!("{with_domains}    bundleId: \"org.other.app\"\n"),
+    );
+    reject(&["check", "."], "wire.bundleId");
+    for (before, after, expected) in [
+        ("https://", "http://", "HTTPS wire origin"),
+        (
+            "events.example.org",
+            "user@events.example.org",
+            "HTTPS wire origin",
+        ),
+        ("origin:", "port: 4388\n    origin:", "demo port"),
+        (
+            "origin:",
+            "caCertificate: bad\n    origin:",
+            "caCertificate",
+        ),
+    ] {
+        w.write("jotkit.jd", &remote.replacen(before, after, 1));
+        reject(&["check", "."], expected);
+    }
+    w.write("jotkit.jd", &original);
+    w.write(
+        "key.pem",
+        "-----BEGIN PRIVATE KEY-----\nexample\n-----END PRIVATE KEY-----",
+    );
+    for target in ["ios-project", "ios-sim-app"] {
+        reject(&["build", ".", "-t", target], "--wire-policy");
+        reject(
+            &[
+                "build",
+                ".",
+                "-t",
+                target,
+                "--wire-origin",
+                "https://example.org",
+            ],
+            "--wire-policy",
+        );
+        let build = ["build", ".", "-t", target, "--wire-policy", "policy.rs"];
+        reject(
+            &[&build[..], &["--wire-ca", "key.pem"]].concat(),
+            "needs an HTTPS wire origin",
+        );
+        reject(
+            &[&build[..], &["--wire-origin", "http://localhost"]].concat(),
+            "HTTPS wire origin",
+        );
+        reject(
+            &[
+                &build[..],
+                &[
+                    "--wire-origin",
+                    "https://example.org",
+                    "--wire-ca",
+                    "key.pem",
+                ],
+            ]
+            .concat(),
+            "public PEM CA",
+        );
+        reject(
+            &[
+                "build",
+                ".",
+                "-t",
+                target,
+                "--persist",
+                "--wire-policy",
+                "policy.rs",
+            ],
+            "offline storage",
+        );
+        reject(
+            &["build", ".", "-t", target, "--wire-policy", "main.jot"],
+            ".rs policy",
+        );
+    }
+    reject(
+        &["build", ".", "-t", "web", "--wire-policy", "policy.rs"],
+        "iOS target",
+    );
+    for (before, after, expected) in [
+        (
+            "live.board",
+            "live.other",
+            "session resource named live.other",
+        ),
+        ("loopback-demo-v1", "https://example.com", "wire.transport"),
+        ("storage: fieldday", "storage: ../other", "storage"),
+        ("id: studio", "id: DESK", "wire.accounts"),
+        ("| 1 | 6 | 12", "| 1 | Workshop | 12", "wire.fields.seats"),
+        ("maxLength: 4096", "maxLength: 0", "wire.fields.title"),
+        ("bundleId:", "otherId:", "otherId"),
+    ] {
+        w.write("jotkit.jd", &original.replacen(before, after, 1));
+        reject(&["check", "."], expected);
+    }
+    assert!(!w.0.join("build/ios-project").exists());
+}
+
+#[test]
+fn navigation_is_validated_and_exported_from_both_manifest_formats() {
+    let w = Work::new();
+    w.write(
+        "main.jot",
+        ">> document:\n  > main [key=\"Home\"]:\n    > text: Hello <\n  < main\n<< document\n",
+    );
+    w.write(
+        "jotkit.jd",
+        r#">> jotkit
+  edition: "0.6"
+  profile: local
+  # navigation
+    title: Trips
+    root: Home
+    > routes
+      # [id: Detail title: Detail back: home]
+    > menu
+      # [part: home title: Home]
+"#,
+    );
+    let args = ["build", "main.jot", "--target", "rust", "-o", "out"];
+    w.run(&args, true);
+    let path = "out/JotNavigation.json";
+    let compiled: Value = serde_json::from_str(&w.read(path)).unwrap();
+    assert_eq!(compiled["routes"][0]["back"], "home");
+    assert_eq!(compiled["menu"][0]["shortcut"], false);
+    fs::remove_file(w.0.join("jotkit.jd")).unwrap();
+    let mut config = json!({"edition":"0.6","profile":"local","navigation":compiled});
+    w.write("jotkit.json", &config.to_string());
+    w.run(&args, true);
+    assert_eq!(
+        serde_json::from_str::<Value>(&w.read(path)).unwrap(),
+        compiled
+    );
+    config["navigation"]["routes"][0]["parent"] = json!("Missing");
+    w.write("jotkit.json", &config.to_string());
+    let error = w.run(&["check", "main.jot"], false);
+    assert!(String::from_utf8_lossy(&error.stderr).contains("Unknown navigation parent"));
+    w.run(&args, false);
+    assert_eq!(
+        serde_json::from_str::<Value>(&w.read(path)).unwrap(),
+        compiled
+    );
+    config.as_object_mut().unwrap().remove("navigation");
+    w.write("jotkit.json", &config.to_string());
+    w.run(&args, true);
+    assert!(!w.0.join(path).exists());
+}
+
+#[test]
 fn docs_follow_checked_imports_and_use_only_the_declared_sources() {
     let w = Work::new();
-    w.run(&["new", "walk", "--example", "trails"], true);
+    w.run(&["init", "walk", "--example", "trails"], true);
     w.write("walk/unrelated.jots", "this file should not be read");
     w.run(&["docs", "walk"], true);
     let api: Value = serde_json::from_str(&w.read("walk/build/docs/api.json")).unwrap();
@@ -136,7 +338,7 @@ export fn twice(n: Int) -> Int { bonus(n) + n }"#,
 #[test]
 fn docs_have_their_own_output_and_never_replace_an_app_or_unowned_files() {
     let w = Work::new();
-    w.run(&["new", "app", "--example", "pairs"], true);
+    w.run(&["init", "app", "--example", "pairs"], true);
     w.run(&["docs", "app", "-o", "ref"], true);
     assert!(w
         .read("ref/API.md")
@@ -163,7 +365,7 @@ fn docs_have_their_own_output_and_never_replace_an_app_or_unowned_files() {
 #[test]
 fn prerender_is_for_compiled_local_screens_only() {
     let w = Work::new();
-    w.run(&["new", "app"], true);
+    w.run(&["init", "app"], true);
     for flags in [
         &["--target", "preview"][..],
         &["--target", "native"],
@@ -181,7 +383,7 @@ fn prerender_is_for_compiled_local_screens_only() {
 #[test]
 fn preview_matrix_is_opt_in_and_never_changes_the_shipping_page() {
     let w = Work::new();
-    w.run(&["new", "app", "--example", "market"], true);
+    w.run(&["init", "app", "--example", "market"], true);
     for flags in [
         &["--target", "wasm"][..],
         &["--target", "rust"],
@@ -242,7 +444,7 @@ fn standalone_preview_and_source_crate_need_no_toolchain() {
         "toast",
         "tooltip",
     ] {
-        w.run(&["new", example, "--example", example], true);
+        w.run(&["init", example, "--example", example], true);
         let file = format!("{example}/main.jot");
         let fresh = w.read(&file);
         assert!(
@@ -267,7 +469,7 @@ fn standalone_preview_and_source_crate_need_no_toolchain() {
         assert!(w
             .read(&format!("{dir}/runtime/src/lib.rs"))
             .contains("pub trait Model"));
-        w.run(&["new", example], false);
+        w.run(&["init", example, "--example", example], false);
     }
     w.run(
         &[
@@ -297,16 +499,16 @@ fn standalone_preview_and_source_crate_need_no_toolchain() {
 #[test]
 fn help_and_project_instructions_work_with_spaces_and_apostrophes() {
     let w = Work::new();
-    for cmd in ["new", "check", "build", "dev", "serve"] {
+    for cmd in ["init", "check", "build", "dev", "serve"] {
         let help = w.run(&[cmd, "untouched", "--help"], true);
         assert!(String::from_utf8_lossy(&help.stdout).contains("Jot 0.6 preview"));
     }
     assert!(!w.0.join("untouched").exists());
     let name = "Jacob's First App";
-    let made = w.run(&["new", name], true);
+    let made = w.run(&["init", name], true);
     assert!(String::from_utf8_lossy(&made.stdout).contains(r" dev 'Jacob'\''s First App'"));
     let src = w.read("Jacob's First App/main.jot");
-    let again = w.run(&["new", name], false);
+    let again = w.run(&["init", name, "--template", "blank"], false);
     assert!(String::from_utf8_lossy(&again.stderr).contains("already exists"));
     assert_eq!(w.read("Jacob's First App/main.jot"), src);
     w.run(&["check", name], true);
@@ -377,7 +579,7 @@ fn jd_data_resolves_relative_imports_but_manifests_are_self_contained() {
 #[test]
 fn shared_component_starter_is_complete() {
     let w = Work::new();
-    w.run(&["new", "walks", "--example", "trails"], true);
+    w.run(&["init", "walks", "--example", "trails"], true);
     w.run(&["check", "walks/main.jot"], true);
     w.run(&["check", "walks/trails/guide.joss"], true);
     w.run(&["check", "walks/trails/Walk.jots"], true);
@@ -521,7 +723,7 @@ fn template_progress_is_labeled_and_checks_its_range() {
 #[test]
 fn modules_are_resolved_relative_to_the_importer_in_one_project() {
     let w = Work::new();
-    w.run(&["new", "app"], true);
+    w.run(&["init", "app"], true);
     w.write("app/main.jot",">> script [type=jot]:\n  import { number } from \"./lib/value.jots\"\n<< script\n>> document:\n  > text: &number <\n<< document\n");
     fs::create_dir(w.0.join("app/lib")).unwrap();
     w.run(&["check", "app/main.jot"], false);
@@ -547,7 +749,7 @@ fn modules_are_resolved_relative_to_the_importer_in_one_project() {
 #[test]
 fn reject_source_and_output_symlinks() {
     let w = Work::new();
-    w.run(&["new", "app"], true);
+    w.run(&["init", "app"], true);
     std::os::unix::fs::symlink("app/main.jot", w.0.join("alias.jot")).unwrap();
     w.run(&["check", "alias.jot"], false);
     w.run(&["build", "app/main.jot", "-t", "rust"], true);
@@ -645,7 +847,7 @@ impl Server {
 #[test]
 fn loopback_dev_keeps_last_success_and_reloads_repaired_files() {
     let w = Work::new();
-    w.run(&["new", "demo"], true);
+    w.run(&["init", "demo", "--example", "counter"], true);
     let source = w.read("demo/main.jot");
     let server = Server::start(&w, &["dev", "demo/main.jot"]);
     let first = server.get("/", true, 200);
@@ -774,8 +976,8 @@ fn compiled_resources_use_only_the_project_service_contract_without_node() {
 #[test]
 fn directory_workflow_builds_with_an_empty_path_and_scopes_preview_saves() {
     let w = Work::new();
-    w.run(&["new", "Flight Plan", "--example", "launch"], true);
-    w.run(&["new", "Other", "--example", "launch"], true);
+    w.run(&["init", "Flight Plan", "--example", "launch"], true);
+    w.run(&["init", "Other", "--example", "launch"], true);
     w.run(&["check", "Flight Plan"], true);
     w.run(&["build", "Flight Plan", "--persist"], true);
     let key = |html: &str| -> String {
@@ -819,7 +1021,7 @@ fn directory_workflow_builds_with_an_empty_path_and_scopes_preview_saves() {
     );
     assert!(String::from_utf8_lossy(&bad.stderr).contains("--persist"));
     w.run(&["check"], false);
-    w.run(&["new"], false);
+    w.run(&["init"], false);
     w.write(
         "Other/jotkit.jd",
         r#">> jotkit [edition: "0.6" profile: local appId: "<script>"]"#,
@@ -830,7 +1032,7 @@ fn directory_workflow_builds_with_an_empty_path_and_scopes_preview_saves() {
 #[test]
 fn loopback_preview_accepts_the_project_directory_and_persists_only_when_requested() {
     let w = Work::new();
-    w.run(&["new", "app"], true);
+    w.run(&["init", "app"], true);
     let session = Server::start(&w, &["dev", "app", "--persist"]);
     let html = session.get("/", true, 200);
     assert!(html.contains("storageKey:\"jotkit:preview:"));
@@ -840,3 +1042,296 @@ fn loopback_preview_accepts_the_project_directory_and_persists_only_when_request
     let other = Server::start(&w, &["dev", "app"]);
     assert!(other.get("/", true, 200).contains("storageKey:\"\""));
 }
+
+#[test]
+fn automatic_loading_is_opt_in_and_an_authored_fallback_wins() {
+    let w = Work::new();
+    w.write("jotkit.jd", ">> jotkit [edition: \"0.6\" profile: local]");
+    w.write(
+        "main.jot",
+        ">> document:\n  ~> boundary:\n    > heading.2: Title <\n  <~\n<<",
+    );
+    w.run(&["build", "main.jot", "-t", "rust", "-o", "normal"], true);
+    let args = [
+        "build",
+        "main.jot",
+        "--skeletons",
+        "-t",
+        "rust",
+        "-o",
+        "auto",
+    ];
+    w.run(&args, true);
+    assert!(!w.read("normal/screen.rs").contains("\"skeleton\""));
+    assert!(w.read("auto/screen.rs").contains("\"skeleton\""));
+    w.write(
+        "main.jot",
+        &w.read("main.jot")
+            .replace("  <~", "  ~> loading:\n    > text: My fallback <\n  <~"),
+    );
+    w.run(&args, true);
+    let custom = w.read("auto/screen.rs");
+    assert!(!custom.contains("\"skeleton\""));
+    assert!(custom.contains("My fallback"));
+    for target in ["preview", "html", "auto", "ir"] {
+        let result = w.run(&["build", "main.jot", "-t", target, "--skeletons"], false);
+        assert!(String::from_utf8_lossy(&result.stderr).contains("--skeletons"));
+    }
+    w.write(
+        "jotkit.jd",
+        ">> jotkit [edition: \"0.6\" profile: template]",
+    );
+    let result = w.run(&args, false);
+    assert!(String::from_utf8_lossy(&result.stderr).contains("local"));
+}
+
+#[test]
+fn discover_and_inspect_a_starter_with_no_external_tools() {
+    let w = Work::new();
+    let result = w.run(&["init", "--list"], true);
+    let names = String::from_utf8(result.stdout).unwrap();
+    assert!(names.lines().any(|n| n == "counter"));
+    assert!(names.lines().any(|n| n == "pocket"));
+    assert_eq!(names.lines().count(), 21);
+    let tools = w.run(&["doctor", "--json"], false);
+    let info: Value = serde_json::from_slice(&tools.stdout).unwrap();
+    assert_eq!(info["preview"], true);
+    assert!(info["rustc"].is_null());
+    w.run(&["init", "music"], true);
+    let inspected = w.run(&["inspect", "music", "--json"], true);
+    let report: Value = serde_json::from_slice(&inspected.stdout).unwrap();
+    assert_eq!(report["profile"], "local");
+    assert!(!report["controls"].as_array().unwrap().is_empty());
+    let review = w.run(&["review", "music", "music/main.jot", "--json"], true);
+    let same: Value = serde_json::from_slice(&review.stdout).unwrap();
+    assert_eq!(same["changes"], json!([]));
+    assert_eq!(w.run(&["review", "music"], false).status.code(), Some(2));
+}
+
+#[test]
+fn formatter_prints_by_default_and_preserves_invalid_or_unselected_files() {
+    let w = Work::new();
+    let original = ">> document:\n> text: Notes <\n<<\n";
+    w.write("main.jot", original);
+    w.run(&["fmt", "main.jot", "--write"], false);
+    w.write("jotkit.jd", ">> jotkit [edition: \"0.6\" profile: local]");
+    let printed = w.run(&["fmt", "main.jot"], true);
+    w.run(&["fmt", "main.jot", "--check"], false);
+    w.run(&["fmt", "main.jot", "--check", "--write"], false);
+    assert_eq!(w.read("main.jot"), original);
+    w.run(&["fmt", "main.jot", "--write"], true);
+    assert_eq!(
+        w.read("main.jot"),
+        String::from_utf8(printed.stdout).unwrap()
+    );
+    w.run(&["fmt", "main.jot", "--check"], true);
+    let broken = ">> document:\n> text: Missing closers";
+    w.write("main.jot", broken);
+    w.run(&["fmt", "main.jot", "--write"], false);
+    assert_eq!(w.read("main.jot"), broken);
+}
+
+#[cfg(unix)]
+#[test]
+fn formatter_refuses_to_replace_linked_source() {
+    let w = Work::new();
+    let original = ">> document:\n> text: Linked <\n<<\n";
+    w.write("source.jot", original);
+    fs::hard_link(w.0.join("source.jot"), w.0.join("other.jot")).unwrap();
+    std::os::unix::fs::symlink("source.jot", w.0.join("alias.jot")).unwrap();
+    for path in ["alias.jot", "other.jot"] {
+        w.run(&["fmt", path, "--write", "--edition", "0.6"], false);
+    }
+    assert_eq!(w.read("source.jot"), original);
+    assert_eq!(w.read("other.jot"), original);
+}
+
+#[test]
+fn ux_checks_follow_reads_across_boundaries_and_keep_author_policy_opt_in() {
+    let w = Work::new();
+    w.write(
+        "jotkit.json",
+        include_str!("../../tests/resources/jotkit.json"),
+    );
+    w.write("api.json", include_str!("../../tests/resources/api.json"));
+    w.write("feed.jots", include_str!("../../tests/resources/feed.jots"));
+    let source = r#">> script:
+  import { account } from "./feed.jots"
+  import { ApiError } from "app/api"
+  derive greeting = "Hello " + account.displayName
+<< script
+>> document:
+  ~> boundary:
+    ~> boundary:
+      > heading.1: &greeting <
+    <~
+  ~> loading:
+    > text [aria.live=polite]: Loading… <
+    > flex [aria.hidden=true data.skeleton="square"]:
+    < flex
+  ~> catch (issue: ApiError):
+    > button [on.press=@resource.retry]: Retry <
+  <~
+<< document"#;
+    let check = |source: &str, expected: &[&str]| {
+        w.write("main.jot", source);
+        let ordinary = w.run(&["check", "--json"], true);
+        assert_eq!(String::from_utf8(ordinary.stdout).unwrap().trim(), "[]");
+        let advice = w.run(&["check", "--ux", "--json"], true);
+        let strict = w.run(
+            &["check", "--ux", "--deny-warnings", "--json"],
+            expected.is_empty(),
+        );
+        assert_eq!(advice.stdout, strict.stdout);
+        let rows: Vec<Value> = serde_json::from_slice(&strict.stdout).unwrap();
+        assert_eq!(
+            rows.iter()
+                .map(|d| d["code"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert!(rows.iter().all(|d| d["severity"] == "warning"
+            && d["hint"].is_string()
+            && d["line"].as_u64().unwrap() > 0));
+    };
+    check(source, &[]);
+    check(
+        &source.replace("issue: ApiError", "issue: String"),
+        &["ux-resource-catch"],
+    );
+    check(
+        &source.replace("[aria.live=polite]", ""),
+        &["ux-loading-status"],
+    );
+    check(&source.replace("square", "sqaure"), &["ux-skeleton-hint"]);
+    check(
+        &source.replace("aria.hidden=true ", ""),
+        &["ux-skeleton-hidden"],
+    );
+    check(&source.replace("    > button [on.press=@resource.retry]: Retry <",
+        "    > flex [aria.hidden=true]:\n      > button [on.press=@resource.retry]: Retry <\n    < flex"), &["ux-hidden-control"]);
+    check(
+        &source.replace("Loading…", "&account.user.name"),
+        &["ux-resource-boundary"],
+    );
+    check(
+        &source
+            .replace(
+                "      > heading.1: &greeting <",
+                "      > heading.1: &greeting <\n      > text: &account.user.id <",
+            )
+            .replace("issue: ApiError", "issue: String"),
+        &["ux-resource-catch"],
+    );
+    let text = w.run(&["check", "--ux", "--deny-warnings"], false);
+    let err = String::from_utf8(text.stderr).unwrap();
+    assert!(
+        err.contains("ux-resource-catch") && err.contains("ApiError") && !err.contains("Checked")
+    );
+}
+
+#[test]
+fn hidden_controls_in_templates_get_advice_only_after_a_successful_check() {
+    let w = Work::new();
+    w.write(
+        "jotkit.jd",
+        ">> jotkit\n  edition: \"0.6\"\n  profile: template\n",
+    );
+    let source=">> document:\n  > flex [aria.hidden=true]:\n    > button [on.press=@cancel]: Cancel <\n  < flex\n<< document";
+    w.write("main.jot", source);
+    let report = w.run(&["check", "--ux", "--json"], true);
+    let rows: Vec<Value> = serde_json::from_slice(&report.stdout).unwrap();
+    assert!(rows.iter().any(|d| d["code"] == "ux-hidden-control"));
+    assert!(rows.iter().any(|d| d["code"] == "unknown-action"));
+    w.write("main.jot", &source.replace("on.press=@cancel", "on.press="));
+    let invalid = w.run(&["check", "--ux", "--json"], false);
+    let rows: Vec<Value> = serde_json::from_slice(&invalid.stdout).unwrap();
+    assert!(rows.iter().any(|d| d["severity"] == "error"));
+    assert!(!rows
+        .iter()
+        .any(|d| d["code"].as_str().unwrap().starts_with("ux-")));
+}
+
+#[test]
+fn test_validates_every_case_before_building_and_never_executes_jd() {
+    let w = Work::new();
+    w.run(&["init", "fresh", "--example", "counter"], true);
+    assert!(w
+        .read("fresh/tests/counter.test.jd")
+        .contains("op: restore"));
+    w.run(&["check", "fresh/tests/counter.test.jd"], true);
+    w.write(
+        "fresh/tests/second.test.jd",
+        ">> invalid\n  > steps\n    # [op: press text: Save]\n",
+    );
+    let fail = w.run(&["test", "fresh", "--offline"], false);
+    assert!(String::from_utf8(fail.stderr)
+        .unwrap()
+        .contains("needs an assertion"));
+    w.write(
+        "fresh/tests/second.test.jd",
+        ">> invalid\n  runner: ignored\n  > steps\n    # [op: idle]\n",
+    );
+    let invalid = w.run(&["test", "fresh"], false);
+    assert!(String::from_utf8(invalid.stderr)
+        .unwrap()
+        .contains("steps array"));
+    assert!(!w.0.join("fresh/build").exists());
+    assert_eq!(
+        w.run(&["test", "--runner", "any"], false).status.code(),
+        Some(2)
+    );
+    assert_eq!(
+        w.run(
+            &["test", "fresh", "--case", "s.jd", "--runner", "path"],
+            false
+        )
+        .status
+        .code(),
+        Some(2)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn standalone_test_program_uses_new_handles_and_does_not_echo_model_values() {
+    use std::os::unix::fs::PermissionsExt;
+    let w = Work::new();
+    let trusted = r#"#!/bin/sh
+read -r input || exit 1
+echo '{"ok":true,"view":{"jotl":"0.6","children":[{"tag":"button","content":["Go"],"on":{"press":{"event":42}}}]},"revision":7}'
+read -r input || exit 1
+case "$input" in
+  *'"event":42'*'"revision":7'*) ;;
+  *) exit 1;;
+esac
+echo '{"ok":true,"view":{"jotl":"0.6","children":[{"tag":"heading","content":["secret-response"]}]},"revision":8}'
+"#;
+    let path = w.0.join("runner");
+    w.write("runner", trusted);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+    let test=">> demo\n  > steps\n    # [op: press text: Go]\n    # [op: expect tag: heading text: secret-response]\n";
+    let args = [
+        "test", "--runner", "./runner", "--case", "check.jd", "--json",
+    ];
+    w.write("check.jd", test);
+    let passed = w.run(&args, true);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&passed.stdout).unwrap()["passed"],
+        1
+    );
+    w.write(
+        "check.jd",
+        &test.replace("secret-response", "private-expected"),
+    );
+    let failed = w.run(&args, false);
+    let output = String::from_utf8(failed.stdout).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&output).unwrap()["cases"][0]["failedAt"],
+        2
+    );
+    assert!(!output.contains("secret") && !output.contains("private"));
+}
+
+#[path = "commands/scaffold.rs"]
+mod scaffold;

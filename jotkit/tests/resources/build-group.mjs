@@ -15,14 +15,16 @@ const cargo=bundled ? [...offline,'--config','source.crates-io.replace-with="jot
 
 // Each generated screen.rs is an ordinary Rust module. The group supplies
 // the one native or Wasm bridge instead of linking three competing exports.
-function prepare(release) {
-  const cwd=join(root,'build',release?'session-release':'session-demo')
+function prepare(release,observe=false) {
+  const cwd=join(root,'build',(observe?'observed-':'')+(release?'session-release':'session-demo'))
   mkdirSync(cwd,{recursive:true})
   for(const id of ['home','edit','settings']){
-    execFileSync(process.execPath,[cli,'build',join(source,id+'.jot'),'--target','rust',
-      '--out-dir',join(cwd,id),...offline],{stdio:'inherit'})
+    const args=['build',join(source,id+'.jot'),'--target','rust',
+      '--out-dir',join(cwd,id),...offline]
+    if(process.env.JOT_CLI) execFileSync(process.env.JOT_CLI,args,{stdio:'inherit'})
+    else execFileSync(process.execPath,[cli,...args],{stdio:'inherit'})
   }
-  copyFileSync(join(source,'group.rs'),join(cwd,'group.rs'))
+  copyFileSync(join(source,observe?'observed-group.rs':'group.rs'),join(cwd,'group.rs'))
   copyFileSync(join(root,'Cargo.lock'),join(cwd,'Cargo.lock'))
   writeFileSync(join(cwd,'main.rs'),'fn main() -> std::io::Result<()> { jotkit::run_endpoint::<jot_account_app::Account>() }\n')
   writeFileSync(join(cwd,'Cargo.toml'),`[package]
@@ -40,7 +42,7 @@ crate-type=["rlib","cdylib"]
 name="account"
 path="main.rs"
 [dependencies]
-jotkit = { path = ${pathString(relative(cwd, join(root,'runtime')))} }
+jotkit = { path = ${pathString(relative(cwd, join(root,'runtime')))}${observe?', features = ["observe-preview"]':''} }
 [profile.release]
 strip=true
 `)
@@ -52,8 +54,8 @@ strip=true
   return {cwd,build}
 }
 
-export function buildArchive(target,release=false) {
-  const {build}=prepare(release)
+export function buildArchive(target,release=false,{observe=false}={}) {
+  const {build}=prepare(release,observe)
   const rows=build('rustc','--lib','--crate-type','staticlib',...(target?['--target',target]:[]))
   const archive=rows.filter(row=>row.target.name==='jot_account_app')
     .flatMap(row=>row.filenames).find(f=>f.endsWith('.a') || f.endsWith('.lib'))
@@ -61,8 +63,8 @@ export function buildArchive(target,release=false) {
   return archive
 }
 
-export function buildGroup(release=false) {
-  const {cwd,build}=prepare(release)
+export function buildGroup(release=false,{observe=false}={}) {
+  const {cwd,build}=prepare(release,observe)
   const native=build('build','--bin','account').find(row=>row.target.name==='account')?.executable
   const wasm=build('build','--locked','--lib','--target','wasm32-unknown-unknown').flatMap(row=>row.filenames).find(f=>f.endsWith('.wasm'))
   if (!wasm || !native) throw Error('The combined screen group did not build.')

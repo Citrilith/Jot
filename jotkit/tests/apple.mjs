@@ -47,6 +47,9 @@ try {
   swift(...common, model, 'jotkit/tests/appleWrites.swift', archive('edit'), '-o', writes)
   exec(writes, [])
   checkAccount(folder, process.argv.includes('--controls'))
+  const table = join(folder, 'table')
+  swift(...common, ...view, 'jotkit/tests/appleTable.swift', archive('pairs'), '-o', table)
+  exec(table, [])
   swift(...common, '-D', 'DEBUG', '-typecheck', ...view, 'jotkit/apple/JotApp.swift')
   if (process.argv.includes('--controls')) {
     const test = join(folder, 'window')

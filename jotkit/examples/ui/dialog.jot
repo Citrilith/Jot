@@ -12,11 +12,11 @@
     < card
     > dialog [part.trigger="accent" label="Remove walk" title="Remove Opal Cove?" cancel="Keep walk"]:
       > text: This removes it from your saved walks. You can still find it in the trail guide. <
-      > button.danger [on.press=@remove]: Remove <
+      > button.danger [part="remove" on.press=@remove]: Remove <
     < dialog
   ~ else:
     > text [part="empty"]: No saved walks. <
-    > button.primary [on.press=@restore]: Restore walk <
+    > button.primary [part="restore" on.press=@restore]: Restore walk <
   ~<
 << document
 

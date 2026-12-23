@@ -13,6 +13,8 @@ export type Env = {
   retry?: string
   /** Typed ancestor keys used by stateful component instances. */
   ownerKeys?: string[]
+  /** Preserve bubbling when an enclosing boundary owns the loading design. */
+  customLoading?: boolean
   /** Code generation on either side of a checked async suspension. */
   stage?: 'launch' | 'resume'
   changed?: Set<string>
@@ -268,6 +270,7 @@ export abstract class Expressions {
           if (e.optional) problem(at, 'A mounted store is always present.')
           const member = store.model.cells.get(e.field)
           if (!member || member.shared) problem(at, `Unknown store value \`${store.declaration.name}.${e.field}\`.`)
+          this.reference(store.declaration.name + '.' + e.field, at)
           const owner = 'self.store_' + store.declaration.name
           if (member.reactive) return reactive(env, owner + '.get_' + e.field, member.type, at)
           if (member.writable) return readPlace(member.type, owner + '.v_' + e.field)
@@ -320,6 +323,7 @@ export abstract class Expressions {
     if (!fn?.result || fn.kind !== 'action') problem(at, `Unknown store action \`${name}\`.`)
     if (fn.async) problem(at, 'Await this store action in an async action or attach it directly to a control.')
     if (env.scope !== 'action') problem(at, 'Only an action can call a store action.')
+    this.reference(name, at)
     arity(at, name, args.length, fn.params.length)
     // Evaluate arguments before borrowing the store so reads observe any earlier writes.
     const bindings = fn.params.map((p, i) => `let input_arg_${i} = ${this.expression(args[i]!, env, p.type).code};`)

@@ -1,0 +1,586 @@
+{
+  "arcade": {
+    "width": 560,
+    "height": 272,
+    "label": "Play the CitrusCon arcade machine. Score {value}",
+    "action": "increment",
+    "step": 100,
+    "objects": [
+      {
+        "center": [280, 143],
+        "faces": [
+          {
+            "origin": [0, 0, 0],
+            "marks": [
+              {"oval": [-263, -83, 526, 166], "fill": "#FFFFFF00", "stroke": "#E7FFCA59"}
+            ]
+          }
+        ],
+        "angles": [0, 0, -17]
+      },
+      {
+        "center": [280, 143],
+        "faces": [
+          {
+            "origin": [0, 0, 0],
+            "marks": [
+              {"oval": [-263, -83, 526, 166], "fill": "#FFFFFF00", "stroke": "#E7FFCA59"}
+            ]
+          }
+        ],
+        "angles": [0, 0, 11]
+      },
+      {
+        "center": [0, 0],
+        "faces": [
+          {
+            "origin": [0, 0, 0],
+            "marks": [
+              {"oval": [104, -46, 328, 328], "fill": ["#1CDEDF9B", "#1CDEDF00"], "gradient": "radial"},
+              {"oval": [196, -6, 276, 276], "fill": ["#FCBD5F9B", "#FCBD5F00"], "gradient": "radial"},
+              {"oval": [44, 72, 134, 134], "fill": ["#89FFC39B", "#89FFC300"], "gradient": "radial"},
+              {"oval": [376, 16, 124, 124], "fill": ["#FFD44C9B", "#FFD44C00"], "gradient": "radial"},
+              {"polygon": [84, 69, 89, 67, 91, 62, 93, 67, 98, 69, 93, 71, 91, 76, 89, 71], "fill": "#FFF9EC"},
+              {"polygon": [148, 104, 151, 103, 152, 100, 153, 103, 156, 104, 153, 105, 152, 108, 151, 105], "fill": "#80F4CF"},
+              {"polygon": [429, 143, 433, 141, 435, 137, 437, 141, 441, 143, 437, 145, 435, 149, 433, 145], "fill": "#D8F462"},
+              {"polygon": [144, 218, 150, 215, 153, 209, 156, 215, 162, 218, 156, 221, 153, 227, 150, 221], "fill": "#FFF9EC"},
+              {"polygon": [441, 185, 449, 181, 453, 173, 457, 181, 465, 185, 457, 189, 453, 197, 449, 189], "fill": "#80F4CF"},
+              {"polygon": [309, 13, 312, 11, 314, 8, 316, 11, 319, 13, 316, 15, 314, 18, 312, 15], "fill": "#D8F462"},
+              {"polygon": [508, 71, 512, 69, 514, 65, 516, 69, 520, 71, 516, 73, 514, 77, 512, 73], "fill": "#FFF9EC"},
+              {"polygon": [34, 165, 37, 163, 39, 160, 41, 163, 44, 165, 41, 167, 39, 170, 37, 167], "fill": "#80F4CF"},
+              {"polygon": [147, 29, 152, 27, 154, 22, 156, 27, 161, 29, 156, 31, 154, 36, 152, 31], "fill": "#D8F462"},
+              {"polygon": [383, 231, 386, 229, 388, 226, 390, 229, 393, 231, 390, 233, 388, 236, 386, 233], "fill": "#FFF9EC"},
+              {"polygon": [70, 232, 75, 229, 78, 224, 81, 229, 86, 232, 81, 235, 78, 240, 75, 235], "fill": "#80F4CF"},
+              {"polygon": [492, 122, 495, 121, 496, 118, 497, 121, 500, 122, 497, 123, 496, 126, 495, 123], "fill": "#D8F462"}
+            ]
+          }
+        ],
+        "motion": [3, 0, 37]
+      },
+      {
+        "center": [286, 137],
+        "faces": [
+          {
+            "origin": [-81, -106, -50],
+            "marks": [
+              {"rect": [0, 0, 9, 100], "radius": 1, "fill": "#FFDC84"}
+            ],
+            "side": "top"
+          },
+          {
+            "origin": [-81, -106, 50],
+            "marks": [
+              {"rect": [0, 0, 9, 36], "radius": 1, "fill": ["#FFDA81", "#FE6232", "#F04A38"], "stroke": "#FFE38D"}
+            ]
+          },
+          {
+            "origin": [-81, -22, 33],
+            "marks": [
+              {"rect": [0, -48, 9, 99], "radius": 1, "fill": ["#FDA357", "#FF6A24", "#EF4C29"], "gradient": "horizontal", "stroke": "#FFCB68"}
+            ],
+            "slope": 10
+          },
+          {
+            "origin": [-81, 26, 42],
+            "marks": [
+              {"rect": [0, 0, 9, 44], "radius": 1, "fill": "#FFB758", "stroke": "#FFE699"}
+            ],
+            "slope": 68
+          },
+          {
+            "origin": [-81, 42, 82],
+            "marks": [
+              {"rect": [0, 0, 9, 14], "radius": 1, "fill": ["#FFDB70", "#FF7D2F"]}
+            ]
+          },
+          {
+            "origin": [-81, 56, 32],
+            "marks": [
+              {"rect": [0, 0, 9, 74], "radius": 1, "fill": ["#FC8831", "#FFBA52"]}
+            ]
+          },
+          {
+            "origin": [0, 33, 32],
+            "marks": [
+              {"rect": [-74, 0, 148, 101], "radius": 1, "fill": ["#102432", "#162B39", "#2C4554"]},
+              {"rect": [-69, 25, 138, 74], "radius": 4, "fill": "#1B3142", "stroke": "#35525A"},
+              {"rect": [-58, 40, 2, 24], "radius": 1, "fill": "#081A23"},
+              {"rect": [-54, 40, 2, 24], "radius": 1, "fill": "#081A23"},
+              {"rect": [-50, 40, 2, 24], "radius": 1, "fill": "#081A23"},
+              {"rect": [-46, 40, 2, 24], "radius": 1, "fill": "#081A23"},
+              {"rect": [-42, 40, 2, 24], "radius": 1, "fill": "#081A23"},
+              {"rect": [38, 40, 2, 24], "radius": 1, "fill": "#081A23"},
+              {"rect": [42, 40, 2, 24], "radius": 1, "fill": "#081A23"},
+              {"rect": [46, 40, 2, 24], "radius": 1, "fill": "#081A23"},
+              {"rect": [50, 40, 2, 24], "radius": 1, "fill": "#081A23"},
+              {"rect": [54, 40, 2, 24], "radius": 1, "fill": "#081A23"},
+              {"rect": [-24, 35, 48, 53], "radius": 4, "fill": "#0B1825", "stroke": "#527784"},
+              {"rect": [-19, 40, 18, 24], "radius": 3, "fill": "#C84B21", "stroke": "#FFAB36"},
+              {"rect": [-17, 42, 14, 16], "radius": 2, "fill": "#FF8E16"},
+              {"rect": [-14, 44, 8, 13], "radius": 2, "fill": "#082431"},
+              {"rect": [-17, 68, 14, 14], "radius": 2, "fill": "#202636", "stroke": "#364F4C"},
+              {"rect": [1, 40, 18, 24], "radius": 3, "fill": "#C84B21", "stroke": "#FFAB36"},
+              {"rect": [3, 42, 14, 16], "radius": 2, "fill": "#FF8E16"},
+              {"rect": [6, 44, 8, 13], "radius": 2, "fill": "#082431"},
+              {"rect": [3, 68, 14, 14], "radius": 2, "fill": "#202636", "stroke": "#364F4C"}
+            ]
+          },
+          {
+            "origin": [0, -22, 33],
+            "marks": [
+              {"rect": [-74, -50, 148, 100], "radius": 2, "fill": ["#021622", "#306573", "#10343C"], "gradient": "diagonal"},
+              {"rect": [-68, -46, 136, 92], "radius": 10, "fill": "#0F2134", "stroke": "#459081"},
+              {"rect": [-63, -42, 126, 84], "radius": 10, "fill": "#0E1431"},
+              {"rect": [-60, -39, 120, 78], "radius": 9, "fill": ["#160E51", "#8E398C", "#FF8B5C"], "stroke": "#54EFE4"},
+              {"oval": [-55, -33, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [-14, -16, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [27, -3, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [-43, -32, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [-2, -27, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [39, -26, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [-31, -29, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [10, 2, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [51, -9, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [-19, -24, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [22, -5, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [-48, -28, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [-7, -17, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [34, -10, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [-36, -7, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [5, -8, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [46, -13, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [-24, -22, 2, 2], "fill": "#FFF9EC"},
+              {"oval": [18, -17, 28, 28], "fill": ["#FFE165", "#FF7C67"]},
+              {"rect": [18, -2, 28, 1], "radius": 0, "fill": "#F06B79"},
+              {"rect": [18, 1, 28, 1], "radius": 0, "fill": "#F06B79"},
+              {"rect": [18, 4, 28, 1], "radius": 0, "fill": "#F06B79"},
+              {"rect": [18, 7, 28, 1], "radius": 0, "fill": "#F06B79"},
+              {"polygon": [-59, 8, -46, 0, -30, 5, -20, -3, -3, 6, 10, 0, 23, 9, 34, 5, 47, -2, 59, 4, 59, 17, -59, 17], "fill": "#573F97"},
+              {"polygon": [-59, 10, -42, 4, -29, 10, -25, 9, -19, 12, -4, 6, 8, 13, 23, 10, 32, 13, 44, 9, 59, 10, 59, 20, -59, 20], "fill": "#202452"},
+              {"rect": [-59, 16, 118, 22], "radius": 6, "fill": "#20225C"},
+              {"polygon": [-15, 16, -54, 38, -53, 38, -14, 16], "fill": "#6CEBDA88"},
+              {"polygon": [-10, 16, -36, 38, -35, 38, -9, 16], "fill": "#6CEBDA88"},
+              {"polygon": [-5, 16, -18, 38, -17, 38, -4, 16], "fill": "#6CEBDA88"},
+              {"polygon": [0, 16, 0, 38, 1, 38, 1, 16], "fill": "#6CEBDA88"},
+              {"polygon": [5, 16, 18, 38, 19, 38, 6, 16], "fill": "#6CEBDA88"},
+              {"polygon": [10, 16, 36, 38, 37, 38, 11, 16], "fill": "#6CEBDA88"},
+              {"polygon": [15, 16, 54, 38, 55, 38, 16, 16], "fill": "#6CEBDA88"},
+              {"rect": [-58, 16, 116, 1], "radius": 0, "fill": "#8FFFBDD8"},
+              {"rect": [-58, 20, 116, 1], "radius": 0, "fill": "#8FFFBDD8"},
+              {"rect": [-58, 25, 116, 1], "radius": 0, "fill": "#8FFFBDD8"},
+              {"rect": [-58, 32, 116, 1], "radius": 0, "fill": "#8FFFBDD8"},
+              {"oval": [-23, 22, 34, 6], "fill": "#070631A7"},
+              {"polygon": [-9, -1, -19, -11, -8, -9, -4, -4], "fill": "#D8F462", "rise": 14},
+              {"polygon": [-5, -1, 1, -9, 6, -9, 2, -2], "fill": "#80F4CF", "rise": 14},
+              {"rect": [-20, 6, 7, 10], "radius": 2, "fill": "#FFF9EC", "rise": 14},
+              {"rect": [5, 4, 6, 9], "radius": 2, "fill": "#FFF9EC", "rise": 14},
+              {"rect": [-17, 19, 8, 5], "radius": 1, "fill": "#FFF9EC", "rise": 14},
+              {"rect": [-2, 19, 8, 5], "radius": 1, "fill": "#FFF9EC", "rise": 14},
+              {"oval": [-18, -3, 26, 26], "fill": ["#FFEF4D", "#FFAA25", "#FC4E1A"], "rise": 14, "stroke": "#1F1444"},
+              {"rect": [-16, 4, 22, 9], "radius": 4, "fill": "#14152E", "rise": 14},
+              {"rect": [-11, 6, 3, 5], "radius": 1, "fill": "#80F4CF", "rise": 14},
+              {"rect": [0, 6, 3, 5], "radius": 1, "fill": "#80F4CF", "rise": 14},
+              {"rect": [-8, 16, 6, 2], "radius": 1, "fill": "#082431", "rise": 14},
+              {"at": [-43, -31], "text": "1UP", "size": 8, "fill": "#D8F462"},
+              {"at": [39, -31], "text": "{value}", "size": 9, "fill": "#FFF9EC"},
+              {"polygon": [-41, -9, -37, -11, -35, -15, -33, -11, -29, -9, -33, -7, -35, -3, -37, -7], "fill": "#FFF9EC"},
+              {"polygon": [10, 1, 13, 0, 14, -3, 15, 0, 18, 1, 15, 2, 14, 5, 13, 2], "fill": "#D8F462"},
+              {"polygon": [-59, -30, -54, -37, -33, -37, -57, 30, -59, 30], "fill": "#FFFFFF17"}
+            ],
+            "slope": 10
+          },
+          {
+            "origin": [0, -106, -50],
+            "marks": [
+              {"rect": [-72, 0, 144, 100], "radius": 1, "fill": ["#FFAD4A", "#FF7B24", "#FFD780"], "stroke": "#FFF7AC"},
+              {"rect": [-65, 15, 130, 66], "radius": 8, "fill": "#984318"},
+              {"rect": [-60, 21, 5, 54], "radius": 2, "fill": "#401D19", "stroke": "#F4993C"},
+              {"rect": [-50, 21, 5, 54], "radius": 2, "fill": "#401D19", "stroke": "#F4993C"},
+              {"rect": [-40, 21, 5, 54], "radius": 2, "fill": "#401D19", "stroke": "#F4993C"},
+              {"rect": [-30, 21, 5, 54], "radius": 2, "fill": "#401D19", "stroke": "#F4993C"},
+              {"rect": [-20, 21, 5, 54], "radius": 2, "fill": "#401D19", "stroke": "#F4993C"},
+              {"rect": [-10, 21, 5, 54], "radius": 2, "fill": "#401D19", "stroke": "#F4993C"},
+              {"rect": [0, 21, 5, 54], "radius": 2, "fill": "#401D19", "stroke": "#F4993C"},
+              {"rect": [10, 21, 5, 54], "radius": 2, "fill": "#401D19", "stroke": "#F4993C"},
+              {"rect": [20, 21, 5, 54], "radius": 2, "fill": "#401D19", "stroke": "#F4993C"},
+              {"rect": [30, 21, 5, 54], "radius": 2, "fill": "#401D19", "stroke": "#F4993C"},
+              {"rect": [40, 21, 5, 54], "radius": 2, "fill": "#401D19", "stroke": "#F4993C"},
+              {"rect": [50, 21, 5, 54], "radius": 2, "fill": "#401D19", "stroke": "#F4993C"},
+              {"rect": [60, 21, 5, 54], "radius": 2, "fill": "#401D19", "stroke": "#F4993C"}
+            ],
+            "side": "top"
+          },
+          {
+            "origin": [0, -106, 50],
+            "marks": [
+              {"rect": [-73, 0, 146, 36], "radius": 2, "fill": ["#FFCB77", "#FE6232", "#DA2E24"], "stroke": "#FFCF79"},
+              {"rect": [-70, 3, 140, 30], "radius": 6, "fill": "#A93E0E"},
+              {"rect": [-68, 4, 136, 27], "radius": 5, "fill": ["#FCFFF3", "#FFF7A4", "#F8CB43"], "stroke": "#FFF9EC"},
+              {"at": [0, 20], "text": "CitrusCon", "size": 20, "fill": "#FFA43D"},
+              {"at": [0, 17], "text": "CitrusCon", "size": 20, "fill": "#082431"},
+              {"polygon": [-64, 17, -61, 15, -59, 12, -57, 15, -54, 17, -57, 19, -59, 22, -61, 19], "fill": "#F95319"},
+              {"polygon": [54, 17, 57, 15, 59, 12, 61, 15, 64, 17, 61, 19, 59, 22, 57, 19], "fill": "#F95319"}
+            ]
+          },
+          {
+            "origin": [0, 42, 82],
+            "marks": [
+              {"rect": [-73, 0, 146, 14], "radius": 2, "fill": ["#5E7A84", "#1B314A", "#051428"]},
+              {"rect": [-70, 2, 140, 3], "radius": 1, "fill": "#80F4CF", "stroke": "#AEFFD8"},
+              {"rect": [-18, 8, 5, 2], "radius": 1, "fill": "#447075"},
+              {"rect": [-8, 8, 5, 2], "radius": 1, "fill": "#447075"},
+              {"rect": [2, 8, 5, 2], "radius": 1, "fill": "#447075"},
+              {"rect": [12, 8, 5, 2], "radius": 1, "fill": "#447075"}
+            ]
+          },
+          {
+            "origin": [0, 26, 42],
+            "marks": [
+              {"rect": [-73, 0, 146, 44], "radius": 0, "fill": ["#123444", "#407985", "#193444"], "stroke": "#7CC5AF"},
+              {"rect": [-18, 10, 15, 2], "radius": 1, "fill": "#80F4CF"},
+              {"rect": [-18, 15, 15, 2], "radius": 1, "fill": "#80F4CF"},
+              {"rect": [-18, 20, 15, 2], "radius": 1, "fill": "#80F4CF"},
+              {"rect": [-18, 25, 15, 2], "radius": 1, "fill": "#80F4CF"},
+              {"rect": [-18, 30, 15, 2], "radius": 1, "fill": "#80F4CF"},
+              {"oval": [-57, 6, 30, 30], "fill": "#0C2A37", "stroke": "#80F4CF"},
+              {"oval": [-51, 12, 18, 18], "fill": "#082431", "stroke": "#3E7070", "size": 2},
+              {"oval": [14, 0, 20, 20], "fill": "#0D2034"},
+              {"oval": [16, 1, 16, 16], "fill": "#9AAF13"},
+              {"oval": [16, -3, 16, 16], "fill": "#D8F462", "stroke": "#FFFFFFB2", "rise": -3},
+              {"oval": [40, 0, 20, 20], "fill": "#0D2034"},
+              {"oval": [42, 1, 16, 16], "fill": "#A61926"},
+              {"oval": [42, -3, 16, 16], "fill": "#FF765E", "stroke": "#FFFFFFB2", "rise": -3},
+              {"oval": [3, 20, 20, 20], "fill": "#0D2034"},
+              {"oval": [5, 21, 16, 16], "fill": "#107AB5"},
+              {"oval": [5, 17, 16, 16], "fill": "#83E4FC", "stroke": "#FFFFFFB2", "rise": -3},
+              {"oval": [29, 20, 20, 20], "fill": "#0D2034"},
+              {"oval": [31, 21, 16, 16], "fill": "#07997F"},
+              {"oval": [31, 17, 16, 16], "fill": "#80F4CF", "stroke": "#FFFFFFB2", "rise": -3}
+            ],
+            "slope": 68
+          },
+          {
+            "origin": [-42, 34, 62],
+            "marks": [
+              {"rect": [-3, -26, 6, 27], "radius": 2, "fill": ["#DBFBFB", "#224567", "#81F3CD"], "gradient": "horizontal"},
+              {"oval": [-11, -34, 22, 22], "fill": ["#FFCB48", "#FF362A", "#790C28"], "stroke": "#341735", "size": 2, "rise": 3},
+              {"oval": [-7, -31, 6, 6], "fill": "#FFF9EC", "rise": 3}
+            ]
+          },
+          {
+            "origin": [72, -106, -50],
+            "marks": [
+              {"rect": [0, 0, 9, 100], "radius": 1, "fill": "#FFDC84"}
+            ],
+            "side": "top"
+          },
+          {
+            "origin": [72, -106, 50],
+            "marks": [
+              {"rect": [0, 0, 9, 36], "radius": 1, "fill": ["#FFDA81", "#FE6232", "#F04A38"], "stroke": "#FFE38D"}
+            ]
+          },
+          {
+            "origin": [72, -22, 33],
+            "marks": [
+              {"rect": [0, -48, 9, 99], "radius": 1, "fill": ["#FDA357", "#FF6A24", "#EF4C29"], "gradient": "horizontal", "stroke": "#FFCB68"}
+            ],
+            "slope": 10
+          },
+          {
+            "origin": [72, 26, 42],
+            "marks": [
+              {"rect": [0, 0, 9, 44], "radius": 1, "fill": "#FFB758", "stroke": "#FFE699"}
+            ],
+            "slope": 68
+          },
+          {
+            "origin": [72, 42, 82],
+            "marks": [
+              {"rect": [0, 0, 9, 14], "radius": 1, "fill": ["#FFDB70", "#FF7D2F"]}
+            ]
+          },
+          {
+            "origin": [72, 56, 32],
+            "marks": [
+              {"rect": [0, 0, 9, 74], "radius": 1, "fill": ["#FC8831", "#FFBA52"]}
+            ]
+          },
+          {
+            "origin": [81, 0, 0],
+            "marks": [
+              {"polygon": [-50, -106, 50, -106, 50, 125, 44, 131, -24, 131, -32, 123, -32, 60, -80, 56, -82, 42, -42, 26, -25, -68, -50, -71], "fill": ["#FFBE56", "#FF683A", "#C84A21", "#FF9257"], "stroke": "#FFC36F", "size": 2},
+              {"polygon": [-32, 55, 50, -14, 50, -4, -32, 65], "fill": "#FFF595"},
+              {"polygon": [-32, 65, 50, -4, 50, 9, -32, 78], "fill": "#FF6833"},
+              {"polygon": [-32, 78, 50, 9, 50, 19, -32, 88], "fill": "#FFAD43"},
+              {"polygon": [-32, 88, 50, 19, 50, 30, -32, 99], "fill": "#082431"},
+              {"polygon": [-25, -68, -41, -106, 34, -106, -22, 126, -32, 123, -32, 60, -80, 56, -82, 42, -42, 26], "fill": "#FFF7BC22"},
+              {"oval": [-28, -46, 72, 72], "fill": "#082431", "stroke": "#FFF9EC"},
+              {"oval": [-18, -36, 52, 52], "fill": "#FF921E", "stroke": "#FFF9EC", "size": 2},
+              {"polygon": [7, -11, 34, -9, 34, -11, 9, -9], "fill": "#FFF9EC"},
+              {"polygon": [7, -11, 26, 9, 27, 8, 9, -9], "fill": "#FFF9EC"},
+              {"polygon": [7, -11, 7, 16, 9, 16, 9, -9], "fill": "#FFF9EC"},
+              {"polygon": [7, -11, -11, 8, -10, 9, 9, -9], "fill": "#FFF9EC"},
+              {"polygon": [7, -11, -18, -11, -18, -9, 9, -9], "fill": "#FFF9EC"},
+              {"polygon": [7, -11, -10, -29, -11, -28, 9, -9], "fill": "#FFF9EC"},
+              {"polygon": [7, -11, 9, -36, 7, -36, 9, -9], "fill": "#FFF9EC"},
+              {"polygon": [7, -11, 27, -28, 26, -29, 9, -9], "fill": "#FFF9EC"},
+              {"oval": [5, -13, 6, 6], "fill": "#FFF9EC"},
+              {"polygon": [6, -67, 14, -71, 18, -79, 22, -71, 30, -67, 22, -63, 18, -55, 14, -63], "fill": "#FFF9EC"},
+              {"polygon": [-16, -52, -12, -54, -10, -58, -8, -54, -4, -52, -8, -50, -10, -46, -12, -50], "fill": "#FFFD9D"},
+              {"rect": [-6, 81, 34, 3], "radius": 1, "fill": "#5C200E"},
+              {"rect": [-6, 87, 34, 3], "radius": 1, "fill": "#5C200E"},
+              {"rect": [-6, 93, 34, 3], "radius": 1, "fill": "#5C200E"},
+              {"rect": [-6, 99, 34, 3], "radius": 1, "fill": "#5C200E"},
+              {"rect": [-6, 105, 34, 3], "radius": 1, "fill": "#5C200E"},
+              {"oval": [-42, -94, 6, 6], "fill": "#773820"},
+              {"oval": [-41, -94, 4, 4], "fill": "#FFC38F"},
+              {"oval": [27, -94, 6, 6], "fill": "#773820"},
+              {"oval": [28, -94, 4, 4], "fill": "#FFC38F"},
+              {"oval": [28, 113, 6, 6], "fill": "#773820"},
+              {"oval": [29, 113, 4, 4], "fill": "#FFC38F"},
+              {"oval": [-18, 113, 6, 6], "fill": "#773820"},
+              {"oval": [-17, 113, 4, 4], "fill": "#FFC38F"}
+            ],
+            "side": "right"
+          }
+        ],
+        "angles": [30, 13, -9],
+        "motion": [3, 3, 33],
+        "impulse": [5, -4]
+      },
+      {
+        "center": [111, 139],
+        "faces": [
+          {
+            "origin": [0, 0, 0],
+            "marks": [
+              {"rect": [-4, -30, 8, 60], "radius": 0, "fill": ["#C8FF96", "#12D9A5", "#065457", "#3DFFDC"]}
+            ],
+            "side": "right"
+          },
+          {
+            "origin": [0, 0, 0],
+            "marks": [
+              {"rect": [-4, -30, 8, 60], "radius": 0, "fill": ["#C8FF96", "#12D9A5", "#065457", "#3DFFDC"]}
+            ],
+            "side": "left"
+          },
+          {
+            "origin": [0, 0, -4],
+            "marks": [
+              {"oval": [-31, -31, 62, 62], "fill": ["#C8FF96", "#12D9A5", "#065457", "#3DFFDC"]}
+            ]
+          },
+          {
+            "origin": [0, 0, 4],
+            "marks": [
+              {"oval": [-31, -31, 62, 62], "fill": ["#C8FF96", "#12D9A5", "#065457", "#3DFFDC"]}
+            ],
+            "side": "back"
+          },
+          {
+            "origin": [0, 0, 4],
+            "marks": [
+              {"oval": [-31, -31, 62, 62], "fill": ["#EDFF9F", "#56E99F", "#11ACA1"], "gradient": "diagonal", "stroke": "#FFFFBC", "size": 2},
+              {"oval": [-26, -26, 52, 52], "fill": "#065457"},
+              {"oval": [-21, -21, 42, 42], "fill": "#74DB54", "stroke": "#FFF9EC", "size": 2},
+              {"polygon": [-1, -1, 21, 1, 21, -1, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, 14, 16, 16, 14, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -1, 21, 1, 21, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -16, 14, -14, 16, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -21, -1, -21, 1, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -14, -16, -16, -14, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, 1, -21, -1, -21, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, 16, -14, 14, -16, 1, 1], "fill": "#FFF9EC"},
+              {"oval": [-3, -3, 6, 6], "fill": "#FFF9EC"},
+              {"polygon": [-26, 1, 2, -30, 13, -28, -28, 11], "fill": "#FFFFFF42"}
+            ]
+          },
+          {
+            "origin": [0, 0, -4],
+            "marks": [
+              {"oval": [-31, -31, 62, 62], "fill": ["#EDFF9F", "#56E99F", "#11ACA1"], "gradient": "diagonal", "stroke": "#FFFFBC", "size": 2},
+              {"oval": [-26, -26, 52, 52], "fill": "#065457"},
+              {"oval": [-21, -21, 42, 42], "fill": "#74DB54", "stroke": "#FFF9EC", "size": 2},
+              {"polygon": [-1, -1, 21, 1, 21, -1, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, 14, 16, 16, 14, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -1, 21, 1, 21, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -16, 14, -14, 16, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -21, -1, -21, 1, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -14, -16, -16, -14, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, 1, -21, -1, -21, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, 16, -14, 14, -16, 1, 1], "fill": "#FFF9EC"},
+              {"oval": [-3, -3, 6, 6], "fill": "#FFF9EC"},
+              {"polygon": [-26, 1, 2, -30, 13, -28, -28, 11], "fill": "#FFFFFF42"}
+            ],
+            "side": "back"
+          }
+        ],
+        "angles": [33, 0, -27],
+        "motion": [11, 16, 52],
+        "impulse": [23, 165]
+      },
+      {
+        "center": [438, 78],
+        "faces": [
+          {
+            "origin": [0, 0, 0],
+            "marks": [
+              {"rect": [-4, -30, 8, 60], "radius": 0, "fill": ["#FFC852", "#D64916", "#9E340F", "#FF9733"]}
+            ],
+            "side": "right"
+          },
+          {
+            "origin": [0, 0, 0],
+            "marks": [
+              {"rect": [-4, -30, 8, 60], "radius": 0, "fill": ["#FFC852", "#D64916", "#9E340F", "#FF9733"]}
+            ],
+            "side": "left"
+          },
+          {
+            "origin": [0, 0, -4],
+            "marks": [
+              {"oval": [-31, -31, 62, 62], "fill": ["#FFC852", "#D64916", "#9E340F", "#FF9733"]}
+            ]
+          },
+          {
+            "origin": [0, 0, 4],
+            "marks": [
+              {"oval": [-31, -31, 62, 62], "fill": ["#FFC852", "#D64916", "#9E340F", "#FF9733"]}
+            ],
+            "side": "back"
+          },
+          {
+            "origin": [0, 0, 4],
+            "marks": [
+              {"oval": [-31, -31, 62, 62], "fill": ["#FFF8AB", "#FFCE3B", "#FF8142"], "gradient": "diagonal", "stroke": "#FFFFBC", "size": 2},
+              {"oval": [-26, -26, 52, 52], "fill": "#9E340F"},
+              {"oval": [-21, -21, 42, 42], "fill": "#FF8B25", "stroke": "#FFF9EC", "size": 2},
+              {"polygon": [-1, -1, 21, 1, 21, -1, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, 14, 16, 16, 14, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -1, 21, 1, 21, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -16, 14, -14, 16, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -21, -1, -21, 1, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -14, -16, -16, -14, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, 1, -21, -1, -21, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, 16, -14, 14, -16, 1, 1], "fill": "#FFF9EC"},
+              {"oval": [-3, -3, 6, 6], "fill": "#FFF9EC"},
+              {"polygon": [-26, 1, 2, -30, 13, -28, -28, 11], "fill": "#FFFFFF42"}
+            ]
+          },
+          {
+            "origin": [0, 0, -4],
+            "marks": [
+              {"oval": [-31, -31, 62, 62], "fill": ["#FFF8AB", "#FFCE3B", "#FF8142"], "gradient": "diagonal", "stroke": "#FFFFBC", "size": 2},
+              {"oval": [-26, -26, 52, 52], "fill": "#9E340F"},
+              {"oval": [-21, -21, 42, 42], "fill": "#FF8B25", "stroke": "#FFF9EC", "size": 2},
+              {"polygon": [-1, -1, 21, 1, 21, -1, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, 14, 16, 16, 14, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -1, 21, 1, 21, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -16, 14, -14, 16, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -21, -1, -21, 1, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, -14, -16, -16, -14, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, 1, -21, -1, -21, 1, 1], "fill": "#FFF9EC"},
+              {"polygon": [-1, -1, 16, -14, 14, -16, 1, 1], "fill": "#FFF9EC"},
+              {"oval": [-3, -3, 6, 6], "fill": "#FFF9EC"},
+              {"polygon": [-26, 1, 2, -30, 13, -28, -28, 11], "fill": "#FFFFFF42"}
+            ],
+            "side": "back"
+          }
+        ],
+        "angles": [-40, 0, 22],
+        "motion": [-8, 13, 41],
+        "impulse": [17, -165]
+      }
+    ]
+  },
+  "badge": {
+    "width": 360,
+    "height": 212,
+    "label": "{guest}’s CitrusCon weekend fan badge. Demo only. Flip badge.",
+    "reverseLabel": "Side quest. Find the arcade on Schedule. Can you score 500 points? Flip badge.",
+    "action": "flip",
+    "objects": [
+      {
+        "center": [180, 114],
+        "faces": [
+          {
+            "origin": [155, 0, 0],
+            "marks": [
+              {"rect": [-2, -66, 4, 132], "radius": 2, "fill": "#429496"}
+            ],
+            "side": "right"
+          },
+          {
+            "origin": [-155, 0, 0],
+            "marks": [
+              {"rect": [-2, -66, 4, 132], "radius": 2, "fill": "#429496"}
+            ],
+            "side": "left"
+          },
+          {
+            "origin": [0, 79, 0],
+            "marks": [
+              {"rect": [-140, -2, 280, 4], "radius": 2, "fill": "#37928A"}
+            ],
+            "side": "bottom"
+          },
+          {
+            "origin": [0, 0, 2],
+            "marks": [
+              {"rect": [-155, -79, 310, 158], "radius": 18, "fill": ["#EFFFF1", "#A0FBE1", "#A6F9F8", "#BCDAFF", "#E1CCFF", "#FFF9AD"], "gradient": "diagonal", "stroke": "#FFFFFFCF"},
+              {"polygon": [-130, -78, -101, -78, 70, 78, 41, 78], "fill": "#FFFFFF2B"},
+              {"polygon": [-82, -78, -75, -78, 96, 78, 89, 78], "fill": "#FFFFFF46"},
+              {"at": [-68, -40], "text": "CitrusCon", "size": 29, "fill": "#164142"},
+              {"at": [-78, -16], "text": "WEEKEND  FAN  BADGE", "size": 10, "fill": "#102943"},
+              {"at": [-91, 30], "text": "{guest}", "size": 25, "fill": "#102943"},
+              {"rect": [-135, 51, 47, 17], "radius": 5, "fill": "#102943"},
+              {"at": [-111, 59], "text": "DEMO", "size": 10, "fill": "#FFF9EC"},
+              {"at": [110, 58], "text": "↻  FLIP", "size": 11, "fill": "#102943"},
+              {"polygon": [8, -51, 16, -55, 20, -63, 24, -55, 32, -51, 24, -47, 20, -39, 16, -47], "fill": "#FFFDF0"},
+              {"polygon": [117, 14, 124, 11, 127, 4, 130, 11, 137, 14, 130, 17, 127, 24, 124, 17], "fill": "#FFFDF0"},
+              {"polygon": [33, 34, 37, 32, 39, 28, 41, 32, 45, 34, 41, 36, 39, 40, 37, 36], "fill": "#FFFDF0"},
+              {"oval": [35, 42, 88, 10], "fill": "#12383429"},
+              {"polygon": [83, -29, 64, -37, 57, -54, 65, -58, 77, -54, 83, -44], "fill": "#64E78A", "stroke": "#102943", "size": 3},
+              {"polygon": [83, -31, 88, -49, 100, -56, 113, -51, 106, -37, 93, -29], "fill": "#D8F462", "stroke": "#102943", "size": 3},
+              {"polygon": [52, -5, 34, 0, 29, 13, 33, 20, 44, 22, 61, 13], "fill": "#FFF9EC", "stroke": "#102943", "size": 3},
+              {"polygon": [106, -9, 123, -24, 136, -28, 140, -20, 129, 0, 117, 4], "fill": "#FFF9EC", "stroke": "#102943", "size": 3},
+              {"polygon": [53, 22, 42, 35, 59, 45, 69, 33], "fill": "#102943", "stroke": "#102943", "size": 3},
+              {"polygon": [91, 28, 96, 44, 106, 42, 106, 30], "fill": "#102943", "stroke": "#102943", "size": 3},
+              {"oval": [33, 35, 28, 14], "fill": "#FFF9EC", "stroke": "#102943", "size": 3},
+              {"oval": [95, 37, 28, 14], "fill": "#FFF9EC", "stroke": "#102943", "size": 3},
+              {"oval": [43, -37, 78, 78], "fill": ["#FFF775", "#FFB024", "#FD4C29"], "stroke": "#102943", "size": 3, "gradient": "diagonal"},
+              {"rect": [50, -16, 65, 29], "radius": 13, "fill": ["#42859B", "#14374C", "#070E2D"], "stroke": "#102943", "size": 3},
+              {"rect": [68, -8, 6, 15], "radius": 3, "fill": "#9DFFBC"},
+              {"rect": [92, -8, 6, 15], "radius": 3, "fill": "#9DFFBC"},
+              {"rect": [56, -12, 20, 3], "radius": 1, "fill": "#EEFFF7"},
+              {"polygon": [75, 19, 82, 22, 89, 19, 88, 22, 82, 25, 76, 22], "fill": "#082431"},
+              {"rect": [-29, -76, 58, 8], "radius": 4, "fill": "#072C2D"},
+              {"rect": [-14, -102, 28, 34], "radius": 5, "fill": ["#889BB3", "#FEFFFF", "#CEDFF5", "#677492"], "gradient": "horizontal", "stroke": "#FFF9EC"},
+              {"oval": [-4, -84, 8, 8], "fill": "#143438", "stroke": "#CFDFFA"}
+            ]
+          },
+          {
+            "origin": [0, 0, -2],
+            "marks": [
+              {"rect": [-155, -79, 310, 158], "radius": 18, "fill": ["#D1FFA0", "#FFF59A", "#FFA8AA"], "gradient": "diagonal", "stroke": "#FFF9EC"},
+              {"at": [0, -50], "text": "CITRILITH GAMES   ·   DEMO", "size": 11, "fill": "#102943"},
+              {"at": [0, -19], "text": "Side quest", "size": 29, "fill": "#102943"},
+              {"at": [0, 15], "text": "Find the arcade on Schedule.", "size": 16, "fill": "#102943"},
+              {"at": [0, 35], "text": "Can you score 500 points?", "size": 16, "fill": "#102943"},
+              {"at": [110, 60], "text": "↻  FLIP", "size": 11, "fill": "#102943"},
+              {"polygon": [-135, -14, -125, -19, -120, -29, -115, -19, -105, -14, -115, -9, -120, 1, -125, -9], "fill": "#FFF9EC"},
+              {"polygon": [108, -31, 115, -34, 118, -41, 121, -34, 128, -31, 121, -28, 118, -21, 115, -28], "fill": "#FFF9EC"},
+              {"rect": [-29, -76, 58, 8], "radius": 4, "fill": "#072C2D"},
+              {"rect": [-14, -102, 28, 34], "radius": 5, "fill": ["#889BB3", "#FEFFFF", "#CEDFF5", "#677492"], "gradient": "horizontal", "stroke": "#FFF9EC"},
+              {"oval": [-4, -84, 8, 8], "fill": "#143438", "stroke": "#CFDFFA"}
+            ],
+            "side": "back"
+          }
+        ],
+        "angles": [-4, -5, 4]
+      }
+    ]
+  }
+}

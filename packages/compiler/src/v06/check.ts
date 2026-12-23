@@ -46,7 +46,7 @@ export function check(
   }
 
   const numeric = (t: Type) => t === 'Int' || t === 'Float' || t === 'Unknown'
-  function expr(e: Expr, span: Span, locals: Locals): Type {
+  function expr(e: Expr, span: Span, locals: Locals, expected?: Type): Type {
     const infer = (value: Expr) => expr(value, span, locals)
     switch (e.kind) {
       case 'ref': return ref(e.sigil, e.path, span, locals)
@@ -56,7 +56,14 @@ export function check(
         return 'Bool'
       case 'cond': {
         requireType(infer(e.test), 'Bool', span, 'A condition')
-        const a = infer(e.then), b = infer(e.else)
+        const a = expr(e.then, span, locals, expected), b = expr(e.else, span, locals, expected)
+        // Each arm can independently satisfy the same parameter. Preserve
+        // the first incompatible type for the argument diagnostic.
+        if (expected) {
+          if (!accepts(expected, a)) return a
+          if (!accepts(expected, b)) return b
+          return expected
+        }
         if (a === 'Null') return { kind: 'optional', item: b }
         if (b === 'Null') return { kind: 'optional', item: a }
         return accepts(a, b) ? a : 'Unknown'
@@ -91,16 +98,16 @@ export function check(
     }
   }
 
-  function expression(source: string, span: Span, locals: Locals): Type {
+  function expression(source: string, span: Span, locals: Locals, expected?: Type): Type {
     if (profile === 'document') diags.error('profile-mismatch', 'Computed expressions need the template or local profile.', span)
     const parsed = parseExpr(source)
-    return parsed.ok ? expr(parsed.expr, span, locals) : 'Unknown' // Expander reports syntax diagnostics.
+    return parsed.ok ? expr(parsed.expr, span, locals, expected) : 'Unknown' // Expander reports syntax diagnostics.
   }
 
-  function literal(value: Literal, span: Span, locals: Locals): Type {
+  function literal(value: Literal, span: Span, locals: Locals, expected?: Type): Type {
     switch (value.type) {
       case 'ref': return ref(value.sigil, splitPath(value.path), span, locals)
-      case 'expr': return expression(value.source, span, locals)
+      case 'expr': return expression(value.source, span, locals, expected)
       case 'action': action(value.name, value.args, span, locals); return 'Unknown'
       case 'number': case 'boolean': case 'string': case 'ident': return scalarType(value.value)
       case 'length': case 'duration': return 'Float'
@@ -109,22 +116,23 @@ export function check(
   }
 
   function action(name: string, args: Literal[], span: Span, locals: Locals, event?: string) {
-    const types = args.map(v => literal(v, span, locals))
+    const params = decls.actions.get(name)
+    const builtin = Object.hasOwn(BUILTIN_ACTIONS, name) ? BUILTIN_ACTIONS[name] : undefined
+    const types = args.map((v, i) => literal(v, span, locals, i === 0 && builtin?.first ? 'String' : params?.[i]))
     if (profile === 'local' && (name === 'resource.retry' || name === 'retry' && !decls.actions.has(name))) {
       if (!locals.has('#retry') || event !== 'on.press' || args.length) {
         diags.error('invalid-action', 'Use @retry without arguments on a press inside a boundary catch.', span)
       }
       return
     }
-    if (Object.hasOwn(BUILTIN_ACTIONS, name)) {
-      if (BUILTIN_ACTIONS[name]!.first && types.length) requireType(types[0]!, 'String', span, `@${name} argument 1`)
+    if (builtin) {
+      if (builtin.first && types.length) requireType(types[0]!, 'String', span, `@${name} argument 1`)
       return // Builder checks arity, URL and path validity.
     }
     if (isReserved(name)) {
       diags.error('invalid-action', `Unknown built-in action \`@${name}\`.`, span)
       return
     }
-    const params = decls.actions.get(name)
     if (!params) {
       const severity = strict || profile === 'local' ? 'error' : 'warning'
       diags[severity]('unknown-action', `No signature found for \`@${name}\`.`, span,

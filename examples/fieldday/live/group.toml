@@ -1,0 +1,18 @@
+[package]
+name = "fieldday_group"
+edition = "2021"
+version = "0.0.0"
+publish = false
+build = false
+
+[workspace]
+
+[lib]
+path = "group.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+jotkit = { path = "@runtime@", features = ["observe-preview"] }
+
+[profile.release]
+strip = true

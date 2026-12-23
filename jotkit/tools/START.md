@@ -6,7 +6,7 @@ This preview compiles one local screen to Rust. Start in this directory. Use Nod
 
 ```sh
 node jot.mjs doctor
-node jot.mjs new score
+node jot.mjs init score --example counter
 node jot.mjs check score/main.jot
 node jot.mjs build score/main.jot --target all --offline
 ```
@@ -51,7 +51,7 @@ Build the [editor](jotkit/tests/resources/edit.jot) with `node jotkit/tests/reso
 With macOS 14 or later, Xcode with Swift 6 and a matching native Rust toolchain, run
 
 ```sh
-node jot.mjs new game --example pairs
+node jot.mjs init game --example pairs
 node jot.mjs build game/main.jot --target mac-app --app-name "Make ten" --offline --persist --release -o build/game
 open build/game/mac-app/main.app
 ```
@@ -76,13 +76,13 @@ Run `node jot.mjs dev score/main.jot --offline --port 0`. Open the local URL pri
 ## Explore
 
 - Run `node --test jotkit/tests/language.mjs` from this directory to compare [one Jot screen](jotkit/tests/language/core.jot) in native and WebAssembly builds. The check covers a counter, typed error recovery and integer overflow in both debug and release modes.
-- `node jot.mjs new --list` shows the included examples. Use `node jot.mjs new puzzle --example pairs` and `node jot.mjs build puzzle/main.jot --target web --persist --out-dir build/puzzle --offline`. Open `build/puzzle/index.html`, choose 6 and 4, reload and press Undo. Persistence depends on browser storage being available.
-- `node jot.mjs new delivery --example market` starts a shopping basket. In `delivery/main.jot`, reduce the free delivery threshold from 2000 cents to 1000. Add a bag of apples and check that delivery becomes free.
-- `node jot.mjs new walks --example drawer` starts a filter sheet. Change `edge=end` to `edge=bottom` in the Jot file. Try `node jot.mjs new --list` for other [control examples](spec/CONTROLS.md). Customize the `.accent` rule at the end of the file with [Joss](spec/JOTSTYLE.md).
-- `node jot.mjs new planner --example launch` starts a board with three connected views. Change the `credit` function to double the points for urgent tasks. Build with `node jot.mjs build planner/main.jot --target mac-app --app-name "Launch Board" --persist --offline --release` on macOS. Complete **Polish the board**, quit and reopen, then choose **Undo**.
-- `node jot.mjs new form --example registration` starts a two-step sign-up form. Use a separate output directory such as `--out-dir build/form` when several projects have a `main.jot`.
-- `node jot.mjs new workspace --example studio` creates an app with two in-memory stores. Run `node jot.mjs dev workspace/main.jot --offline --port 0`. Choose **Edit**, rename the workspace and open **Settings**. The name and banner share the same store.
-- `node jot.mjs new shop --example basket` creates an app with two reusable controls and three shared JotScript modules. Run `node jot.mjs dev shop/main.jot --offline --port 0` and change the currency symbol in `shop/basket/money.jots`.
+- `node jot.mjs init --list` shows the included examples. Use `node jot.mjs init puzzle --example pairs` and `node jot.mjs build puzzle/main.jot --target web --persist --out-dir build/puzzle --offline`. Open `build/puzzle/index.html`, choose 6 and 4, reload and press Undo. Persistence depends on browser storage being available.
+- `node jot.mjs init delivery --example market` starts a shopping basket. In `delivery/main.jot`, reduce the free delivery threshold from 2000 cents to 1000. Add a bag of apples and check that delivery becomes free.
+- `node jot.mjs init walks --example drawer` starts a filter sheet. Change `edge=end` to `edge=bottom` in the Jot file. Try `node jot.mjs init --list` for other [control examples](spec/CONTROLS.md). Customize the `.accent` rule at the end of the file with [Joss](spec/JOTSTYLE.md).
+- `node jot.mjs init planner --example launch` starts a board with three connected views. Change the `credit` function to double the points for urgent tasks. Build with `node jot.mjs build planner/main.jot --target mac-app --app-name "Launch Board" --persist --offline --release` on macOS. Complete **Polish the board**, quit and reopen, then choose **Undo**.
+- `node jot.mjs init form --example registration` starts a two-step sign-up form. Use a separate output directory such as `--out-dir build/form` when several projects have a `main.jot`.
+- `node jot.mjs init workspace --example studio` creates an app with two in-memory stores. Run `node jot.mjs dev workspace/main.jot --offline --port 0`. Choose **Edit**, rename the workspace and open **Settings**. The name and banner share the same store.
+- `node jot.mjs init shop --example basket` creates an app with two reusable controls and three shared JotScript modules. Run `node jot.mjs dev shop/main.jot --offline --port 0` and change the currency symbol in `shop/basket/money.jots`.
 - `node jot.mjs fmt score/main.jot` previews markup formatting. Use `--write` to apply it.
 - `node jot.mjs compile conformance/v06/scoreboard.jot --data conformance/v06/scoreboard.json` compiles a server template to IR. Add `--ir-version 0.5` to project it to the legacy protocol.
 

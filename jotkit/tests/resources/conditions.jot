@@ -25,7 +25,7 @@
       > text: $error <
     <~
   ~> loading:
-    > text: Please wait <
+    > text [aria.live=polite]: Please wait <
   ~> catch (error: ApiError):
     > text: $error.message <
     > button [on.press=@retry]: Retry <

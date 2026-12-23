@@ -136,20 +136,40 @@ struct JotField: View {
         let prompt = Text(verbatim: attrs["placeholder"].text)
         if kind == "password" {
             SecureField("", text: string, prompt: prompt)
+                #if os(iOS)
+                    .textContentType(contentType)
+                #endif
         } else if kind == "textarea" {
             TextField("", text: string, prompt: prompt, axis: .vertical)
                 .lineLimit(2...max(2, min(20, attrs["rows"].integer ?? 4)))
         } else {
             TextField("", text: string, prompt: prompt)
-                .autocorrectionDisabled(["email", "url", "number", "date"].contains(kind))
+                .autocorrectionDisabled(purpose == .username || ["email", "url", "number", "date"].contains(kind))
                 #if os(iOS)
                     .keyboardType(keyboard)
-                    .textInputAutocapitalization(["email", "url", "number"].contains(kind) ? .never : .sentences)
+                    .textContentType(contentType)
+                    .textInputAutocapitalization(purpose == .username || ["email", "url", "number"].contains(kind) ? .never : .sentences)
                 #endif
         }
     }
 
+    private var purpose: JotFieldPurpose? {
+        JotFieldPurpose.resolve(type: kind, autocomplete: node.raw["data"]["autocomplete"].text)
+    }
+
     #if os(iOS)
+        private var contentType: UITextContentType? {
+            switch purpose {
+            case .username: .username
+            case .password: .password
+            case .newPassword: .newPassword
+            case .email: .emailAddress
+            case .phone: .telephoneNumber
+            case .url: .URL
+            case nil: nil
+            }
+        }
+
         private var keyboard: UIKeyboardType {
             switch kind {
             case "email": .emailAddress

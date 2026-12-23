@@ -1,0 +1,143 @@
+/* The Guild Faire. The chart and all booth links also work without scripts. */
+main:has(> .atlasBoard) {
+  --vellum: #ffe1a1;
+  display: grid; grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+  gap: 22px clamp(20px, 3vw, 44px); align-content: start;
+}
+main:has(> .atlasBoard) > :not(.atlasBoard, .vendor, .directory) {grid-column: 1/-1}
+main:has(> .atlasBoard) .intro {margin: 16px 0 8px; gap: 10px}
+main:has(> .atlasBoard) .intro .kicker {color: var(--vellum)}
+main:has(> .atlasBoard) .intro h1 {font-size: clamp(2rem, 4.2vw, 3.25rem)}
+main:has(> .atlasBoard) .intro .lead {max-width: 75ch}
+.halls {
+  display: inline-grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-self: start;
+  align-self: flex-start; width: min(100%, 340px); gap: 4px; padding: 4px;
+  border: 1px solid var(--rule); border-radius: 17px; background: #041c1ca3;
+}
+.halls a {
+  display: grid; place-items: center; padding: 9px 4px; min-height: 44px;
+  border-radius: 12px; color: var(--soft); font-weight: 650; text-align: center;
+}
+.halls a:not([aria-current=page]):hover { background-color: #e8fff70d }
+.halls [aria-current=page] {
+  color: var(--pine); background: var(--vellum);
+  box-shadow: inset 0 1px 0 #fff6db9c, 0 3px 15px #ffc9692e;
+}
+.atlasBoard {
+  grid-column: 1; grid-row: span 2; align-self: start;
+  position: sticky; top: 12px; width: min(100%, max(400px, 71svh)); margin-inline: auto;
+  background: linear-gradient(132deg, #f8cc7c26, #fff2cf06 40%, #61edd51c), #0b2221a6;
+  padding: 9px; border: 1px solid #ffe4ad45; border-radius: 21px;
+  box-shadow: var(--edge), 0 20px 55px #010b094d;
+}
+.atlasBoard .chart {
+  position: relative; width: 100%; aspect-ratio: 5/6;
+  border-radius: 12px; overflow: hidden; background: #1b3834;
+  -webkit-user-select: none; user-select: none; isolation: isolate;
+}
+.atlasBoard .chart img {display: block; width: 100%; height: 100%; pointer-events: none}
+.atlasBoard .pin {
+  position: absolute; display: block; z-index: 1; border-radius: 7%;
+  outline-offset: 0; touch-action: auto; transition: box-shadow .16s, background-color .16s;
+}
+.atlasBoard .pin.shaded {background: #172d2dc2}
+.atlasBoard .pin.match {box-shadow: inset 0 0 0 2px var(--mint)}
+.atlasBoard .pin:is(:hover,:focus-visible), .atlasBoard .pin.nearby {
+  background: #fffdce43; box-shadow: 0 0 0 2px #123936, inset 0 0 0 2px white;
+}
+.atlasBoard .pin[aria-current="page"] {
+  z-index: 2; background: #bbfff336;
+  box-shadow: inset 0 0 0 2px #cafff0, 0 0 0 3px #0a5549, 0 0 0 5px #88ffdf, 0 0 12px 6px #174c40aa;
+}
+.atlasBoard .pin[aria-current="page"]::after {
+  content: ""; position: absolute; width: clamp(12px, 42%, 38px); aspect-ratio: 1; border-radius: 50% 50% 50% 0;
+  background: radial-gradient(#16372e 0 26%, transparent 30%), #80f4cf;
+  border: 2px solid #0b3933; box-shadow: -3px 3px 6px #3b2e1744;
+  left: 50%; top: 0; pointer-events: none; transform: translate(-50%, -96%) rotate(-45deg);
+}
+.atlasViewport.reading .pin[aria-current="page"]::after {content: none}
+.atlasBoard > .muted {margin: 10px 8px 5px; text-align: center; font-size: .855rem; color: var(--soft)}
+.expoSkip {
+  position: absolute; inset: 12px auto auto 12px; z-index: 4; border-radius: 10px;
+  padding: 10px 16px; background: var(--mint); color: var(--pine); font-weight: 700;
+}
+.expoSkip:not(:focus) { clip-path: inset(50%); pointer-events: none }
+.atlasViewport {border-radius: 12px; overflow: auto; aspect-ratio: 5/6; scrollbar-width: none}
+.atlasViewport::-webkit-scrollbar {display: none}
+.atlasViewport.zoomed {cursor: grab; overscroll-behavior: contain}
+.atlasViewport.dragging, .atlasViewport.dragging a {cursor: grabbing}
+.atlasControls {display: flex; gap: 5px; align-items: center; padding: 9px 1px 0}
+.atlasControls span {margin-inline: 7px auto; color: var(--vellum); font: 640 .86rem var(--mono)}
+.atlasControls button {
+  display: grid; place-items: center; width: 42px; min-height: 42px; border: 1px solid var(--rule);
+  background-color: #e8fff70d; border-radius: 12px; font-size: 1.35rem;
+}
+.atlasControls button:last-child {width: auto; min-width: 80px; font-size: .9rem; font-weight: 600}
+.atlasControls .findVendor::before {
+  content: ""; width: 20px; height: 20px; background: currentColor;
+  mask: center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='m15 15 6 6'/%3E%3C/svg%3E");
+}
+.atlasControls button:enabled:hover {background-color: #effff323; color: var(--mint)}
+.atlasControls button:disabled {opacity: .4}
+
+main:has(> .atlasBoard) > :is(.vendor,.directory) {
+  min-width: 0; grid-column: 2; padding: clamp(18px, 2.2vw, 30px); border-radius: 24px;
+  border: 1px solid var(--rule); box-shadow: var(--edge);
+  background: var(--glass); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+}
+main:has(> .atlasBoard) > .vendor {
+  align-self: start; display: grid; align-content: start; gap: 10px; scroll-margin: 22px;
+  background: radial-gradient(ellipse at 88% 0, #f6bc5538, transparent 72%), var(--glass);
+  border-color: #f7d9a035;
+}
+.atlasBoard ~ .vendor .kicker {color: var(--vellum); line-height: 1.6}
+.atlasBoard ~ .vendor h2 {font-size: clamp(1.5rem, 2.5vw, 2rem)}
+.atlasBoard ~ .vendor .directions {
+  padding-top: 14px; margin-top: 5px; color: var(--soft);
+  border-top: 1px solid #cfecd32b; font-size: .925rem;
+}
+.atlasBoard ~ .directory {display: flex; flex-direction: column; gap: 5px}
+.atlasBoard ~ .directory h2 {font-size: clamp(1.45rem, 2vw, 1.7rem); margin-bottom: 12px}
+.atlasBoard ~ .directory a {
+  padding: 13px 12px; min-height: 46px; display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; font-weight: 580; font-size: .96rem; border-radius: 12px; border: 1px solid transparent;
+}
+.atlasBoard ~ .directory a::after {
+  content: attr(data-category); font-size: .755rem; font-weight: 500;
+  color: var(--soft); background: #defcf50e; border-radius: 20px; padding: 3px 8px;
+}
+.atlasBoard ~ .directory a[hidden] {display: none}
+.atlasBoard ~ .directory a:is(:hover,:focus-visible,.nearby) {background-color: #defcf512}
+.atlasBoard ~ .directory a:is(.listed,[aria-current=page]) {
+  color: var(--mint); background-color: #77fdc310; border-color: #93eace60;
+}
+.expoFilters {display: flex; gap: 9px; flex-wrap: wrap}
+.expoFilters :is(input,select) {
+  min-width: 0; font: inherit; font-size: 1rem; color: var(--ink); border-radius: 12px;
+  border: 1px solid var(--rule); background-color: #05182352; padding: 10px 12px; min-height: 46px;
+}
+.expoFilters input {flex: 1 0 100%; max-width: 100%}
+.expoFilters select {flex: 1 1 126px; font-size: .92rem; padding-inline: 8px}
+.expoFilters input::placeholder {color: var(--soft)}
+.expoFilters option {color: var(--ink); background-color: #0e2e30}
+.expoCount {margin: 9px 0; color: var(--soft); font-size: .86rem}
+.expoRows {display: grid; gap: 3px; align-content: start; max-height: 410px; overflow: auto; scrollbar-color: #99dcce55 transparent; scrollbar-width: thin}
+.expoRows a:focus-visible {outline-offset: -3px}
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes locate {from {translate: 0 -7px} to {translate: 0 0}}
+  .atlasBoard .pin[aria-current="page"]::after {animation: locate .4s var(--spring) both}
+}
+@media (max-width: 815px) {
+  main:has(> .atlasBoard) {display: flex; flex-direction: column; gap: 15px; max-width: 620px}
+  main:has(> .atlasBoard) > .intro {margin-block: 10px 3px}
+  main:has(> .atlasBoard) > :is(.vendor,.directory) {width: 100%; border-radius: 18px}
+  main:has(> .atlasBoard) > .atlasBoard {position: relative; top: auto; width: 100%; padding: 6px; border-radius: 18px}
+  .atlasBoard > .muted {font-size: .8rem; margin: 7px 5px 4px}
+  .atlasBoard .pin[aria-current="page"] {box-shadow: inset 0 0 0 2px #b8ffee, 0 0 0 2px #103d38, 0 0 0 3px #71f9d0, 0 0 10px 4px #18473ea8}
+  .atlasControls {padding: 6px 2px 0}
+  .atlasBoard ~ .directory a {padding-inline: 8px; font-size: .91rem; gap: 6px}
+  .atlasControls span {margin-inline: 2px auto; font-size: .8rem}
+  .atlasControls button {min-width: 42px}
+  .atlasControls button:last-child {min-width: 72px}
+  .expoRows {max-height: min(52svh, 410px)}
+}

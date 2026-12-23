@@ -47,9 +47,9 @@
   ~ for (&rows as $item):
     > flex [dir=row align=center gap=xs part="product"]:
       > text [grow=1]: /> strong: $item.name </ /> span: $item.unit each </ <
-      > button [size=sm aria.label={"Remove " + $item.name} disabled={$item.count == 0} on.press=@adjust($item.id, -1)]: − <
+      > button [size=sm aria.label={"Remove " + $item.name} disabled={$item.count == 0} part="decrement" on.press=@adjust($item.id, -1)]: − <
       > text [part="quantity"]: $item.count <
-      > button [size=sm aria.label={"Add " + $item.name} disabled={$item.count == 9} on.press=@adjust($item.id, 1)]: + <
+      > button [size=sm aria.label={"Add " + $item.name} disabled={$item.count == 9} part="increment" on.press=@adjust($item.id, 1)]: + <
     < flex
   ~<
   > section [part="receipt"]:

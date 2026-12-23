@@ -3,7 +3,8 @@ use crate::{
     frame::{Frame, Invocation},
     json,
     resource::{Continuation, Mutation, WriteReply},
-    Fault, Model, Mount, Value,
+    wire::{valid_id, valid_resource},
+    Fault, Model, Mount, Value, WireStatus,
 };
 use serde::Deserialize;
 use std::sync::{Arc, Weak};
@@ -11,6 +12,23 @@ use std::sync::{Arc, Weak};
 #[path = "group.rs"]
 mod group;
 pub use group::SessionGroup;
+
+// Check the protocol envelope here. Only a trusted host knows the allowed
+// resource, draft schema and queue policy for this particular application.
+fn valid_wire(intent: &Value) -> bool {
+    let Some(fields) = intent.as_object() else {
+        return false;
+    };
+    if !intent["resource"].as_str().is_some_and(valid_resource) {
+        return false;
+    }
+    match intent["action"].as_str() {
+        Some("draft" | "enqueue") => fields.len() == 3 && valid_id(&intent["draft"]["id"]),
+        Some("discard") => fields.len() == 3 && valid_id(&intent["id"]),
+        Some("leave") => fields.len() == 2,
+        _ => false,
+    }
+}
 
 #[derive(Clone)]
 struct Owner {
@@ -36,6 +54,16 @@ struct BrowserDraft {
     value: Value,
 }
 
+// Only an omitted props field means "leave inputs untouched". A supplied
+// null, scalar or positional array must not commit a partial status update.
+fn wire_props<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+    let props = Value::deserialize(d)?;
+    if !props.is_object() {
+        return Err(serde::de::Error::custom("Expected a props object."));
+    }
+    Ok(Some(props))
+}
+
 #[derive(Deserialize)]
 // Empty struct variants enforce deny_unknown_fields even on payload-free operations.
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
@@ -48,6 +76,15 @@ enum Request {
     Props {
         revision: u64,
         values: Value,
+    },
+    #[serde(rename = "wireStatus")]
+    WireStatus {
+        revision: u64,
+        generation: u64,
+        resource: String,
+        values: Value,
+        #[serde(default, deserialize_with = "wire_props")]
+        props: Option<Value>,
     },
     Press {
         revision: u64,
@@ -228,7 +265,7 @@ impl<M: Model> Session<M> {
     pub fn request(&mut self, message: Value) -> Value {
         let result = serde_json::from_value(message)
             .map_err(|e| Fault::new("bad-request", e.to_string()))
-            .and_then(|req| self.handle(req));
+            .and_then(|req| self.handle(req, self.owner.as_ref().map(|owner| owner.generation)));
         result.unwrap_or_else(|error| json!({"ok":false, "error":error, "revision":self.revision}))
     }
 
@@ -312,7 +349,32 @@ impl<M: Model> Session<M> {
         Ok(())
     }
 
-    fn commit(
+    fn commit_action(
+        &mut self,
+        mut next: M,
+        drafts: &Drafts,
+        effect: Option<Value>,
+    ) -> Result<Value, Fault> {
+        let mut intents = next.take_wire();
+        let intent = intents.pop();
+        if !intents.is_empty()
+            || intent
+                .as_ref()
+                .is_some_and(|v| effect.is_some() || !valid_wire(v))
+        {
+            return Err(Fault::new(
+                "invalid-wire-intent",
+                "An action can issue one valid JotWire intent or one host effect.",
+            ));
+        }
+        let mut out = self.commit_local(next, drafts, effect)?;
+        if let Some(intent) = intent {
+            out["wire"] = intent;
+        }
+        Ok(out)
+    }
+
+    fn commit_local(
         &mut self,
         mut next: M,
         drafts: &Drafts,
@@ -410,7 +472,7 @@ impl<M: Model> Session<M> {
         let mut drafts = self.frame.controls.drafts.clone();
         let mut next = self.model.clone();
         let effect = drafts.editor(id)?.interact(&mut next, op, value)?;
-        self.commit(next, &drafts, effect)
+        self.commit_action(next, &drafts, effect)
     }
 
     fn form_command(&mut self, id: usize, action: &str) -> Result<Value, Fault> {
@@ -421,7 +483,7 @@ impl<M: Model> Session<M> {
             "form.submit" => match drafts.submit(&next, id, form) {
                 Submission::Invalid { errors, focus } => {
                     // Only the field feedback changes. The submit handler has not run.
-                    let mut out = self.commit(next, &drafts, None)?;
+                    let mut out = self.commit_local(next, &drafts, None)?;
                     out["ok"] = json!(false);
                     out["error"] = json!({"code":"validation","detail":errors});
                     if let Some(field) = focus {
@@ -442,7 +504,7 @@ impl<M: Model> Session<M> {
             },
             "form.reset" => {
                 drafts.reset(&mut next, id)?;
-                None
+                return self.commit_local(next, &drafts, None);
             }
             "form.cancel" => match &form.cancel {
                 Some(handler) => handler.run(&mut next, None)?,
@@ -450,10 +512,12 @@ impl<M: Model> Session<M> {
             },
             _ => return Err(Fault::unknown(action)),
         };
-        self.commit(next, &drafts, effect)
+        self.commit_action(next, &drafts, effect)
     }
 
-    fn handle(&mut self, request: Request) -> Result<Value, Fault> {
+    // A late-mounted screen can have a different generation from its group.
+    // Match the generation of the session endpoint that received the input.
+    fn handle(&mut self, request: Request, generation: Option<u64>) -> Result<Value, Fault> {
         if !matches!(
             &request,
             Request::Session { .. } | Request::View {} | Request::Reset {}
@@ -484,6 +548,30 @@ impl<M: Model> Session<M> {
                 ))
             }
             Request::Props { revision, values } => self.replace_props(revision, values),
+            Request::WireStatus {
+                revision,
+                generation: expected,
+                resource,
+                values,
+                props,
+            } => {
+                if generation != Some(expected) {
+                    return Err(Fault::new("stale-wire-status", "This session has ended."));
+                }
+                if !valid_resource(&resource) {
+                    return Err(Fault::new(
+                        "invalid-wire-status",
+                        "Expected store.resource.",
+                    ));
+                }
+                self.update(revision, |model| {
+                    model.replace_wire_status(&resource, WireStatus::parse(values)?)?;
+                    if let Some(values) = props {
+                        model.replace_props(values)?;
+                    }
+                    Ok(())
+                })
+            }
             Request::Resolve { request, value } => {
                 let mut reads = self.frame.reads.clone();
                 reads.complete(&request, Ok(value))?;
@@ -549,7 +637,7 @@ impl<M: Model> Session<M> {
                         Ok(response)
                     }
                     Invocation::Complete => {
-                        self.commit(next, &self.frame.controls.drafts.clone(), None)
+                        self.commit_action(next, &self.frame.controls.drafts.clone(), None)
                     }
                     Invocation::Write(mutation) => {
                         self.begin_write(next, &self.frame.controls.drafts.clone(), mutation)
@@ -569,7 +657,7 @@ impl<M: Model> Session<M> {
                     .ok_or_else(|| Fault::new("unknown-pager", pager))?;
                 let mut next = self.model.clone();
                 controller.select(&mut next, page)?;
-                self.commit(next, &self.frame.controls.drafts.clone(), None)
+                self.commit_action(next, &self.frame.controls.drafts.clone(), None)
             }
             Request::Drop {
                 revision,
@@ -579,7 +667,7 @@ impl<M: Model> Session<M> {
                 self.current(revision)?;
                 let mut next = self.model.clone();
                 self.frame.transfers.dispatch(&mut next, source, target)?;
-                self.commit(next, &self.frame.controls.drafts.clone(), None)
+                self.commit_action(next, &self.frame.controls.drafts.clone(), None)
             }
             Request::Adopt { revision, fields } => {
                 self.current(revision)?;
@@ -597,7 +685,7 @@ impl<M: Model> Session<M> {
                     }
                     drafts.editor(item.field)?.adopt(&mut next, item.value)?;
                 }
-                self.commit(next, &drafts, None)
+                self.commit_local(next, &drafts, None)
             }
             Request::Edit {
                 revision,

@@ -45,7 +45,7 @@
   ~ if (&previous != 0):
     > toast.success [key=&pick on.dismiss=@dismiss part.notice="notice"]:
       > text [color=primary]: First stop updated <
-      > button.link [color=accent on.press=@undo]: Undo <
+      > button.link [color=accent part="undo" on.press=@undo]: Undo <
     < toast
   ~<
 << document

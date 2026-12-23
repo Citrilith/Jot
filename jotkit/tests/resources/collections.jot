@@ -32,7 +32,7 @@
     > text: Second &second <
     > text: Shortcuts &found · &allowed <
   ~> loading:
-    > text: Waiting <
+    > text [aria.live=polite]: Waiting <
   ~> catch (issue: ApiError):
     > text: $issue.message <
     > button [on.press=@resource.retry]: Retry <

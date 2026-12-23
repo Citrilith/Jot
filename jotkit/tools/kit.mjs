@@ -33,13 +33,14 @@ copy('jotkit/README.md', 'jotkit/README.md')
 copy('jotkit/tests/abi.c', 'jotkit/tests/abi.c')
 for (const name of [
   'tests/language.mjs', 'tests/language/core.jot', 'tests/language/jotkit.json',
-  'tests/appleComposition.swift', 'tests/appleLoads.swift', 'tests/appleWrites.swift',
+  'tests/appleTable.swift', 'tests/appleObservations.swift', 'tests/appleComposition.swift', 'tests/appleLoads.swift', 'tests/appleWrites.swift',
   'tests/apple-group.mjs', 'tests/appleGroup.swift', 'tests/appleGroupWindow.swift',
   'tests/account-ios/Host.swift', 'tests/account-ios/GroupTests.swift', 'tests/account-ios/project.yml',
   'runtime/tests/loads.rs', 'runtime/tests/mutations.rs', 'runtime/RESOURCES.md', 'runtime/tests/resource.rs', 'runtime/tests/optimistic.rs', 'runtime/tests/session.rs',
+  'runtime/tests/outbox.rs', 'runtime/OBSERVATIONS.md',
   'runtime/tests/fixtures/profile-trace.json', 'tests/resources.mjs', 'runtime/tests/group.rs',
   'tests/group.mjs', 'tests/resources/build-group.mjs', 'tests/resources/group-check.mjs',
-  'tests/resources/group.rs', 'tests/resources/home.jot', 'tests/resources/settings.jot',
+  'tests/resources/observed-group.rs', 'tests/resources/group.rs', 'tests/resources/home.jot', 'tests/resources/settings.jot',
   'tests/resources/lab.mjs', 'tests/resources/lab-host.mjs', 'tests/resources/lab.html',
   'tests/resources/lab-feed.html', 'tests/resources/lab-feed.mjs', 'tests/resources/lab-edit.html', 'tests/resources/lab-edit.mjs',
   'tests/resources/api.json', 'tests/resources/edit.jot', 'tests/resources/feed.jot', 'tests/resources/feed.jots', 'tests/resources/conditions.jot', 'tests/resources/collections.jot',

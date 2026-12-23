@@ -1,0 +1,92 @@
+{
+  "events": [
+    {
+      "id": 1,
+      "title": "Riverfront photo walk",
+      "kind": "Outdoors",
+      "time": "9:00 AM",
+      "place": "Eastbank Landing",
+      "seats": 12,
+      "open": true,
+      "detail": "Follow the river with a local photographer. Bring a phone or camera and comfortable shoes for a one-mile walk."
+    },
+    {
+      "id": 2,
+      "title": "Botanical block printing",
+      "kind": "Workshop",
+      "time": "1:00 PM",
+      "place": "The Greenhouse",
+      "seats": 6,
+      "open": true,
+      "detail": "Carve a leaf motif and print your own set of postcards. All materials are provided. Beginners are welcome."
+    },
+    {
+      "id": 3,
+      "title": "Sunset acoustic set",
+      "kind": "Music",
+      "time": "6:30 PM",
+      "place": "Meadow Stage",
+      "seats": 60,
+      "open": true,
+      "detail": "Settle into the grass for an acoustic set at sunset. Bring a blanket. The meadow opens 30 minutes before the music starts."
+    }
+  ],
+  "tickets": [
+    {
+      "id": 101,
+      "session": 1,
+      "name": "Marin Chen",
+      "email": "marin@example.test",
+      "inside": false,
+      "mine": false
+    },
+    {
+      "id": 102,
+      "session": 1,
+      "name": "Jules Diaz",
+      "email": "jules@example.test",
+      "inside": true,
+      "mine": false
+    },
+    {
+      "id": 103,
+      "session": 2,
+      "name": "Alex Kim",
+      "email": "alex@example.test",
+      "inside": false,
+      "mine": false
+    },
+    {
+      "id": 104,
+      "session": 2,
+      "name": "Alex Kim",
+      "email": "akim@example.test",
+      "inside": false,
+      "mine": false
+    },
+    {
+      "id": 105,
+      "session": 2,
+      "name": "Sam Reed",
+      "email": "sam@example.test",
+      "inside": false,
+      "mine": false
+    },
+    {
+      "id": 106,
+      "session": 2,
+      "name": "Lee Park",
+      "email": "lee@example.test",
+      "inside": false,
+      "mine": false
+    },
+    {
+      "id": 107,
+      "session": 3,
+      "name": "Noor Bailey",
+      "email": "noor@example.test",
+      "inside": false,
+      "mine": false
+    }
+  ]
+}

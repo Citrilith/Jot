@@ -126,6 +126,31 @@ final class JotModel {
 
 /// A stable path is independent of transient field and event indices. UTF-8 keys stay
 /// distinct even if Swift would treat two Unicode spellings as equivalent strings.
+/// Only local Jot inputs may request credential suggestions. A clear text
+/// control must never be assigned a password content type by a data hint.
+enum JotFieldPurpose: Equatable {
+    case username, password, newPassword, email, phone, url
+
+    static func resolve(type: String, autocomplete: String) -> Self? {
+        let hint = autocomplete.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if type == "password" {
+            switch hint {
+            case "new-password": return .newPassword
+            case "", "on", "current-password": return .password
+            default: return nil
+            }
+        }
+        guard ["", "text", "email", "tel", "url"].contains(type) else { return nil }
+        switch hint.isEmpty || hint == "on" ? type : hint {
+        case "username": return .username
+        case "email": return .email
+        case "tel": return .phone
+        case "url": return .url
+        default: return nil
+        }
+    }
+}
+
 struct JotNode: Identifiable {
     let id: String
     let raw: JotValue
@@ -156,16 +181,35 @@ struct JotNode: Identifiable {
         return n["content"].values.map(Self.inlineText).joined()
     }
 
+    private static func pathKey(_ text: String) -> String {
+        Data(text.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
+    }
+
+    // A draft notice can move a whole layout group between two edits.
+    // Anchor its path to the first ordinary field within it. Stop at keyed
+    // rows so reordering a list cannot change the identity of its container.
+    private static func fieldAnchor(_ node: JotValue) -> String? {
+        guard node["attrs"]["key"] == .null else { return nil }
+        if node["tag"] == .string("field") {
+            let name = node["attrs"]["name"].text
+            return name.isEmpty || name.hasSuffix("[]") ? nil : name
+        }
+        for child in node["children"].values {
+            if let name = fieldAnchor(child) { return name }
+        }
+        return nil
+    }
+
     init(
         _ raw: JotValue, revision: Int, path: String = "", index: Int = 0,
-        owner: Int? = nil, blocked: Bool = false
+        owner: Int? = nil, blocked: Bool = false, anchor: String? = nil
     ) {
         let attrs = raw["attrs"]
         let part =
             switch attrs["key"] {
             case .int(let key): "n\(key)"
-            case .string(let key):
-                "s" + Data(key.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
+            case .string(let key): "s" + Self.pathKey(key)
+            case .null: if let anchor { "f" + Self.pathKey(anchor) } else { "i\(index)" }
             default: "i\(index)"
             }
         let kind = raw["tag"].text
@@ -178,9 +222,20 @@ struct JotNode: Identifiable {
         self.revision = revision
         self.form = form
         self.disabled = disabled
-        let items = raw["children"] == .null ? raw["content"] : raw["children"]
-        children = items.values.enumerated().map { i, child in
-            JotNode(child, revision: revision, path: id, index: i, owner: form, blocked: disabled)
+        let items = (raw["children"] == .null ? raw["content"] : raw["children"]).values
+        // A shared name cannot identify a particular sibling.
+        var anchors: [Int: String] = [:]
+        var names: [String: Int] = [:]
+        if form != nil {
+            for (i, child) in items.enumerated() {
+                guard let name = Self.fieldAnchor(child) else { continue }
+                anchors[i] = name
+                names[name, default: 0] += 1
+            }
+        }
+        children = items.enumerated().map { i, child in
+            let anchor = anchors[i].flatMap { names[$0] == 1 ? $0 : nil }
+            return JotNode(child, revision: revision, path: id, index: i, owner: form, blocked: disabled, anchor: anchor)
         }
     }
 
@@ -269,7 +324,7 @@ typealias JotWriter = @MainActor (JotWrite) async throws -> JotWriteReply
 /// Keep transport identity separate from screen-local drag and field bindings.
 @MainActor @Observable
 fileprivate final class JotOperations {
-    private let owner = UUID()
+    let owner = UUID()
     private let loader: JotLoader?
     private let writer: JotWriter?
     @ObservationIgnored private var writeTasks: [String: Task<Void, Never>] = [:]
@@ -370,12 +425,16 @@ fileprivate final class JotOperations {
 
     @discardableResult
     func complete(_ read: JotRead, with result: JotReply) -> Bool {
-        guard read.owner == owner, pendingReads.contains(where: { $0.id == read.id }) else { return false }
+        guard contains(read) else { return false }
         let request = JotValue.string(read.id)
         switch result {
         case .value(let value): return apply("resolve", ["request": request, "value": value])
         case .error(let error): return apply("reject", ["request": request, "error": error])
         }
+    }
+
+    func contains(_ read: JotRead) -> Bool {
+        read.owner == owner && pendingReads.contains { $0.id == read.id }
     }
 }
 
@@ -390,12 +449,15 @@ final class JotSession {
     @ObservationIgnored fileprivate weak var group: JotSessionGroup?
     private var services: JotOperations? { ownServices ?? group?.services }
     private(set) var root: JotNode
-    private(set) var message: String?
+    @ObservationIgnored private var uncertainRequest: String?
+    private(set) var message: String? {
+        didSet { uncertainRequest = nil }
+    }
     private(set) var storageNotice: String?
     private(set) var focusRequest: String?
     private(set) var sessionActive: Bool?
 
-    init(saveFile: URL? = nil, upgrade: ((JotValue) -> JotValue)? = nil,
+    init(saveFile: URL? = nil, scopeBySchema: Bool = false, upgrade: ((JotValue) -> JotValue)? = nil,
          load: JotLoader? = nil, write: JotWriter? = nil, onEffect: ((JotValue) -> Void)? = nil) throws {
         let model = try JotModel()
         self.model = model
@@ -410,9 +472,22 @@ final class JotSession {
             sessionActive = active
             self.saveFile = nil
             if saveFile != nil { storageNotice = "This account screen uses in-memory storage." }
-        } else if let saveFile, FileManager.default.fileExists(atPath: saveFile.path) {
+        } else if scopeBySchema, let saveFile {
+            // Preview builds use exact source schemas. A new build can save
+            // independently without deleting or rewriting another version.
+            if let snapshot = try? model.send("save"),
+               case .string(let schema) = snapshot["saved"]["schema"], !schema.isEmpty {
+                let key = Data(schema.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
+                self.saveFile = saveFile.deletingLastPathComponent()
+                    .appending(path: "session-" + key + ".json")
+            } else {
+                self.saveFile = nil
+                storageNotice = "Couldn’t open local storage. Changes stay in memory."
+            }
+        }
+        if let file = self.saveFile, FileManager.default.fileExists(atPath: file.path) {
             do {
-                let snapshot = try JSONDecoder().decode(JotValue.self, from: Data(contentsOf: saveFile))
+                let snapshot = try JSONDecoder().decode(JotValue.self, from: Data(contentsOf: file))
                 let restored = try model.send("restore", ["saved": upgrade?(snapshot) ?? snapshot])
                 root = try Self.decode(restored, owner: owner)
                 initial = restored
@@ -521,7 +596,7 @@ final class JotSession {
         message = reason
     }
 
-    fileprivate func receive(_ reply: JotValue, root: JotNode, op: String) {
+    fileprivate func receive(_ reply: JotValue, root: JotNode, op: String, uncertain: String? = nil) {
         self.root = root
         focusRequest = nil
         if case .bool(let active) = reply["session"]["active"] { sessionActive = active }
@@ -532,6 +607,7 @@ final class JotSession {
         let hidden = reply["error"]["detail"].values.filter { $0["field"] == .null }
         if let issue = reply["actionError"].issue {
             message = issue
+            if reply["actionError"]["code"] == .string("write-uncertain") { uncertainRequest = uncertain }
         } else if !hidden.isEmpty {
             message = hidden.map {
                 $0["name"].text + " — " + ($0["error"].issue ?? "Check this value.")
@@ -540,6 +616,12 @@ final class JotSession {
             message = nil
         }
         if let field = reply["focus"].integer { focusRequest = root.first { $0.field == field }?.id }
+    }
+
+    fileprivate func acknowledge(_ write: JotWrite) -> Bool {
+        guard uncertainRequest == write.id else { return false }
+        message = nil
+        return true
     }
 
     fileprivate func effect(_ reply: JotValue, using handle: ((JotValue) -> Void)?) {
@@ -559,6 +641,22 @@ final class JotSession {
     @discardableResult
     func changeSession(active: Bool) -> Bool {
         apply("session", ["active": .bool(active)])
+    }
+
+    // Native chrome can outlive the revision that supplied a button. Resolve
+    // its part again at dispatch time, and never guess between repeated rows.
+    func navigationButton(_ part: String) -> JotNode? {
+        guard !part.isEmpty else { return nil }
+        var match: JotNode?
+        func visit(_ node: JotNode) -> Bool {
+            if node.tag == "button", node.attrs["part"].text == part {
+                guard match == nil else { return false }
+                match = node
+            }
+            return node.items.allSatisfy(visit)
+        }
+        guard visit(root), match?.event != nil else { return nil }
+        return match
     }
 
     @discardableResult
@@ -633,6 +731,92 @@ final class JotSession {
     }
 }
 
+/// Capture before starting a poll. A fresh watch on the same resource must
+/// never receive an old reply, even if two windows use identical labels.
+struct JotWatch: Equatable, Sendable {
+    fileprivate let owner: UUID
+    fileprivate let ticket: JotValue
+    let resource: String
+}
+
+/// Capture before delayed work. A different screen revision, session or
+/// window cannot accept this target's status, even under the same account.
+struct JotWireTarget: Equatable, Sendable {
+    fileprivate let owner: UUID
+    fileprivate let generation: Int
+    fileprivate let revision: Int
+    let screen: String
+    let resource: String
+}
+
+/// Publish only user-facing errors and the state of each outstanding edit.
+/// Credentials, request IDs and command payloads stay in the host.
+struct JotWireStatus: Equatable, Sendable {
+    enum State: String, Sendable { case connecting, offline, live, saving, error }
+    enum ID: Equatable, Sendable {
+        case int(Int), string(String)
+        fileprivate var value: JotValue {
+            switch self {
+            case .int(let id): .int(id)
+            case .string(let id): .string(id)
+            }
+        }
+    }
+    enum Change: Equatable, Sendable {
+        case queued(ID), blocked(ID, reason: String), confirming(ID)
+        fileprivate var value: JotValue {
+            let (id, state, reason) = switch self {
+            case .queued(let id): (id, "queued", "")
+            case .blocked(let id, let reason): (id, "blocked", reason)
+            case .confirming(let id): (id, "confirming", "")
+            }
+            return .object(["id": id.value, "state": .string(state), "reason": .string(reason)])
+        }
+    }
+
+    var status: State
+    var error: String = ""
+    var changes: [Change] = []
+
+    fileprivate var value: JotValue {
+        .object(["status": .string(status.rawValue), "error": .string(error),
+                 "changes": .array(changes.map(\.value))])
+    }
+}
+
+/// One committed local JotScript action. The bound store validates the
+/// application-specific draft schema and decides what may reach disk.
+enum JotWireIntent: Equatable, Sendable {
+    case draft(JotValue)
+    case enqueue(JotValue)
+    case discard(JotValue)
+    case leave
+
+    static func validResource(_ name: String) -> Bool {
+        name.range(of: #"\A[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*\z"#, options: .regularExpression) != nil
+    }
+
+    init?(_ value: JotValue) {
+        guard case .string(let resource) = value["resource"], Self.validResource(resource),
+              case .string(let action) = value["action"],
+              value.object.count == (action == "leave" ? 2 : 3) else { return nil }
+        if action == "leave" { self = .leave; return }
+        let row = value["draft"]
+        let id = action == "discard" ? value["id"] : row["id"]
+        switch id {
+        case .int(let key) where Int32(exactly: key) != nil: break
+        case .string(let key) where !key.isEmpty: break
+        default: return nil
+        }
+        switch action {
+        case "draft": self = .draft(row)
+        case "enqueue": self = .enqueue(row)
+        case "discard": self = .discard(id)
+        default: return nil
+        }
+    }
+}
+
 /// Hold one group for the lifetime of the authenticated workspace. A screen
 /// borrows its group weakly. Logging out invalidates every retained binding.
 @MainActor @Observable
@@ -640,7 +824,16 @@ final class JotSessionGroup {
     private let model: JotModel
     fileprivate let services: JotOperations
     private let onEffect: ((String, JotValue) -> Void)?
+    private let owner = UUID()
+    private var generation: Int?
+    private var observations: [JotValue] = []
+    /// Runs after an accepted operation while its committed frame is current.
+    /// A wire callback may replace inputs or switch sessions first.
+    @ObservationIgnored var onResponse: ((JotValue, JotValue) -> Void)?
+    @ObservationIgnored private var wireHandlers: [String: [String: (JotWireIntent) -> Void]] = [:]
     let screens: [String: JotSession]
+    // A parked workspace keeps its model, but no longer accepts UI input.
+    var inputSuspended = false
     private(set) var sessionActive: Bool
     private(set) var revision: Int
     private(set) var message: String?
@@ -654,6 +847,8 @@ final class JotSessionGroup {
         self.model = model
         self.revision = revision
         self.sessionActive = active
+        generation = initial["session"]["generation"].integer
+        observations = initial["observations"].values
         self.onEffect = onEffect
         services = JotOperations(load, write)
         var children: [String: JotSession] = [:]
@@ -672,6 +867,82 @@ final class JotSessionGroup {
 
     func retryLoads() { services.retryLoads() }
 
+    /// Bind once per active session. Session replacement revokes all bindings,
+    /// even when the new account uses the same screen and resource names.
+    func bindWire(screen: String, resource: String, _ receive: @escaping (JotWireIntent) -> Void) throws {
+        guard sessionActive, generation != nil, screens[screen] != nil, JotWireIntent.validResource(resource),
+              wireHandlers[screen]?[resource] == nil else { throw JotFailure.unavailable }
+        wireHandlers[screen, default: [:]][resource] = receive
+    }
+
+    func wireTarget(screen: String, resource: String) -> JotWireTarget? {
+        guard sessionActive, let generation, let revision = screens[screen]?.root.revision,
+              JotWireIntent.validResource(resource) else { return nil }
+        return JotWireTarget(owner: owner, generation: generation, revision: revision,
+                             screen: screen, resource: resource)
+    }
+
+    /// Rust checks both the status and any accompanying typed inputs before
+    /// committing a single screen update. A status refresh emits no intent.
+    @discardableResult
+    func updateWire(_ target: JotWireTarget, status: JotWireStatus, props: [String: JotValue]? = nil) -> Bool {
+        guard wireTarget(screen: target.screen, resource: target.resource) == target else { return false }
+        var args: [String: JotValue] = [
+            "generation": .int(target.generation), "resource": .string(target.resource), "values": status.value,
+        ]
+        if let props { args["props"] = .object(props) }
+        return send(key: target.screen, op: "wireStatus", args: args)
+    }
+
+    /// Opt into an authorized read continuation on a request_observed endpoint.
+    /// The trusted host supplies values only. Rust validates the schema and
+    /// advances the cursor atomically with every subscribing screen.
+    @discardableResult
+    func observe(_ read: JotRead, scope: String, layout: String, cursor: Int, value: JotValue) -> Bool {
+        guard sessionActive, let generation, services.contains(read) else { return false }
+        return perform("observe", ["request": .string(read.id), "generation": .int(generation),
+                                   "scope": .string(scope), "layout": .string(layout),
+                                   "cursor": .int(cursor), "value": value])
+    }
+
+    /// A resource alone can address a continuation only when unambiguous.
+    private func observation(resource: String) -> JotValue? {
+        guard sessionActive, let generation else { return nil }
+        let rows = observations.filter { $0["resource"].text == resource }
+        guard rows.count == 1, rows[0]["watch"]["generation"].integer == generation else { return nil }
+        return rows[0]
+    }
+
+    func cursor(resource: String) -> Int? {
+        observation(resource: resource)?["cursor"].integer
+    }
+
+    func watch(resource: String) -> JotWatch? {
+        guard let row = observation(resource: resource) else { return nil }
+        return JotWatch(owner: owner, ticket: row["watch"], resource: resource)
+    }
+
+    @discardableResult
+    func update(_ watch: JotWatch, cursor: Int, value: JotValue) -> Bool {
+        guard self.watch(resource: watch.resource) == watch else { return false }
+        return perform("update", ["watch": watch.ticket, "cursor": .int(cursor), "value": value])
+    }
+
+    /// For synchronous updates only. Retain the watch across an await.
+    @discardableResult
+    func update(resource: String, cursor: Int, value: JotValue) -> Bool {
+        guard let watch = watch(resource: resource) else { return false }
+        return update(watch, cursor: cursor, value: value)
+    }
+
+    /// After checking the server receipt and installing its snapshot, clear
+    /// only the matching warning. This never confirms a pending write.
+    @discardableResult
+    func acknowledgeWrite(_ write: JotWrite) -> Bool {
+        guard write.owner == services.owner else { return false }
+        return screens.values.contains { $0.acknowledge(write) }
+    }
+
     @discardableResult
     func complete(_ read: JotRead, with result: JotReply) -> Bool {
         services.complete(read, with: result)
@@ -688,7 +959,7 @@ final class JotSessionGroup {
     }
 
     fileprivate func send(key: String, op: String, args: [String: JotValue]) -> Bool {
-        guard let screen = screens[key] else { return false }
+        guard !inputSuspended, let screen = screens[key] else { return false }
         if op == "session" { return changeSession(active: args["active"] == .bool(true)) }
         var request = args
         request["op"] = .string(op)
@@ -712,7 +983,9 @@ final class JotSessionGroup {
             let (revision, active, pages) = try Self.decode(frame)
             let ok = frame["ok"] == .bool(true)
             guard ok || (!active && frame["error"]["code"] == .string("session-start-failed")) else {
-                if let target { screens[target]?.fail(frame["error"].issue) }
+                // A rejected status is a host error. Replacing the editor's
+                // warning here would retire an unrelated outstanding receipt.
+                if let target, action != "wireStatus" { screens[target]?.fail(frame["error"].issue) }
                 if op == "session" { message = frame["error"].issue }
                 return false
             }
@@ -732,21 +1005,139 @@ final class JotSessionGroup {
             }
             self.revision = revision
             sessionActive = active
+            if !active || generation != frame["session"]["generation"].integer { wireHandlers.removeAll() }
+            generation = frame["session"]["generation"].integer
+            observations = frame["observations"].values
             message = frame["error"].issue
             for (_, screen, page, root, action) in updates {
-                screen.receive(page, root: root, op: action)
+                screen.receive(page, root: root, op: action, uncertain: op == "uncertain" ? args["request"]?.text : nil)
                 if !ok { screen.fail(message) }
             }
             services.sync(frame)
-            for (key, screen, page, _, _) in updates where page["effect"] != .null {
+            let accepted = ok && (target.map { pages[$0]?["ok"] == .bool(true) } ?? true)
+            // Only the initiating screen may emit an intent. Never infer one
+            // from a sibling's rendered view, a refresh or a server reply.
+            if accepted, op == "screen", sessionActive, self.revision == revision,
+               let target, let page = pages[target], page["error"] == .null, page["actionError"] == .null,
+               case .string(let resource) = page["wire"]["resource"],
+               let receive = wireHandlers[target]?[resource], let intent = JotWireIntent(page["wire"]) {
+                receive(intent)
+            }
+            if accepted, self.revision == revision, let onResponse {
+                var request = args
+                request["op"] = .string(op)
+                onResponse(.object(request), frame)
+            }
+            // The host may have switched sessions or replaced screen inputs.
+            for (key, screen, page, _, _) in updates where self.revision == revision && page["effect"] != .null {
                 screen.effect(page, using: onEffect.map { handler in { handler(key, $0) } })
             }
-            if let target { return ok && pages[target]?["ok"] == .bool(true) }
-            return ok
+            return accepted
         } catch {
             message = error.localizedDescription
-            if let target { screens[target]?.fail(message) }
+            if let target, action != "wireStatus" { screens[target]?.fail(message) }
             return false
         }
+    }
+}
+
+/// A single local JotWire decision against an owner's durable outbox.
+/// Build a fresh value after each await. Only the host chooses operations.
+/// Never pass a server message as the operation or persist its whole response.
+@MainActor
+struct JotWireOutbox {
+    struct Pending {
+        let request: String
+        let draft: JotValue
+    }
+
+    struct Rejection: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    enum Recovery: Equatable {
+        case refresh(Int), wait, done, refused
+    }
+
+    let model: JotModel
+    let scope: String
+    let items: [JotValue]
+    let pending: Pending?
+
+    func step(_ action: String, _ fields: [String: JotValue] = [:]) throws -> JotValue {
+        var input = fields
+        input["scope"] = .string(scope)
+        input["items"] = .array(items)
+        input["action"] = .string(action)
+        if let pending {
+            input["pending"] = .object(["request": .string(pending.request), "draft": pending.draft])
+        }
+        let result = try model.send("outbox", input)
+        if result["ok"] == .bool(false), case .string(let message) = result["error"] {
+            throw Rejection(message: message)
+        }
+        guard result["ok"] == .bool(true), case .array = result["items"] else {
+            throw JotFailure.invalidResponse
+        }
+        return result
+    }
+
+    func retryDelay(failures: Int) throws -> Int {
+        guard let ms = try step("retry", ["failures": .int(failures)])["delayMs"].integer else {
+            throw JotFailure.invalidResponse
+        }
+        return ms
+    }
+
+    /// Save the returned request ID and original draft before sending this body.
+    /// Rust checks the projection and chooses whether to reuse an interrupted ID.
+    func stage(draft: JotValue, command: JotValue) throws -> JotValue {
+        let result = try step("stage", ["draft": draft, "command": command,
+                                       "request": .string(UUID().uuidString)])
+        guard result["status"] == .string("staged"), result["manual"]["command"] == command,
+              !result["manual"]["request"].text.isEmpty else { throw JotFailure.invalidResponse }
+        return result["manual"]
+    }
+
+    /// Use only to check a receipt. Automatic delivery requires a separate enqueue.
+    func receiptBody() throws -> JotValue {
+        guard let pending else { throw JotFailure.invalidResponse }
+        let body = try step("pending")["manual"]
+        guard body["request"] == .string(pending.request), case .object = body["command"] else {
+            throw JotFailure.invalidResponse
+        }
+        return body
+    }
+
+    /// Only a matching result or a definitive refusal can settle this save.
+    /// An ambiguous reply must be recovered using the original receipt.
+    func verify(request: String, reply: JotValue) throws {
+        let result = try step("verify", ["request": .string(request), "reply": reply])
+        guard result["status"] == .string(reply["error"] == .null ? "done" : "refused")
+        else { throw JotFailure.invalidResponse }
+    }
+
+    /// On refresh, install an authorized snapshot then call again with its cursor.
+    func recover(request: String, receipt: JotValue, observed: Int?) throws -> Recovery {
+        let result = try step("recover", ["request": .string(request), "receipt": receipt,
+                                         "observed": observed.map(JotValue.int) ?? .null])
+        switch result["status"] {
+        case .string("done"): return .done
+        case .string("wait"): return .wait
+        case .string("refused"): return .refused
+        case .string("refresh"):
+            guard let cursor = result["cursor"].integer else { throw JotFailure.invalidResponse }
+            return .refresh(cursor)
+        default: throw JotFailure.invalidResponse
+        }
+    }
+
+    /// Clear a draft only if Rust confirms it still represents this exact save.
+    func shouldClearDraft(request: String, applied: Bool, draft: JotValue?) throws -> Bool {
+        let result = try step("settle", ["request": .string(request), "applied": .bool(applied),
+                                        "draft": draft ?? .null])
+        guard case .bool(let clear) = result["clearDraft"] else { throw JotFailure.invalidResponse }
+        return clear
     }
 }

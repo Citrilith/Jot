@@ -1,10 +1,63 @@
-# Jot for the web
+# The native Jot command
 
 This preview includes a native Rust command, a compiler and an HTTP server. The
 compiler uses a bundled copy of the existing Jot 0.6 front end in QuickJS. The
 server uses Axum. You can start a project, check a file, run a single-screen
 preview and serve a data-backed page without installing Node, npm, Bun or Rust.
 The complete app compiler calls Cargo to build generated Rust.
+
+## Build for iOS
+
+The native command carries the [Apple host](../apple/README.md). Run `jot build --target ios-sim-app --persist` in a local project to get `build/ios-sim-app/JotApp.app`. Use `jot build --target ios-project --persist` for a physical device project at `build/ios-project/JotApp.xcodeproj`. Both use Cargo and Apple's tools. Neither command launches an app, installs on a device, signs into an account or submits a build.
+
+For the [multi-user Fieldday example](../../examples/fieldday/live), run `jot build . --target ios-sim-app --release --wire-policy policy.rs` inside the app directory. This explicitly compiles trusted Rust code. The [JotWire adapter](../apple/README.md#live-apps-with-jotwire) handles its own scoped storage, so omit `--persist`. Only the simulator shares the Mac's loopback server.
+
+For a phone, use `jot build . -t ios-project --release --wire-policy policy.rs --wire-origin https://events.example.org`. This replaces the demo transport for that build only. The origin must have a lowercase host and optional nonzero port, without a trailing slash, credentials, query or fragment. System certificate trust is the default. For a private test server add `--wire-ca root.pem` with a single public CA certificate. Only this connection uses that CA. Neither flag loads a password. See [Fieldday HTTPS setup](../../examples/fieldday/live/README.md#connect-a-phone-and-browser-over-https).
+
+### Password AutoFill and Associated Domains
+
+JotKit can generate the iOS Associated Domains entitlement and the website's matching password association document. Add the following block under the root of `jotkit.jd`. Use the same keys in `jotkit.json` if that is your manifest.
+
+```jd
+  # ios
+    bundleId: "org.example.events"
+    appIdPrefix: "ABCDE12345"
+    > associatedDomains | "webcredentials:events.example.org"
+```
+
+Use the app's registered bundle identifier and replace the example prefix with the first component of Apple's signed `application-identifier`. This can differ from the team ID. For JotWire apps, omit `ios.bundleId` to inherit `wire.bundleId`. If you specify both, they must match. The Jot storage key `appId` is unrelated.
+
+Run `jot check .` and build the iOS project as above. Under `build/ios-project/JotAssociatedDomains/` you will find two generated files.
+
+* `JotApp.entitlements` is already connected to the target through `CODE_SIGN_ENTITLEMENTS`. Sign with a team and provisioning profile that [enable the Associated Domains capability](https://developer.apple.com/help/account/identifiers/enable-app-capabilities). Check that the signed app's identifier matches the one printed by Jot.
+* `website/.well-known/apple-app-site-association` contains the public app identifier. Serve it on each listed website over HTTPS as JSON without a redirect or sign-in. If the website has an existing file, merge the entry into `webcredentials.apps` and preserve other apps and services. Jot leaves publishing to the website owner. See [Apple's website verification guide](https://developer.apple.com/documentation/xcode/supporting-associated-domains).
+
+The current option supports exact lowercase DNS hosts with the `webcredentials:` service. List multiple hosts as separate array items. IPs, ports, wildcards, URLs, duplicates and other services fail validation. For a private development website, [Apple's developer mode](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.associated-domains) supports an explicit `?mode=developer` suffix with a development profile and a device opted into Associated Domains Development. Use the ordinary host for distribution.
+
+The domain list comes only from the local manifest. JotWire server updates and `--wire-origin` cannot add domains. Removing the `ios` block and rebuilding removes unmodified generated files and the generated signing setting. Keep website edits outside that generated folder. The simulator carries simulated entitlements. A signed phone and verified website are needed to test real password suggestions.
+
+## Start a project
+
+Run `jot init` in your terminal. The wizard asks for a folder and a display name, offers templates and examples, then lists the files it will add. Press Enter to accept a default. Type `:quit` to cancel. You can enter a path beginning with `~/` at the folder prompt. If project files conflict, `jot init` lets you choose a different folder and keeps your project name and starter. Press Enter at that retry prompt to cancel. The CLI checks the generated entry and test structure. It leaves the server stopped until you run the printed command.
+
+| Goal | Command |
+| --- | --- |
+| Set up this folder | `jot init .` |
+| Inspect the plan without writing | `jot init . --template components --dry-run` |
+| Create a working checklist | `jot init weekend --template app --name "Weekend plan"` |
+| Split that app into Jot, JotScript and Joss | `jot init weekend-ui --template components` |
+| Start with one heading | `jot init hello --template blank` |
+| Explore a small game | `jot init match --example pairs` |
+| Build a native festival planner | `jot init festival --example pocket` |
+| List the examples | `jot init --list` |
+
+**Fresh projects.** The default App starter includes a checklist. Each new project gets `main.jot`, a strict `jotkit.jd` with a fresh local app ID, a JD test under `tests/`, a guide and an ignore rule for `/build/`. The Components starter also includes `components/TaskRow.jot`, `logic/tasks.jots` and `styles/app.joss`. Inside the project run `jot check` and `jot dev`. Components and the Trails example use `jot dev --target web` and `jot build --target web`. Setup checks for Rust, Cargo and the WebAssembly target when needed. It never installs them or opens a browser.
+
+**Choosing a folder.** The wizard suggests `.` in an empty directory, a fresh repository or a Jot project. In a busy directory or your home folder it suggests an unused subfolder such as `my-app`. Type `.` to choose the current folder explicitly. Existing Git history, README files and ignore rules stay in place. In a fresh project with a README, the guide uses `JOT-START.md` if available.
+
+**Existing screens.** Run `jot init --dry-run` to see the plan, then `jot init` without a starter. It checks an existing `main.jot`. A standalone screen can gain a local manifest. A configured project keeps its settings and app ID, including a legacy `jotkit.json`. If the screen exactly matches a bundled starter, setup can restore missing companion files and tests. It leaves custom code alone. If a project uses a different entry file, check that file directly. To deliberately add `main.jot` to a compatible local project, select a template or example.
+
+**Scripts.** Use `jot init path --yes` to accept defaults or specify a folder and `--template` or `--example`. Without a terminal, a busy directory requires an explicit path or `--yes`. Use `--interactive` for prompts on standard input. Piping `jot init --list` produces one example name per line.
 
 ## Project files
 
@@ -19,13 +72,51 @@ New projects use `jotkit.jd` by default. Existing `jotkit.json` projects continu
 
 Use `jot check` on a Jot screen (`.jot`), JotScript module (`.jots`), Joss stylesheet (`.joss`) or JotData document (`.jd`). The old `.jotstyle` extension remains readable. For a template, `--data` accepts JSON or JD. Workspaces, package imports and the `jot add` command are still proposals.
 
+### Run interaction tests
+
+`jot test` runs [headless JD scenarios](TESTING.md) against the compiled local screen. The default app starter includes a checklist test. Use `jot test --case tests/checklist.test.jd --json` for a single case. This build uses Rust and Cargo. A prebuilt native test host can run without them.
+
+### Check results in other tools
+
+```sh
+jot check main.jot --json
+jot check input.jd --json
+jot check main.jot --data input.jd --json
+```
+
+The native CLI and `jotlang check --json` emit a JSON array on standard output. A successful check with no messages returns `[]`. Warnings exit with status 0 by default. An error exits with status 1. Invalid command usage can still produce a usage error on standard error.
+
+Each diagnostic includes `code`, `severity`, `message`, `line`, `column`, `endLine` and `endColumn`. A diagnostic may include a `hint` and the affected `file`. Locations start at one, and the end is exclusive. JD errors point to the start of the affected line. An imported JD error identifies the imported file. Editor diagnostics use zero-based ranges and can link to that file.
+
+For a screen, try `jot check --ux`. Add `--deny-warnings` to make warnings exit with status 1, including in `--json` mode. These switches belong to the standalone command. Use `jot check --ux --deny-warnings` for a build check. The [loading guide](../host/LOADING.md) explains the checks and their limits.
+
+A template check without data verifies the source and its declarations. Pass a sample explicitly to exercise data-dependent checks. Checking a JD file alone permits concrete cycles. Passing it as template data also requires conversion to a JSON tree.
+
+## Check the toolchain and review edits
+
+```sh
+jot doctor
+jot init --list
+jot fmt main.jot --check
+jot inspect main.jot
+jot review before/main.jot after/main.jot --json
+```
+
+`jot doctor --json` reports local compiler and target availability. Missing Rust or Cargo returns status 1. Previews, checks and review still work. The doctor does not build an app, fetch dependencies or certify a device.
+
+`jot fmt` prints the formatted 0.6 source. Pass `--check` to fail on differences or `--write` to update a regular file. A standalone file needs `--edition 0.6`. The formatter will leave syntax errors for you to fix.
+
+[Inspect a screen or compare two versions](../tools/REVIEW.md) with their own project settings and imports. Use `--data` for a shared template sample, or pair `--before-data` with `--after-data`.
+
 ## Try the Mac preview
+
+For local screens with resource boundaries, try [automatic loading layouts](../host/LOADING.md) with `jot build --target web --skeletons`. Supply a loader for the service calls in the host. A custom `~> loading:` branch takes precedence.
 
 Use the included `./jot` executable in the extracted folder. macOS also ships
 an unrelated `/usr/bin/jot`. No system files or shell settings need to change.
 
 ```sh
-./jot new hello --example pairs
+./jot init hello --example pairs
 ./jot check hello/main.jot
 ./jot dev hello/main.jot
 ```
@@ -43,7 +134,7 @@ Press Control-C to stop. The server listens only on this computer.
 ./jot docs trails/trails/Walk.jots -o walk-reference
 ```
 
-Run the third command after `./jot new trails --example trails`. A folder uses `main.jot`. With no argument the current folder is used. The main screen writes to `build/docs` next to the source. A different file gets its own subfolder named after the file. Use a new directory for `-o`. Documentation and application builds have separate ownership markers.
+Run the third command after `./jot init trails --example trails`. A folder uses `main.jot`. With no argument the current folder is used. The main screen writes to `build/docs` next to the source. A different file gets its own subfolder named after the file. Use a new directory for `-o`. Documentation and application builds have separate ownership markers.
 
 Open `index.html` for the searchable reference. It works offline and supports direct links without JavaScript. `API.md` contains the same declarations in Markdown. `api.json` contains the versioned declaration tree, relative filenames, one-based source positions, inferred signatures and descriptions. These files are for developers. They include private declaration names and comments. Check them before sharing.
 
@@ -88,7 +179,7 @@ bridge. A running dev server only offers its latest compiled model via
 Use the name of a component as a starter project. The Jot file and project settings are yours to edit. Change the `.accent` rule at the end of the starter to customize the controls. See [Joss](spec/JOTSTYLE.md) for colors, spacing and public parts.
 
 ```sh
-./jot new walks --example pagination
+./jot init walks --example pagination
 ./jot dev walks/main.jot
 ```
 
@@ -102,8 +193,8 @@ Start with the basket to see how an item change feeds a subtotal and a delivery
 rule. Use the board to see how one change affects several views.
 
 ```sh
-./jot new basket --example market
-./jot new launch --example launch
+./jot init basket --example market
+./jot init launch --example launch
 ./jot dev launch/main.jot
 ```
 
@@ -158,7 +249,7 @@ Add `--previews` to any standalone `web`, `preview` or `html` build. To try
 the self-contained version without Cargo, use the bundled preview interpreter.
 
 ```sh
-./jot new market --example market
+./jot init market --example market
 ./jot build market --target preview --previews --report -o market-preview
 ```
 
@@ -318,9 +409,12 @@ The 0.6 browser target accepts `aria.labelledby`, `aria.describedby` and
 `aria.current`, `aria.haspopup`, `aria.busy`, `aria.atomic` and `aria.selected`.
 Continue giving controls visible text or an explicit accessible label.
 A conditional target appears in an ID reference only while present and
-unambiguous. Use unique targets. In repeated rows give a target its own
-unique name or keep its label on the control. Field descriptions include
-help and validation text. Tooltips add to existing descriptions.
+unambiguous. Each keyed row can reuse the same heading ID, for example
+`id="name"`. A control in that row can use `aria.labelledby="name"`.
+The browser and HTML renderers look in the current row first, then its
+enclosing rows and the document. A missing label never points to a sibling
+row. Field descriptions include help and validation text. Tooltips add to
+existing descriptions.
 
 Initial HTML and document pages publish unambiguous fragment IDs.
 Client-only mounts scope the IDs and local hash links per instance by
@@ -533,7 +627,9 @@ try {
 
 Links work immediately. Buttons start disabled. Unique, whitespace-free Jot
 IDs become fragment targets such as `#projects`. Repeated IDs remain scoped
-as `data-id`. Avoid collisions with IDs in your outer page. Use `data-part`
+as `data-id`. Targets of row-local accessibility references also receive
+internal IDs. Use `--field-scope` to distinguish these across fragments.
+Avoid collisions with IDs in your outer page. Use `data-part`
 for styling. Layout starts with base values and applies responsive overrides
 on attachment. A host can decorate elements in `onResponse` after each view.
 
@@ -620,6 +716,18 @@ An invalid submit focuses the field and opens any surrounding disclosure.
 Email, URL and telephone fields infer autocomplete. Set `data.autocomplete`
 to supply a browser hint explicitly. Nonempty password defaults fail the
 build. Keep all private defaults out of the page and generated assets.
+
+On iOS, local Jot forms use the same hints for Password AutoFill. Pair the
+username with a secure input. Use `new-password` when creating a password.
+
+```jot
+!> field [name="login" type=text label="Username" data.autocomplete="username"]
+!> field [name="password" type=password label="Password" data.autocomplete="current-password"]
+```
+
+An unmarked password field uses the current-password hint. A password
+hint on a plain text field is ignored. The OS decides which credentials to
+offer. Site-specific matching requires a [website associated with the signed app](https://developer.apple.com/documentation/security/about-the-password-autofill-workflow).
 
 See [the contact example](../tests/hydration/contact.jot) for typed options,
 drafts, a local rejection and manual retry. A form with no submit handler

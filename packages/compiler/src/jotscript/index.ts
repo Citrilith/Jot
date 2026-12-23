@@ -21,8 +21,14 @@ export interface LocalOptions extends ModuleOptions {
   checkOnly?: boolean
   /** Emit a standalone bridge unless the build host provides a crate-level bridge. */
   bridge?: boolean
+  /** A bundled local host with no external inputs, account provider or service adapter. */
+  standalone?: boolean
+  /** Single observed session resource for a configured native JotWire group. */
+  wireResource?: string
   /** Record source positions only in the native frame used for hydration diagnostics. */
   hydrationLocations?: boolean
+  /** Opt-in local preview. Explicit loading arms always take precedence. */
+  skeletons?: boolean
   /** Stable identifier for this application and its persisted model schema. */
   schema?: string | ((dependencies: readonly ModuleSource[], rootLayout?: SnapshotLayout) => string)
   projectConfig?: string
@@ -38,6 +44,12 @@ export interface LocalResult {
 
 export function compileLocal(source: string, options: LocalOptions = {}): LocalResult {
   return compile(source, options)
+}
+
+/** @internal Keep checked models out of the serialized compilation result. */
+export function checkForReview(source: string, options: LocalOptions,
+                              checked: (root: ScriptModel, linker: ScriptLinker) => void): LocalResult {
+  return compile(source, { ...options, checkOnly: true }, undefined, checked)
 }
 
 /** An internal, single-file preview format. It is never accepted as a published document IR. */
@@ -61,7 +73,8 @@ export function compileExample(source: string, options: StyleOptions = {}): { pr
 }
 
 function compile(source: string, options: LocalOptions,
-                 capture?: (items: Declaration[], document: unknown, stateTypes: SnapshotLayout) => void): LocalResult {
+                 capture?: (items: Declaration[], document: unknown, stateTypes: SnapshotLayout) => void,
+                 checked?: (root: ScriptModel, linker: ScriptLinker) => void): LocalResult {
   const src = new SourceText(source, '0.6')
   const bag = new DiagnosticBag()
   const file = parseFile(src, bag)
@@ -79,6 +92,9 @@ function compile(source: string, options: LocalOptions,
   }
   if (file.props && capture) {
     bag.error('local-interface', 'Root props need a compiled screen and a host to supply the values.', file.props.span)
+  }
+  if (file.props && options.standalone) {
+    bag.error('local-interface', 'Root props need a host to supply their values. Build with --target rust and provide a host, or use local state.', file.props.span)
   }
   const linker = new ScriptLinker(options)
   const styles = new Styles(options, breakpoints)
@@ -116,12 +132,27 @@ function compile(source: string, options: LocalOptions,
         const { model } = graph.screen(file, src, unit, imports, options.filename ?? '<screen>')
         sequence.resources = [...linker.stores.values()].some(store =>
           store.declaration.members.some(member => member.kind === 'resource'))
+        if (options.wireResource) {
+          const reads = [...linker.stores.values()].flatMap(({declaration: store}) =>
+            store.members.flatMap(member => member.kind === 'resource' ? [{store, member}] : []))
+          const read = reads[0]
+          if (reads.length !== 1 || !read || read.store.scope !== 'session' || read.member.args.length ||
+              read.store.name + '.' + read.member.name !== options.wireResource) {
+            bag.error('local-interface', 'The JotWire host requires exactly one session resource named ' +
+              options.wireResource + ' with a read that takes no arguments.', at)
+          }
+        }
+        if (options.standalone && (sequence.resources || [...linker.stores.values()].some(store => store.declaration.scope === 'session'))) {
+          bag.error('local-interface', 'Session stores and service resources need a host. Build with --target rust and provide a host, or use a local store.', at)
+        }
         actions = signatures(model.declarations)
         const transfers = new Transfers()
         const view = new View(model, bag, at, features, { breakpoints, views, sequence, transfers, styles, src,
+            skeletons: options.skeletons,
             diagnosticFile: options.hydrationLocations ? options.filename ?? 'main.jot' : undefined })
           .compile(file, capture ? document => capture(unit.items, document, snapshotLayout(model)) : undefined)
         if (view && !bag.hasErrors()) transfers.check()
+        if (view && !bag.hasErrors()) checked?.(model, linker)
         if (view && !bag.hasErrors() && !options.checkOnly) {
           // Only plain screens have all their writable state in the root snapshot.
           // The dev host can use that layout to distinguish a wording edit from

@@ -1,0 +1,8 @@
+%% Edit the title, then add a view inside the document.
+>> script:
+  let title = "My app"
+<< script
+
+>> document:
+  > heading.1: &title <
+<< document

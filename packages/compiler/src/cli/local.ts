@@ -156,6 +156,7 @@ export function runLocal(args: string[], preview = false, watch?: (file: string)
     options: {
       target: { type: 'string', short: 't' }, 'out-dir': { type: 'string', short: 'o' },
       'app-name': { type: 'string' }, arch: { type: 'string' }, release: { type: 'boolean' }, offline: { type: 'boolean' }, persist: { type: 'boolean' },
+      skeletons: { type: 'boolean' },
     },
   })
   const input = positionals[0]
@@ -190,6 +191,7 @@ export function runLocal(args: string[], preview = false, watch?: (file: string)
   const identity = fingerprint(src, path)
   const result = compileLocal(src, {
     ...scriptSettings(path, project, watch),
+    skeletons: values.skeletons,
     bridge: false,
     schema(dependencies) {
       const data = dependencies.length ? JSON.stringify([identity, ...dependencies.map(d => fingerprint(d.source, d.file))]) : identity

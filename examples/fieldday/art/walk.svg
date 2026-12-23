@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <title>Camera on a riverside walking trail</title>
+  <defs>
+    <path id="tree" d="M0-58-5-38-2-40-8-26-5-27-11-16-6-17-15-3-10-6l-7 10 33-1-8-11L14-5 6-18l4 2-6-13 3 2-5-15 3 2Z"/>
+    <pattern id="texture" patternUnits="userSpaceOnUse" width="16" height="19">
+      <path stroke="#093956" opacity=".18" d="M2 5h.9m9 4h1.2M5 16h1"/>
+      <path stroke="#f6ffdd" opacity=".4" d="M4 10h1m8 5h1m-5-12h.9"/>
+    </pattern>
+  </defs>
+  <path fill="#6cbac4" d="M0 0h160v160H0z"/>
+  <circle cx="108" cy="42" r="26" fill="#ffe098"/>
+  <path fill="#e1ecd3" d="M0 26q16-2 23-4 15-7 30 1l35 4H0Zm97 14q24-5 49-4l14 1v4Zm49-29 14 1v3h-31Z"/>
+  <path fill="#4185a0" d="M0 79 59 33l19 30 14-7 15 10 39-30 14-3v51Z"/>
+  <path fill="#fff4cd" d="m23 61 36-28 16 25-15-11-1 8-6-9-6 11 2-10Z"/>
+  <path d="M0 55 34 62l20 11 18-5 38 9 50-21v38H0Z" fill="#266583"/>
+  <path d="M0 83h160v77H0Z" fill="#9ad8c8"/>
+  <path fill="#5cb2b5" d="M0 83h92l-43 6 38 5-54 11 64 6-33 18 47 3-2 28H0Z"/>
+  <path fill="#ffedac" d="M83 88h48l-33 3Zm7 10 17-3 36 3-35 3Zm13 6h29l-10 3Zm-17 9 34-2-2 3Zm17 6h38l-21 4Z"/>
+  <g fill="#1e4d5d">
+    <path d="m0 61 38 20 44 13-43 5-39 17Zm160-8-12 10-10 21-28 6 50 2Z"/>
+    <use href="#tree" transform="translate(4 85) scale(1.1 1.4)"/>
+    <use href="#tree" transform="translate(26 86) scale(.7 .81)"/>
+    <use href="#tree" transform="translate(41 88) scale(.51 .48)"/>
+    <use href="#tree" transform="translate(156 87) scale(.82 1.02)"/>
+    <use href="#tree" transform="translate(136 87) scale(.51 .57)"/>
+  </g>
+  <g fill="#0d3544">
+    <path d="M0 109q63 37 160 12v39H0Z"/>
+    <use href="#tree" transform="translate(156 126) scale(1.05 1.2)"/>
+    <use href="#tree" transform="translate(136 135) scale(.78 .8)"/>
+  </g>
+  <g transform="translate(69 117) rotate(-10)">
+    <path d="M-44-26q-3-28 16-27t56 18q13 8 13 20" fill="none" stroke="#123643" stroke-width="4"/>
+    <rect x="-44" y="-30" width="17" height="9" rx="1" fill="#ee6a38"/>
+    <path fill="#ffe6a4" stroke="#142e3a" stroke-width="2.5" d="M-48-25h30l6-9h23l5 9h30v55h-94Z"/>
+    <path d="M-48-10h94v29h-94ZM-9-30h17v7H-9Zm33 10h13v6H24Z" fill="#123543"/>
+    <rect fill="#3c7e85" x="-44" y="-6" width="13" height="21" rx="2"/>
+    <circle fill="#163142" stroke="#f8dfa4" stroke-width="3" r="21"/>
+    <circle fill="#347489" stroke="#0e4857" stroke-width="3" r="14.7"/>
+    <circle fill="#172f42" r="9.5"/>
+    <circle fill="#ffe6a4" cx="-6" cy="-5" r="4.5"/>
+  </g>
+  <path d="M0 0h160v160H0z" fill="url(#texture)"/>
+</svg>

@@ -23,9 +23,9 @@ Package commands, workspaces, bare package imports and `jot.lock` remain proposa
 Keep a single-screen project as simple as it is today. Relative imports need no package name, registry account or lockfile. Suppose you start from the existing `counter` example and want to share its Add button. The first two lines create the app and enter it. The remaining commands illustrate the proposal.
 
 ```sh
-jot new counter --example counter
+jot init counter --example counter
 cd counter
-jot new packages/controls --lib
+jot init packages/controls --lib
 jot add ./packages/controls --dry-run
 jot add ./packages/controls
 jot check
@@ -61,7 +61,7 @@ For an unnamed local 0.6 app, use the folder name if valid. Otherwise show how t
 
 ## Manifest formats
 
-Use one manifest in a directory. `jot new` and `jotlang new` create `jotkit.jd`. An earlier JSON project needs no conversion. Mixing formats across different members of a workspace is fine. If the same folder contains both, fail with the names of both files before editing or building. A parse failure in one cannot fall back to the other or to a parent project.
+Use one manifest in a directory. `jot init` and `jotlang init` create `jotkit.jd`. An earlier JSON project needs no conversion. Mixing formats across different members of a workspace is fine. If the same folder contains both, fail with the names of both files before editing or building. A parse failure in one cannot fall back to the other or to a parent project.
 
 The first add above produces the following manifest. The [equivalent JSON](examples/json/counter/jotkit.json) is an alternative for tools that generate projects. In either case the [lock](examples/counter/jot.lock) stays identical.
 

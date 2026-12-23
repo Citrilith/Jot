@@ -4,6 +4,8 @@
  */
 
 import { compileTemplate, type Diagnostic as JotlDiagnostic } from 'jotlang/v05';
+import { isAbsolute } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Diagnostic, DiagnosticSeverity } from 'vscode-languageserver/node';
 
 import { CONFIG_FILE, findProjectConfig, isConfigFile } from './project';
@@ -43,10 +45,18 @@ export function toLsp(d: JotlDiagnostic): Diagnostic {
   };
 }
 
-/** A problem in `jotl.config.jot`, shown at the top of the screen that uses it. */
+/** Keep the message at the top of the dependent screen and let clients
+ * navigate directly to the location in an imported file when known. */
 export function fromOtherFile(d: JotlDiagnostic): Diagnostic {
+  const problem = toLsp(d);
   return {
-    ...toLsp(d),
+    ...problem,
+    ...(d.file && isAbsolute(d.file) ? {
+      relatedInformation: [{
+        location: { uri: pathToFileURL(d.file).href, range: problem.range },
+        message: problem.message,
+      }],
+    } : {}),
     range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
     message: `${d.file}:${d.line}:${d.column}: ${d.message}${d.hint ? `\n${d.hint}` : ''}`,
   };

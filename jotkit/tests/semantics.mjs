@@ -81,6 +81,82 @@ test('multiple mounts own independent targets and compose tooltip IDs with autho
   assert.equal(new Set(all).size,all.length)
 })
 
+test('keyed rows resolve only their own labels, never a sibling’s missing or ambiguous target',t=>{
+  const doc=page(t)
+  let rows=[0,2], omit=false
+  const view=()=>({ok:true,revision:0,view:{children:[
+    {tag:'button',aria:{controls:'name'},content:['Jump']},
+    {tag:'heading',attrs:{id:'shared'},content:['List']},
+    ...rows.map(key=>({tag:'section',attrs:{key},aria:{labelledby:'name'},children:[
+      ...(!omit || key ? [{tag:'heading',attrs:{id:'name'},content:[String(key)]}] : []),
+      {tag:'article',attrs:{key:'nested'},aria:{describedby:'name shared',controls:'hint'},children:[
+        {tag:'text',attrs:{id:'hint'},content:['Hint']}
+      ]}
+    ]}))
+  ]}})
+  const root=doc.querySelector('#one')
+  const app=mount(root,view)
+  t.after(()=>app.dispose())
+  const titles = new Map([...root.querySelectorAll('section')].map(el=>[el.textContent,el.getAttribute('aria-labelledby')]))
+  function verify() {
+    const shared=root.querySelector('[data-id=shared]').id
+    for(const section of root.querySelectorAll('section')) {
+      const title=section.querySelector('[data-id=name]')
+      const article=section.querySelector('article')
+      if (title) {
+        assert.ok(title.id)
+        assert.equal(doc.getElementById(section.getAttribute('aria-labelledby')),title)
+      } else assert.ok(!section.hasAttribute('aria-labelledby'))
+      assert.equal(article.getAttribute('aria-describedby'),[title?.id,shared].filter(Boolean).join(' '))
+      assert.equal(doc.getElementById(article.getAttribute('aria-controls')),article.firstElementChild)
+    }
+  }
+  verify()
+  assert.ok(!root.querySelector('button').hasAttribute('aria-controls'))
+  rows.reverse()
+  app.request({op:'view'})
+  verify()
+  for (const section of root.querySelectorAll('section')) assert.equal(section.getAttribute('aria-labelledby'),titles.get(section.textContent))
+  omit=true
+  app.request({op:'view'})
+  verify()
+  rows=[0]
+  app.request({op:'view'})
+  verify()
+  assert.ok(!root.querySelector('button').hasAttribute('aria-controls'))
+})
+
+test('prerendered guest headings label keyed rows and fields before hydration and after reorder',async t=>{
+  const files=buildFixture('row-labels',['--field-scope','guests'])
+  const doc=page(t,files.html), root=doc.querySelector('#one')
+  const original=[...root.querySelectorAll('section')]
+  function verify() {
+    assert.ok(!root.querySelector('button').hasAttribute('aria-controls'))
+    assert.equal(root.querySelector('h1').id,'jot-ref-guests-1')
+    for (const section of original) {
+      const title=section.querySelector('h2'), hint=section.querySelector('p'), input=section.querySelector('input')
+      assert.ok(title.id && hint.id)
+      assert.equal(doc.getElementById(title.id),title)
+      assert.equal(doc.getElementById(hint.id),hint)
+      for (const el of [section,input,section.querySelector('[role=radiogroup]')]) {
+        assert.equal(el.getAttribute('aria-labelledby'),title.id)
+      }
+      assert.equal(section.getAttribute('aria-describedby'),'jot-ref-guests-1 '+hint.id)
+      assert.equal(input.getAttribute('aria-describedby'),hint.id+' '+input.id+'-help')
+    }
+  }
+  assert.equal(original.length,2)
+  verify()
+  const ids=original.map(el=>el.getAttribute('aria-labelledby'))
+  const app=hydrate(root,await openModel(files.wasm),{ownModel:true})
+  t.after(()=>app.dispose())
+  verify()
+  root.querySelector('button').click()
+  assert.equal(root.querySelector('section'),original[1])
+  verify()
+  assert.deepEqual(original.map(el=>el.getAttribute('aria-labelledby')),ids)
+})
+
 test('the document renderer publishes literal fragments and semantic attributes without script', t=>{
   const tmp=mkdtempSync(join(tmpdir(),'jot-doc-'))
   t.after(()=>rmSync(tmp,{recursive:true,force:true}))

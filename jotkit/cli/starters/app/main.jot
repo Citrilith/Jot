@@ -1,0 +1,50 @@
+%% A small checklist. Edit the starting items or add one in the app.
+>> script:
+  let title = "My app"
+  type Task = { id: Int, label: String, done: Bool }
+
+  state tasks: Task[] = [
+    { id: 1, label: "Pack a lunch", done: true },
+    { id: 2, label: "Fill water bottles", done: false }
+  ]
+  state nextId = 3
+  state draft = ""
+  derive finished = tasks.filter(task => task.done).length
+  derive canAdd = draft.trim().length > 0
+
+  %% Keep row identities stable when adding an item.
+  action add() {
+    if !canAdd { return }
+    tasks = tasks.append({ id: nextId, label: draft.trim(), done: false })
+    nextId += 1
+    draft = ""
+  }
+
+  %% Toggle just the chosen row, even when two items have the same label.
+  action toggle(id: Int) {
+    tasks = tasks.map(task => if task.id == id { { ...task, done: !task.done } } else { task })
+  }
+<< script
+
+>> style:
+  .summary [color=muted fontSize=sm fontWeight=semibold]
+  .list [gap=sm pad=md radius=lg]
+<< style
+
+>> document:
+  > heading.1: &title <
+  > text [class="summary" aria.live=polite]: &finished of &tasks.length complete <
+  !> progress [value=&finished max=&tasks.length aria.label="Checklist progress"]
+  > card [class="list"]:
+    ~> for (&tasks as $task):
+      > flex [dir=row gap=sm align=center]:
+        > text [grow=1]: $task.label <
+        > button [size=sm on.press=@toggle($task.id) aria.label={if $task.done { "Undo " + $task.label } else { "Done with " + $task.label }}]: {if $task.done { "Undo" } else { "Done" }} <
+      < flex
+    <~
+  < card
+  > form [part="new-item" on.submit=@add]:
+    !> field [name="task" label="New item" bind=&draft]
+    > button.primary [part="add-item" on.press=@form.submit disabled={!&canAdd}]: Add item <
+  < form
+<< document

@@ -1,0 +1,37 @@
+>> profile
+  > steps
+    # [op: session active: true]
+    # [op: pending resource: account.user effect: read method: app/api.getCurrentUser]
+    # [op: resolve resource: account.user]
+      # value [id: u1 name: Iris]
+    # [op: expect tag: heading text: "Hello, Iris"]
+    # [op: resolve resource: account.notifications]
+      > value
+    # [op: resolve resource: account.activity]
+      > value
+    # [op: focus name: name]
+    # [op: edit name: name value: "  Nico  "]
+    # [op: blur name: name]
+    # [op: press text: "Save name"]
+    # [op: pending resource: account.user effect: write method: app/api.updateUser]
+      > args
+        # [name: Nico]
+    # [op: expect text: "Saving…" disabled: true]
+    # [op: edit name: name value: Andrea]
+    # [op: confirm resource: account.user]
+      # value [id: u1 name: Nico]
+    # [op: expect tag: heading text: "Hello, Nico"]
+    # [op: expect name: name value: Andrea]
+    # [op: idle]
+    # [op: submit tag: form]
+    # [op: pending resource: account.user effect: write]
+      > args
+        # [name: Andrea]
+    # [op: decline resource: account.user]
+      # value [code: invalid message: "Choose a different name."]
+    # [op: expect text: "Choose a different name."]
+    # [op: expect tag: heading text: "Hello, Nico"]
+    # [op: expect name: name value: Andrea]
+    # [op: idle]
+    # [op: session active: false]
+    # [op: absent text: "Hello, Nico"]

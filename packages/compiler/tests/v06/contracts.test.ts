@@ -5,6 +5,50 @@ const screen = (body: string, declarations = '') => `${declarations}>> document:
 const reasons = (body: string, data = {}) => compileToIR(screen(body), { data }).diagnostics.map(d => d.code)
 
 describe('interface contracts', () => {
+  it.each([
+    '&active ? &limit : "oops"',
+    '&active ? "oops" : &limit',
+    '&active ? (&other ? &limit : "oops") : 0',
+    '&active ? &limit : &other ? 0 : "oops"',
+  ])('checks each result of a conditional action argument before rendering %s', arg => {
+    const t = compileTemplate(screen(`> button [on.press=@open({${arg}})]: Open <`), {
+      strict: true, props: { active: 'Bool', other: 'Bool', limit: 'Int' }, actions: { open: ['Int'] },
+    })
+    expect(t.ok).toBe(false)
+    expect(t.diagnostics).toMatchObject([{ code: 'type-mismatch', line: 2, message: '@open argument 1 needs Int. Received String.' }])
+  })
+
+  it('checks a conditional path for built-in actions', () => {
+    const src = screen('> button [on.press=@nav.push({&active ? "/guests" : 0})]: Open <')
+    const t = compileTemplate(src, { strict: true, props: { active: 'Bool' } })
+    expect(t.diagnostics).toMatchObject([{ code: 'type-mismatch', message: '@nav.push argument 1 needs String. Received Int.' }])
+  })
+
+  it('checks a known arm even when the other arm gets its type at render time', () => {
+    const open = (fallback: string) => compileTemplate(
+      screen(`> button [on.press=@open({&active ? &id : ${fallback}})]: Open <`), { actions: { open: ['Int'] } },
+    )
+    expect(open('"bad"').diagnostics).toMatchObject([{ code: 'type-mismatch' }])
+    const t = open('0')
+    expect(t.diagnostics).toEqual([])
+    expect(t.render({ active: false }).ir?.children[0]?.on?.press?.args).toEqual([0])
+    expect(t.render({ active: true, id: 'bad' }).diagnostics).toMatchObject([{ code: 'type-mismatch' }])
+  })
+
+  it('accepts nested results compatible with the parameter even when their shapes differ', () => {
+    const t = compileTemplate(screen('> button [on.press=@open({&active ? &guest : &other ? &host : null})]: Open <'), {
+      strict: true,
+      props: { active: 'Bool', other: 'Bool', guest: '{ id: Int, seat: Int }', host: '{ id: Int, name: String }' },
+      actions: { open: ['{ id: Int }?'] },
+    })
+    expect(t.diagnostics).toEqual([])
+    const guest = { id: 1, seat: 7 }, host = { id: 2, name: 'Ada' }
+    for (const [active, other, result] of [[true, false, guest], [false, true, host], [false, false, null]] as const) {
+      const output = t.render({ active, other, guest, host })
+      expect(output.ir?.children[0]?.on?.press?.args).toEqual([result])
+    }
+  })
+
   it('checks nested props and action arguments before a branch is selected', () => {
     const src = screen(`~ if (&active):
   ~ for (&people as $p):

@@ -38,13 +38,13 @@
     ~> boundary:
       > text: Notifications &account.notifications.length · Activity &account.activity.length <
     ~> loading:
-      > text: Loading lists… <
+      > text [aria.live=polite]: Loading lists… <
     ~> catch (err: ApiError):
       > text: $err.message <
       > button [on.press=@resource.retry]: Retry lists <
     <~
   ~> loading:
-    > text: Loading profile… <
+    > text [aria.live=polite]: Loading profile… <
   ~> refreshing:
     > text: Checking profile… <
   ~> catch (err: ApiError):

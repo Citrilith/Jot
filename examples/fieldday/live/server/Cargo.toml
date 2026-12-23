@@ -1,0 +1,24 @@
+[package]
+name = "fieldday-server"
+version = "0.1.0"
+edition = "2021"
+publish = false
+rust-version = "1.89"
+
+[workspace]
+
+[features]
+server-ui = ["axum/form", "axum/query", "dep:jot-server-views", "dep:serde_urlencoded"]
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+jotwire-server = { path = "../../../../jotkit/wire-server" }
+jot-server-views = { path = "../../../../jotkit/server-views", optional = true }
+serde_urlencoded = { version = "0.7.1", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

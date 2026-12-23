@@ -1,0 +1,193 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="360" viewBox="0 0 800 360">
+  <title>Outdoor concert in the Cascades at sundown</title>
+  <defs>
+    <linearGradient id="evening" x2="0" y2="1">
+      <stop stop-color="#f28967"/>
+      <stop offset=".53" stop-color="#ffbd7f"/>
+      <stop offset="1" stop-color="#ffe5a4"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop offset="0" stop-color="#152f2a"/>
+      <stop offset=".52" stop-color="#152f2a"/>
+      <stop offset="1" stop-color="#152f2a" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="glow" x2="0" y2="1">
+      <stop stop-color="#ffe086"/>
+      <stop offset="1" stop-color="#ef7039"/>
+    </linearGradient>
+    <pattern id="paper" patternUnits="userSpaceOnUse" width="23" height="29">
+      <path stroke="#873620" opacity=".16" d="M5 3h1m10 9h1.4M1 16h1m9 1h1m6 7h1"/>
+      <path stroke="#fff1b6" opacity=".24" d="M1 7h1m7 4h1m8-7h2m-6 18h1m-10 4h2"/>
+    </pattern>
+    <path id="fir" d="M0-112 -3-96l-2 5 2-1-6 14 4-2-6 10 4-1-8 14 7-3-8 13 4-2-9 16 11-5-4 6 3-1-11 16 9-3-13 13 14-3-17 15 26-3v12h6V0l19 3-6-5 13 4-14-14 9 3-12-13 8 3-12-18 10 6-10-17 8 3-12-20 6 4-8-15 5 3-8-16 4 2-6-12 2 1Z"/>
+    <g id="grove">
+      <use href="#fir" transform="translate(1) scale(.36 .43)"/>
+      <use href="#fir" transform="translate(11 2) scale(.43 .53)"/>
+      <use href="#fir" transform="translate(27) scale(.55 .72)"/>
+      <use href="#fir" transform="translate(44) scale(.42 .38)"/>
+      <use href="#fir" transform="translate(52 1) scale(.49 .54)"/>
+      <use href="#fir" transform="translate(69 -2) scale(.29 .34)"/>
+    </g>
+    <g id="lamp">
+      <path stroke="#16332e" stroke-width="2.6" d="M0 0v4"/>
+      <circle cy="7" r="6" fill="#fbd069" opacity=".3"/>
+      <circle cy="7" r="3" fill="#fff1a9"/>
+    </g>
+    <g id="garland">
+      <path d="M0 0q82 93 200 85" fill="none" stroke="#152f2a" stroke-width="2.4"/>
+      <use href="#lamp" x="12" y="13"/>
+      <use href="#lamp" x="27" y="27"/>
+      <use href="#lamp" x="44" y="40.5"/>
+      <use href="#lamp" x="63" y="53"/>
+      <use href="#lamp" x="84" y="64"/>
+      <use href="#lamp" x="107" y="73.1"/>
+      <use href="#lamp" x="131" y="79.5"/>
+      <use href="#lamp" x="156" y="83.5"/>
+      <use href="#lamp" x="182" y="85.3"/>
+    </g>
+    <g id="speaker">
+      <path d="M0 0h24v51H0z" fill="#162e2a"/>
+      <path d="M0 0h24L20-4H3Zm24 51 5-7V2l-5-2" fill="#326052"/>
+      <circle cx="12" cy="12" r="8" fill="#0c2322" stroke="#416554"/>
+      <circle cx="12" cy="35" r="9" fill="#0c2322" stroke="#416554"/>
+    </g>
+    <path id="head" d="M-17 5-15-14Q-14-19-4-21l.5-4Q-8-29-7-35q0-9 7-9 9 0 8 10 0 6-5 9l.4 4q10 1 12 8l2 18Z"/>
+    <g id="group">
+      <use href="#head"/>
+      <use href="#head" transform="translate(16 4) scale(.82)"/>
+      <use href="#head" x="33" y="-3"/>
+      <use href="#head" transform="translate(48 2) scale(1.18)"/>
+      <use href="#head" x="68" y="1"/>
+      <use href="#head" transform="translate(84 1) scale(.91)"/>
+    </g>
+    <path id="arm" d="M0 0-17-18-26-50l-3-5-1-8 1-3 2 7v-10l2-1 1 8 1-8 2 1-.1 8 2-4v10l-1 4 10 26 17 11Z"/>
+    <g id="fan">
+      <use href="#arm" x="-8" y="-12"/>
+      <use href="#arm" transform="translate(9 -13) scale(-1 .88)"/>
+      <use href="#head"/>
+    </g>
+    <g id="guitar">
+      <path fill="#152f2a" d="M-13 1-9-26c-2-5-3-13 0-20 1-4 5-4 7-7l-.3-2c-8-5-3-16 2-15q9-.3 6 14l-2 3c2 4 7 2 8 11l-2 13 4 29H9L1-23-8 1Z"/>
+      <path d="M-1-49q-5 5 5 14l16-6 1 4-18 9-15-11" fill="#152f2a"/>
+      <path fill="#ffbb5e" d="M-10-30q-2-6 3-7l9 1 22-10 2 3L7-32q1 7-8 6-3 6-9 2l-2-3Z"/>
+      <path d="M-6-44-8-39 1-31" fill="none" stroke="#152f2a" stroke-width="4"/>
+      <circle cx="20" cy="-41" r="2.5" fill="#152f2a"/>
+      <path d="M24-46l7-4 2 4-7 3Z" fill="#152f2a"/>
+    </g>
+  </defs>
+
+  <!-- Sky and the last light over the pass -->
+  <path fill="url(#evening)" d="M0 0h800v243H0z"/>
+  <circle fill="#fff1ad" cx="421" cy="116" r="96"/>
+  <path fill="#ffdf99" d="M110 28q61-1 88 4l49 4 123 4q-98 6-223 3Zm118 50q51-6 77-4l101 6-121 3Zm296-52 68-3 29-4q35-10 66-4l57 7 56 1v8l-164-2Zm-6 25 33-2 50 2-15 1-58 2Zm-219 3-38 2 19 1 52-1Zm111 64 50-4q42-2 61 1l69 4-58 2Z"/>
+  <path fill="#fff5b8" opacity=".64" d="M376 94q34-7 63-6l80 7Zm198-62 94-1-38 3ZM194 62l28-2 31 3Z"/>
+  <g fill="#714335">
+    <path d="M304 45q10-2 16 4 5-9 18-10-13 6-17 15-8-8-17-9"/>
+    <path d="M327 64q6-2 10 2 4-6 10-7l-10 11Z"/>
+    <path d="M361 35q8-3 13 2 4-7 14-9l-14 13Z"/>
+  </g>
+  <!-- Ridgelines -->
+  <path fill="#e68858" d="M99 139 155 91l17 13 38-14 40 37 32-5 35 14 31-8 8 4 41-17 10 4 17-9 19 10 34 2 57 18 191-75 75 9v139H80Z"/>
+  <path fill="#b76443" d="m136 105 40-10 10 9 28-5 18 14 15 8 8 14 15 5 16-3 24 8 48 11 17-3 47-13 34 1 38-10 76-28 97-38 28 12 30-14 37 16 38 12v129H100Z"/>
+  <!-- Mount Hood -->
+  <path fill="#6e7771" d="m325 176 30-17 34-6 15-12 26-7 17-12 20-4 34-20 10-3 9-7 15-2 20-16 4-8 10-7 4-9 6 1 4-5 7 10 8 5 13 18 14 5 23 18 13 3 5 6 22 5 16 12 69 31 27 38Z"/>
+  <path fill="#ffdda0" d="m477 113 29-17 14-8 15-2 20-16 4-8 10-7 4-9 6 1 4-5 7 10 8 5 13 18 14 5 23 18-28-11 9 8-21-9-19-19 8 18-17-25-2 4-2 16-5-7-19 26 10-23-29 26 12-16-29 16 4-7Z"/>
+  <path fill="#ebac72" d="m420 147 37-24 26-7 27-14-20 13-21 8Zm57-16 29-18 21-8-12 8Zm-88 29 21-10 32-3Zm142-32 37-33-10 15Zm68-57 19 12-8-9Zm43 34-42-15 25 19-14-14Z"/>
+  <path fill="#467572" d="M212 122q27 7 56 26l23 3 28 17 44 1 45-12 14-3 19 4 26-9 56-9 39-17 47 2 42-15 64-13 36-4 49 19v122H95Z"/>
+  <path fill="#ffe0a0" d="M210 187h590v83H210z"/>
+  <path fill="#ed8e55" d="M330 197h127l-81 2 57 4-51 1 57 6-2 3-149 6 27-6-58-1 84-4-64-3Zm316 1 130 1-124 2 81 6-131 2 110 5-128 1Z"/>
+  <!-- Pines along the water -->
+  <g fill="#295b57">
+    <path d="m95 114 63-4 92 34 59 19 30 19 72 14H160Zm491 82 22-12 40-25 60-23 92-17v84Z"/>
+    <use href="#grove" transform="translate(190 132) scale(.84)"/>
+    <use href="#grove" transform="translate(233 158) scale(.65 .55)"/>
+    <use href="#grove" transform="translate(274 172) scale(.48 .41)"/>
+    <use href="#grove" transform="translate(302 173) scale(.54 .32)"/>
+    <use href="#grove" transform="translate(335 187) scale(.32 .2)"/>
+    <use href="#grove" transform="translate(355 192) scale(.42 .18)"/>
+    <use href="#grove" transform="translate(608 182) scale(.56 .36)"/>
+    <use href="#grove" transform="translate(643 169) scale(.76 .59)"/>
+    <use href="#grove" transform="translate(681 150) scale(.74 .8)"/>
+    <use href="#grove" transform="translate(745 140) scale(.85 .95)"/>
+  </g>
+  <g fill="#1d4840">
+    <path d="M0 120q152-2 187 57t92 49l47 8 91 22h203l107-62 73-30v196H0Z"/>
+    <use href="#grove" transform="translate(169 215) scale(1.06 1.32)"/>
+    <use href="#grove" transform="translate(211 221) scale(1.04 .91)"/>
+    <use href="#fir" transform="translate(299 235) scale(.79 1.09)"/>
+    <use href="#grove" transform="translate(300 245) scale(.69 .57)"/>
+    <use href="#grove" transform="translate(330 246) scale(.52 .41)"/>
+    <use href="#grove" transform="translate(639 247) scale(.9 1.03)"/>
+    <use href="#grove" transform="translate(694 213) scale(1.3 1.61)"/>
+  </g>
+  <!-- Stage tent, pennant and light strings -->
+  <use href="#garland" transform="translate(192 104) scale(.93 1.21)"/>
+  <use href="#garland" transform="translate(795 87) scale(-.87 1.4)"/>
+  <path stroke="#162e2a" stroke-width="4" d="M210 273 192 96m304 62v-53"/>
+  <path d="M497 106c21-10 29 8 55-2l-10 11 9 6c-20 10-35-8-54 2Z" fill="#d74628"/>
+  <path d="M371 209h248v84H371Z" fill="#153831"/>
+  <path d="M383 210v71h224v-71l-110-53Z" fill="url(#glow)"/>
+  <path fill="#fff09b" opacity=".64" d="M396 212h12l48 67h-39Zm52-3h12l-23 72h-32Zm55 2 7-3 42 71h-32Zm79 1h13l-22 68h-32Z"/>
+  <path d="m339 215 37-12q65-21 120-66c31 24 80 53 157 78Z" fill="#e96137"/>
+  <path d="M341 215q28-6 64-23l47-25-39 33-26 15Zm79 0 49-52 27-26-33 78Zm76-78 21 78h53Zm59 39 55 39h45Z" fill="#a33b25"/>
+  <path d="M376 204q83-25 120-67 10 13 48 36l-46-19-21 22 2-9-23 10 6-6Z" fill="#ffae58"/>
+  <path d="M340 215h312l-9 9H350Z" fill="#172e29"/>
+  <path stroke="#ffd56e" stroke-width="5" stroke-linecap="round" stroke-dasharray=".5 12" d="M350 218h291"/>
+  <use href="#speaker" x="355" y="227"/>
+  <use href="#speaker" x="611" y="227"/>
+  <!-- Band -->
+  <use href="#guitar" transform="translate(429 282) scale(.81)"/>
+  <g fill="#152f2a">
+    <g stroke="#152f2a" stroke-width="2">
+      <path d="M451 282v-54m-7 54 7-6 7 6m-11-53-5 2 9-3m106 53v-49m-7 49 7-6 7 6m-8-50 6 2-10-3M473 281v-35m39 35 1-36M475 249l11 11m23-20-10 17"/>
+    </g>
+    <circle cx="492" cy="241" r="5.5"/>
+    <path d="M490 245q-9 3-7 16l15 1v-14l-4-3Z"/>
+    <ellipse cx="473" cy="247" rx="10" ry="1.8"/>
+    <ellipse cx="514" cy="246" rx="9" ry="1.8"/>
+    <path d="M464 261h16v16h-16zm17-9h10v7h-10zm16 0h14v9h-14zm55-19q0-10-8-9c-4 0-5 5-5 10l1 4q-9 7-9 13l7-3-5 18 4 1-3 15h4l5-14 5 13h5l-4-14 6-1-6-21 7-10-2-2-7 6-2-2Z"/>
+    <path d="m541 242-19-10-2-5-2 2 2 7 14 13Z"/>
+    <circle cx="493" cy="272" r="14"/><circle cx="493" cy="272" r="9" stroke="#d35a32" fill="#152f2a" stroke-width="1.6"/>
+    <path d="M578 260h23v21h-23zm-205 20h246v20H373Z"/>
+  </g>
+  <!-- Gathering at the foot of the stage -->
+  <path fill="#d76f48" d="M154 255q117-34 201 29h276q98-40 169-66v142H154Z"/>
+  <g fill="#6f4934">
+    <use href="#group" transform="translate(223 276) scale(.62 .53)"/>
+    <use href="#group" transform="translate(279 281) scale(.61)"/>
+    <use href="#group" transform="translate(341 289) scale(.56 .61)"/>
+    <use href="#group" transform="translate(392 302) scale(.62 .54)"/>
+    <use href="#group" transform="translate(452 302) scale(.65 .5)"/>
+    <use href="#group" transform="translate(512 302) scale(.6 .51)"/>
+    <use href="#group" transform="translate(571 296) scale(.53)"/>
+    <use href="#group" transform="translate(623 292) scale(.76)"/>
+    <use href="#group" transform="translate(696 275) scale(.86)"/>
+    <use href="#group" transform="translate(768 269) scale(.79 .84)"/>
+  </g>
+  <g fill="#285149">
+    <path d="M180 266q118-18 213 31l100-3q91-6 156-5l151-34v105H0Z"/>
+    <use href="#group" transform="translate(227 291) scale(.93)"/>
+    <use href="#group" transform="translate(296 298) scale(.77)"/>
+    <use href="#group" transform="translate(364 312) scale(1 .74)"/>
+    <use href="#fan" transform="translate(438 313) scale(.67)"/>
+    <use href="#group" transform="translate(461 312) scale(.82)"/>
+    <use href="#group" transform="translate(542 312) scale(1 .79)"/>
+    <use href="#group" transform="translate(635 305) scale(1.17)"/>
+    <use href="#group" transform="translate(730 294) scale(.98)"/>
+  </g>
+  <g fill="#152f2a">
+    <path d="M0 0h122l9 130 24 31 14 68 29 23 84 42 45 10 125 20 58-2 134-13 156-39v90H0Z"/>
+    <use href="#fir" transform="translate(138 248) scale(2.9 2.45)"/>
+    <use href="#fir" transform="translate(188 286) scale(2.01 1.7)"/>
+    <use href="#fir" transform="translate(223 293) scale(1.3 1.36)"/>
+    <use href="#fir" transform="translate(805 265) scale(2.15 2.19)"/>
+    <use href="#group" transform="translate(280 354) scale(1.31 1.56)"/>
+    <use href="#fan" transform="translate(371 332) scale(1.06) rotate(9)"/>
+    <use href="#group" transform="translate(398 349) scale(1.28 1.13)"/>
+    <use href="#group" transform="translate(501 355) scale(1.33 1.32)"/>
+    <use href="#fan" transform="translate(618 335) scale(1.24) rotate(-8)"/>
+    <use href="#group" transform="translate(657 346) scale(1.51 1.37)"/>
+  </g>
+  <path fill="url(#paper)" d="M0 0h800v360H0Z"/>
+  <path fill="url(#edge)" d="M0 0h245v360H0Z"/>
+</svg>

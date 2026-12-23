@@ -8,13 +8,20 @@ import type { Origins } from './identity'
 /** A name may describe a single value or an ordered collection, never both. */
 type Fields = Map<string, Set<'one' | 'many'>>
 
-function declare(fields: Fields, raw: string, span: Span, bag: DiagnosticBag): string | undefined {
+function fieldName(raw: string, span: Span, bag: DiagnosticBag) {
   const many = raw.endsWith('[]')
   const name = many ? raw.slice(0, -2) : raw
   if (!name.trim() || name !== name.trim() || /[[\]]/.test(name)) {
     bag.error('invalid-field-name', 'Use a nonempty field name with one optional trailing `[]`.', span)
     return
   }
+  return { name, many }
+}
+
+function declare(fields: Fields, raw: string, span: Span, bag: DiagnosticBag): string | undefined {
+  const field = fieldName(raw, span, bag)
+  if (!field) return
+  const { name, many } = field
   const seen = fields.get(name) ?? new Set<'one' | 'many'>()
   if (seen.size && (!many || seen.has('one'))) {
     bag.error('duplicate-field', `\`${name}\` conflicts with another field in the same form.`, span,
@@ -79,6 +86,7 @@ function dependsOnRow(a: AttrNode): boolean {
 export class FormExpansion {
   private readonly stack: Set<string>[] = []
   private readonly active = new WeakMap<ElementNode, Set<string>>()
+  constructor(private readonly bag: DiagnosticBag) {}
 
   enter(el: ElementNode) {
     if (el.tag === 'form') this.stack.push(new Set())
@@ -96,19 +104,22 @@ export class FormExpansion {
       if (n.tag === 'field') {
         const field = n.attrs.find(a => a.key === 'name')
         if (!field || dependsOnRow(field)) continue
-        const name = read(field)
-        if (!name || (name.type !== 'string' && name.type !== 'ident') || !name.value.endsWith('[]')) continue
+        const raw = read(field)
+        if (!raw || (raw.type !== 'string' && raw.type !== 'ident')) continue
+        const parsed = fieldName(raw.value, field.valueSpan, this.bag)
+        if (!parsed?.many) continue
         const disabled = n.attrs.find(a => a.key === 'disabled')
         const flag = disabled && !dependsOnRow(disabled) && read(disabled)
         if (flag && flag.type === 'boolean' && flag.value) continue
-        active.add(name.value.slice(0, -2))
+        active.add(parsed.name)
       }
       this.empty(n.children, read)
     }
   }
 
-  finish(el: ElementNode, node: IRNode, origins: Origins, bag: DiagnosticBag) {
+  finish(el: ElementNode, node: IRNode, origins: Origins) {
     if (node.tag !== 'form') return
+    const { bag } = this
     const active = this.active.get(el) ?? new Set<string>()
     const fields: Fields = new Map([...active].map(name => [name, new Set(['many'])]))
     function inspect(n: IRNode) {

@@ -1,4 +1,3 @@
-import { basename } from 'node:path';
 import { compileProjectFile, projectSettings, ProjectError, resolveProject, type Project } from 'jotlang/project';
 import { checkStyle, compileTemplate, type Span } from 'jotlang/v06';
 import { type Diagnostic, DiagnosticSeverity, Range, TextEdit } from 'vscode-languageserver/node';
@@ -73,7 +72,7 @@ export function diagnosticsForSource(
     // Data has its own grammar even outside an opted-in Jot screen project.
     if (path.endsWith('.jd')) {
       return compileProjectFile(path, { check: true, source, buffer }).diagnostics.map(d =>
-        d.file && d.file !== path ? fromOtherFile(d) : toLsp(d),
+        d.file && d.file !== path ? fromOtherFile(d) : { ...toLsp(d), range: rangeFor(source, d) },
       );
     }
     const project = editorProject(path, source);
@@ -93,16 +92,19 @@ export function diagnosticsForSource(
       return { ...toLsp(d), range: rangeFor(source, d) };
     });
   } catch (error) {
-    const config = error instanceof ProjectError;
+    if (error instanceof ProjectError) {
+      return [fromOtherFile({
+        file: error.file, line: error.line, column: 1, endLine: error.line, endColumn: 2,
+        severity: 'error', code: 'invalid-config', message: error.message,
+      })];
+    }
     return [
       {
         range: Range.create(0, 0, 0, 0),
         source: 'jotl',
         severity: DiagnosticSeverity.Error,
-        code: config ? 'invalid-config' : 'project-check',
-        message: config
-          ? basename(error.file) + ' — ' + error.message
-          : 'Cannot check the current project. ' + String(error),
+        code: 'project-check',
+        message: 'Cannot check the current project. ' + String(error),
       },
     ];
   }

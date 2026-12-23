@@ -1,0 +1,7 @@
+%% A checklist item. The ID stays fixed when the label or status changes.
+export type Task = { id: Int, label: String, done: Bool }
+
+%% Return a new list with the selected item toggled.
+export fn toggled(tasks: Task[], id: Int) -> Task[] {
+  tasks.map(task => if task.id == id { { ...task, done: !task.done } } else { task })
+}

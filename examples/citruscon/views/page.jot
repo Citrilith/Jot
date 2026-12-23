@@ -1,0 +1,346 @@
+>> meta [title="CitrusCon · Citrilith Games" lang="en"]
+>> actions:
+  post(path: String, id: Int, version: Int)
+<< actions
+>> document:
+  > header [part="mast"]:
+    ~> if (&web):
+      > link [part="brand" url="/desk"]: CitrusCon <
+    <~
+    > nav [part="tabs" aria.label="Convention"]:
+      ~> for (&menu as $m):
+        ~> if ($m.active):
+          > link [url=$m.url part="active" aria.current=page]: $m.label <
+        ~> else:
+          > link [url=$m.url]: $m.label <
+        <~
+      <~
+    < nav
+    ~> if (&web):
+      > form [part="profile" on.submit=@post("/desk/profile", 0, 0)]:
+        > button [part="switch" on.press=@form.submit]: &user <
+      < form
+    <~
+  < header
+  > main:
+    ~> if (&notice != ""):
+      ~> if (&error):
+        > text [part="warning" aria.live=polite]: &notice <
+      ~> else:
+        > text [part="notice" aria.live=polite]: &notice <
+      <~
+    <~
+    ~> if (&page == ""):
+      > section [part="hero"]:
+        > text [part="kicker"]: CITRILITH GAMES   /   FAN CONVENTION <
+        > heading.1 [part="wordmark"]: CitrusCon <
+        > text [part="subtitle"]: Aug 21–22, 2027   ·   Seattle, WA <
+      < section
+      > section [part="tools"]:
+        ~> if (&web):
+          > heading.2: Schedule <
+        <~
+        > nav [part="deck" aria.label="Choose a day"]:
+          ~> for (&days as $d):
+            ~> if ($d.active):
+              > link [url=$d.url part="active" aria.current=page]: $d.label <
+            ~> else:
+              > link [url=$d.url]: $d.label <
+            <~
+          <~
+        < nav
+        > form [part="search" on.submit=@post("/desk/find", &scope, 0)]:
+          !> field [name="search" label="Search sessions" value=&query maxLength=40]
+          > button [on.press=@form.submit]: Search <
+        < form
+        > nav [part="categories" aria.label="Filter by track"]:
+          ~> for (&tracks as $t):
+            ~> if ($t.active):
+              > link [url=$t.url part="active" aria.current=page]: $t.label <
+            ~> else:
+              > link [url=$t.url]: $t.label <
+            <~
+          <~
+        < nav
+        ~> if (&query != ""):
+          > link [part="secondary" url=&clear]: Clear search <
+        <~
+      < section
+    ~> else if (&page == "plan"):
+      > section [part="intro"]:
+        > text [part="kicker"]: &user   /   AUG 21–22 <
+        > heading.1: My plan <
+        > text [part="lead"]: All times are Pacific. Only a ticket holds your seat. <
+      < section
+    <~
+    ~> if (&page == "" || &page == "plan"):
+      ~> if (&empty):
+        > section [part="empty"]:
+          ~> if (&page == "plan"):
+            > heading.2: Build your weekend <
+            ~> if (&web):
+              > text: Tap Save on a session to put it here. You can decide on tickets later. <
+            ~> else:
+              > text: Tap the bookmark on a session to add it here. You can reserve a seat later. <
+            <~
+          ~> else:
+            > heading.2: No matching sessions <
+            > text: Try the other day or clear your filters. <
+          <~
+          > link [part="primary" url="/desk"]: Browse schedule <
+        < section
+      ~> else:
+        > section [part="timeline"]:
+          ~> for (&hours as $h):
+            > section [part="hour"]:
+              > heading.3 [part="time"]: $h.time <
+              > flex [part="sessions"]:
+                ~> for ($h.events as $e):
+                  > article [part="session"]:
+                    > flex [part="info"]:
+                      > flex [part="meta"]:
+                        ~> if ($e.track == "Panels"):
+                          > text [part="panel"]: Panel <
+                        ~> else if ($e.track == "Workshops"):
+                          > text [part="workshop"]: Workshop <
+                        ~> else if ($e.track == "Play"):
+                          > text [part="play"]: Play <
+                        ~> else:
+                          > text [part="community"]: Community <
+                        <~
+                        > text [part="duration"]: $e.duration <
+                        ~> if ($e.flag != ""):
+                          > text [part="flag"]: $e.flag <
+                        <~
+                      < flex
+                      > link [part="sessionTitle" url=$e.url]: $e.title <
+                      > link [part="location" url=$e.map]: $e.where <
+                    < flex
+                    > flex [part="actions"]:
+                      ~> if ($e.reserved):
+                        ~> if (&web):
+                          > link [part="secondary" url="/desk?page=tickets"]: Ticket ↗ <
+                        ~> else:
+                          > link [part="reserved" url="/desk?page=tickets"]: View ticket <
+                        <~
+                      ~> else if ($e.saved):
+                        > form [on.submit=@post("/desk/cancel", $e.slot, 0)]:
+                          > button [part="saved" on.press=@form.submit]: Saved ✓ <
+                        < form
+                      ~> else:
+                        > form [on.submit=@post("/desk/book", $e.slot, 0)]:
+                          > button [part="save" on.press=@form.submit]: + Save <
+                        < form
+                      <~
+                      ~> if (&web):
+                        > link [part="details" url=$e.url]: Details → <
+                      <~
+                    < flex
+                  < article
+                <~
+              < flex
+            < section
+          <~
+        < section
+      <~
+    ~> else if (&page == "details"):
+      > link [part="back" url=&detail.dayUrl]: ← Schedule <
+      > section [part="intro"]:
+        > text [part="kicker"]: &detail.track   /   &detail.duration <
+        > heading.1: &detail.title <
+        > text [part="lead"]: &detail.when <
+      < section
+      > section [part="paper"]:
+        > link [part="location" url=&detail.map]: &detail.where <
+        > text [part="speaker"]: With &detail.speaker <
+        > text [part="copy"]: &detail.copy <
+        ~> if (&detail.conflict != ""):
+          > text [part="warning"]: &detail.conflict <
+        <~
+        ~> if (&detail.reserved):
+          > text [part="availability"]: Seat reserved <
+          > link [part="primary" url="/desk?page=tickets"]: View tickets <
+        ~> else:
+          > text [part="availability"]: &detail.availability <
+          > flex [part="actions"]:
+            ~> if (&detail.reserve):
+              > form [on.submit=@post("/desk/book", &detail.id, 0)]:
+                > button [part="primary" on.press=@form.submit]: Reserve seat <
+              < form
+            <~
+            ~> if (&detail.saved):
+              > form [on.submit=@post("/desk/cancel", &detail.slot, 0)]:
+                > button [part="saved" on.press=@form.submit]: Saved ✓ <
+              < form
+            ~> else:
+              > form [on.submit=@post("/desk/book", &detail.slot, 0)]:
+                > button [part="save" on.press=@form.submit]: + Save <
+              < form
+            <~
+          < flex
+        <~
+      < section
+    ~> else if (&page == "tickets"):
+      > section [part="intro"]:
+        > text [part="kicker"]: &user   /   CITRUSCON <
+        > heading.1: Tickets <
+        > text [part="lead"]: Weekend passes · Demo only <
+      < section
+      ~> if (&noTickets):
+        > section [part="empty"]:
+          > heading.2: No reservations yet <
+          > text: Open a session and choose Reserve seat to get your first ticket. <
+          > link [part="primary" url="/desk"]: Browse schedule <
+        < section
+      <~
+      ~> for (&tickets as $p):
+        > article [part="pass"]:
+          > text [part="kicker"]: CITRUSCON   /   ADMIT ONE <
+          > heading.2: $p.title <
+          > text: $p.when <
+          > link [part="location" url=$p.map]: $p.where <
+          > text [part="code"]: $p.code <
+          > flex [part="actions"]:
+            > link [part="secondary" url=$p.url]: Session details <
+            > link [part="danger" url=$p.cancel]: Cancel seat <
+          < flex
+        < article
+      <~
+    ~> else if (&page == "cancel"):
+      > section [part="intro"]:
+        > text [part="kicker"]: &detail.when <
+        > heading.1: &detail.title <
+      < section
+      > section [part="paper"]:
+        ~> if (&detail.reserved):
+          > heading.2: Release this seat? <
+          > text: Another attendee can reserve it immediately. Saved sessions stay in your plan. <
+          > flex [part="actions"]:
+            > link [part="secondary" url="/desk?page=tickets"]: Keep ticket <
+            > form [on.submit=@post("/desk/cancel", &detail.id, &detail.serial)]:
+              > button [part="danger" on.press=@form.submit]: Confirm cancellation <
+            < form
+          < flex
+        ~> else:
+          > link [part="primary" url="/desk?page=tickets"]: Back to tickets <
+        <~
+      < section
+    ~> else if (&page == "expo"):
+      > section [part="intro"]:
+        > text [part="kicker"]: &expo.kicker <
+        > heading.1: The Guild Faire <
+        ~> if (&web):
+          > text [part="lead"]: Explore the two floors of the Guild Faire. Choose a booth to find an exhibitor. <
+        <~
+      < section
+      > nav [part="halls" aria.label="Choose a hall"]:
+        ~> for (&expo.halls as $hall):
+          ~> if ($hall.active):
+            > link [part="active" aria.current=page url=$hall.url]: $hall.label <
+          ~> else:
+            > link [url=$hall.url]: $hall.label <
+          <~
+        <~
+      < nav
+      ~> if (&showAtlas):
+        > section [part="atlasBoard"]:
+          ~> if (&web):
+            > text [part="muted"]: Fictional convention layout inspired by Seattle’s Summit building. <
+          ~> else:
+            ~> if (&boothPicked):
+              > text [part="muted"]: Tap the selected name for details and directions. <
+            ~> else:
+              > text [part="muted"]: Pinch to zoom or use the list to find a booth. <
+            <~
+          <~
+        < section
+      <~
+      > section [part="vendor" aria.live=polite]:
+        > text [part="kicker"]: &expo.selected.label <
+        > heading.2 [part="vendorName"]: &expo.selected.name <
+        > text [part="copy"]: &expo.selected.copy <
+        > text [part="directions"]: &expo.selected.directions <
+      < section
+      > section [part="directory"]:
+        > heading.2: &expo.count <
+        ~> for (&expo.list as $item):
+          ~> if ($item.active):
+            > link [part="listed" aria.current=page url=$item.url]: $item.label <
+          ~> else:
+            > link [part="listing" url=$item.url]: $item.label <
+          <~
+        <~
+      < section
+    ~> else if (&page == "map"):
+      > section [part="intro"]:
+        > heading.1: Venue map <
+        ~> if (&web):
+          > text [part="lead"]: Explore five floors of CitrusCon. Find the Expo Hall on Level 3 and Artist Alley on Level 4. <
+        ~> else:
+          > text [part="kicker"]: SUMMIT   /   SEATTLE       ·       &floor.level <
+        <~
+      < section
+      > nav [part="schedule" aria.label="Choose a floor"]:
+        ~> for (&floor.floors as $l):
+          ~> if ($l.active):
+            > link [part="active" url=$l.url aria.current=page]: $l.label <
+          ~> else:
+            > link [url=$l.url]: $l.label <
+          <~
+        <~
+      < nav
+      > section [part="floorplan"]:
+        > nav [part="zones" aria.label="Choose a room"]:
+          ~> for (&floor.rooms as $r):
+            ~> if ($r.active):
+              > link [part="roomSelected" url=$r.url aria.current=page]: $r.label <
+            ~> else:
+              > link [part="room" url=$r.url]: $r.label <
+            <~
+          <~
+        < nav
+        ~> if (&web):
+          > text [part="corridor"]: ↑   Lifts   ·   Main corridor   ·   Stairs   ↑ <
+        <~
+        > text [part="services"]: &floor.amenities <
+      < section
+      > section [part="rooms"]:
+        > article [part="room"]:
+          > heading.2 [part="roomName"]: &floor.title <
+          > text [part="roomInfo"]: &floor.description <
+          ~> if (&floor.directory != ""):
+            > link [part="expoEntry" url=&floor.directory]: Explore &floor.title <
+          ~> else if (&web):
+            > link [part="expoEntry" url="/desk?page=expo"]: Explore the Guild Faire <
+          <~
+          ~> for (&floor.shows as $show):
+            > link [part="show" url=$show.url]: $show.label <
+          <~
+        < article
+      < section
+    ~> else if (&page == "guide"):
+      > section [part="intro"]:
+        > text [part="kicker"]: CITRILITH GAMES   /   SEATTLE <
+        > heading.1: Weekend guide <
+        > text [part="lead"]: Two days for fans, players and the people who make the games. All times are Pacific. <
+      < section
+      > section [part="paper"]:
+        > heading.2 [part="guideTitle"]: Getting in <
+        > text: Pick up your badge at the Level 1 lobby from 9 AM each day. Bring your session ticket to the room ten minutes before the start. <
+        > link [part="location" url="/desk?page=map"]: Explore the venue <
+        > heading.2 [part="guideTitle"]: Saving and reserving <
+        > text: Save as many ideas as you like. A reservation holds a seat and adds the session to your plan. If two reservations overlap, choose one. <
+        > link [part="location" url="/desk?page=plan"]: See my plan <
+        > heading.2 [part="guideTitle"]: Access and quiet spaces <
+        > text: Lifts connect all five floors. The Expo Hall is on Level 3 and Artist Alley is on Level 4. Borrow ear defenders at the badge desk or take a break in the quiet room on Level 2. <
+        ~> if (&web):
+          > heading.2: Try a second attendee <
+          > text: Use the name in the top bar to switch between Mira and Rowan. They have separate plans and share the same seat inventory. <
+        <~
+      < section
+    <~
+  < main
+  > footer:
+    > text [part="finePrint"]: CitrusCon is a fictional Citrilith Games event. All sessions, guests and tickets are simulated. <
+  < footer
+<< document

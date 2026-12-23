@@ -3,9 +3,10 @@ import type { Span } from '../v05/diagnostics'
 import { asyncDispatch, launchArm, screenWrite, storeWrite } from './async'
 import type { Declarations } from '../v06/declarations'
 import { ScriptError } from './syntax'
+import { WireBindings } from './wire'
 import type { Block, Callable, Cell, Declaration, Expression, Named, ResourceDecl, StoreDecl } from './syntax'
 import { type Env, Expressions, ReadBindings, arity, binary, coerce, local, readPlace } from './expressions'
-import { type Term, type Type, type Imports, type Store, type RecordType, Types, boundary, copy, equal, problem, quoted, requireType, rustType } from './types'
+import { type Term, type Type, type Imports, type Store, type Service, type RecordType, Types, boundary, copy, equal, problem, quoted, requireType, rustType } from './types'
 import { type HostInputs, inputMethods, inputRecords, inputRust, objectGuard, shape } from './inputs'
 
 const UNIT: Term = { type: 'Unit', code: '()' }
@@ -41,15 +42,18 @@ export class ScriptModel extends Expressions {
   private deriveDefault = true
   private methods: string[] = []
   private commands: string[] = []
+  private wire = new WireBindings()
   private writePlans = new Map<string, string>()
   private saves = new Map<string, ReturnType<typeof screenWrite>>()
   private bindings: string[] = []
   private validators = new Map<string, { name:string; context?:string }>()
   private references = new Map<string, Map<string, Span>>()
   private current?: Map<string, Span>
+  /** Resolved service operations. A write's destination is not a read of that resource. */
+  readonly operations = new Map<string, { service: Service; operation: string; resource: string }>()
   readonly declarations: Declarations = { props: new Map(), actions: new Map() }
 
-  constructor(items: Declaration[], imports: Imports = new Map(), private readonly options: ModelOptions = {}) {
+  constructor(readonly items: Declaration[], readonly imports: Imports = new Map(), private readonly options: ModelOptions = {}) {
     super(options.types ?? new Types(items, imports, options.module), options.inStore || options.local ? 'Screen' : 'Self')
     const { inputs, local } = options
     if (local) {
@@ -114,6 +118,11 @@ export class ScriptModel extends Expressions {
     if (!this.current?.has(name)) this.current?.set(name, at)
   }
 
+  /** Same lexical resolution used by the compiler, before any Rust lowering. */
+  dependencyNames(name: string) {
+    return [...(this.references.get(name)?.keys() ?? [])]
+  }
+
   // Include nested callbacks and conditionals. A local constant cannot
   // smuggle a reactive input into a pure function. Check cycles first so
   // a cycle keeps the diagnostic for the declaration that introduced it.
@@ -167,6 +176,7 @@ export class ScriptModel extends Expressions {
     const env: Env = { vars: new Map(), scope: 'derive', reads }
     const args = d.args.map((arg,i) => this.expression(arg,env,operation.params[i]).code)
     const name = store.name + '.' + d.name
+    this.operations.set(d.name, { service, operation: d.method.name, resource: name })
     const method = service.module + '.' + d.method.name
     const scope = store.scope[0]!.toUpperCase() + store.scope.slice(1)
     const guard = (t: Type) => '|value| ' + (shape(t, '(*value)') ?? 'true')
@@ -220,15 +230,20 @@ export class ScriptModel extends Expressions {
     const env: Env = { scope: method.kind, vars: new Map(), returns: fn.result }
     const params = fn.params.map(({ name, type }, i) => {
       const param = method.params[i]!
+      if (imports.get(name)?.kind === 'wire') problem(param.at, 'A parameter cannot shadow the wire import.')
       if (this.cells.has(name) || this.stores.has(name)) problem(param.at, `Parameter \`${name}\` shadows a cell.`)
       local(env, param, type)
       return `p_${name}: ${rustType(type)}`
     })
     if (method.async) {
       if (this.options.inStore) {
-        this.writePlans.set(method.name, storeWrite(this, this.options.inStore, imports, method, fn, params, env))
+        const { code, ...operation } = storeWrite(this, this.options.inStore, imports, method, fn, params, env)
+        this.operations.set(method.name, operation)
+        this.writePlans.set(method.name, code)
       } else {
-        this.saves.set(method.name, screenWrite(this, method, fn, params, env))
+        const plan = screenWrite(this, method, fn, params, env)
+        this.reference(plan.target, method.at)
+        this.saves.set(method.name, plan)
       }
       this.declarations.actions.set(method.name, fn.params.map(p => boundary(p.type)))
       return
@@ -294,6 +309,15 @@ export class ScriptModel extends Expressions {
     return { type: target, code: `Ok(${success.code})` }
   }
 
+  private get rootScreen() {
+    return !this.options.local && !this.options.inStore && !this.options.module
+  }
+
+  override expression(e: Expression, env: Env, expected?: Type): Term {
+    const wire = this.wire.call(this,e,env,this.rootScreen,false)
+    return wire ? coerce(wire,expected,e.at) : super.expression(e,env,expected)
+  }
+
   block(statements: Block, env: Env, at: Span, expected?: Type, returning = false): Term {
     const lines: string[] = []
     let type: Type = 'Unit'
@@ -311,6 +335,7 @@ export class ScriptModel extends Expressions {
               if (typeof v.type !== 'string' && v.type.kind === 'result') throw new ScriptError(n.at, 'Handle this Result before discarding its value.', 'unhandled-result')
               return '_'
             }
+            if (this.imports.get(n.name)?.kind === 'wire') problem(n.at, 'A local binding cannot shadow the wire import.')
             if (this.cells.has(n.name) || this.stores.has(n.name)) problem(n.at, `A local binding cannot shadow the cell \`${n.name}\`.`)
             local(env, n, s.names.length === 1 ? v.type : tuple![j]!)
             return 'p_' + n.name
@@ -345,6 +370,8 @@ export class ScriptModel extends Expressions {
           break
         }
         case 'expr': {
+          const wire = this.wire.call(this,s.value,env,this.rootScreen,true)
+          if (wire) { lines.push(wire.code); break }
           if (last && !s.discard) {
             const value = returning ? this.returned(s.value, env, s.at) : this.expression(s.value, env, expected)
             lines.push(value.code)
@@ -398,6 +425,10 @@ impl Store_${name} {
     const fields = [...this.fields]
     const defaults = [...this.defaults]
     const commands = [...this.commands]
+    if (this.wire.commands) {
+      fields.push('#[serde(skip)] pending_wire: Vec<Value>,')
+      defaults.push('pending_wire: Vec::new(),')
+    }
     if (locals.length) {
       fields.push('#[serde(skip)] locals: Locals,')
       defaults.push('locals: Locals::default(),')
@@ -455,6 +486,7 @@ impl Store_${name} {
         case 'screen': retain.push(`if mount == jotkit::Mount::Restore { ${carry} }`); break
       }
     }
+    const wireStatus = this.wire.emit(fields,defaults,retain)
     const lifecycle = retain.length ? `fn retain(&mut self, old: &Self, mount: jotkit::Mount) {
         ${retain.join('\n        ')}
     }` : ''
@@ -490,7 +522,7 @@ impl Screen {
 }
 impl Model for Screen {
     const SCHEMA: &'static str = ${quoted(schema)};${requiresSession ? '\n    const REQUIRES_SESSION: bool = true;' : ''}
-    ${lifecycle}${inputs ? '\n    ' + inputMethods : ''}
+    ${lifecycle}${wireStatus}${inputs ? '\n    ' + inputMethods : ''}${this.wire.commands ? '\n    fn take_wire(&mut self) -> Vec<Value> { std::mem::take(&mut self.pending_wire) }' : ''}
     fn call(&mut self, name: &str, args: &[Value]) -> Result<(), Fault> {
         ${guard}${this.dispatch(commands)}
     }

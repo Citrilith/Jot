@@ -1,0 +1,267 @@
+/* Gatehouse · Fieldday */
+:root {
+  --paper: #f4f2e8;
+  --ink: #103e33;
+  --muted: #526a5e;
+  --line: #c8d1c4;
+  --surface: #fffef8;
+  --sage: #dcebdc;
+  --citron: #d8f56b;
+  --coral: #ff936b;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, p { margin: 0 }
+body {
+  width: min(1140px, 91%);
+  margin: auto;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+main { flex: 1 }
+h1, h2, h3, .brand { font-weight: 730; line-height: 1.06; letter-spacing: -.045em }
+h1 { font-size: clamp(2.15rem, 5vw, 3.4rem) }
+h2 { font-size: clamp(1.7rem, 3vw, 2.25rem) }
+h3 { font-size: 1.4rem }
+main > h1 { margin: 1.6rem 0 }
+a, button { color: inherit; font: inherit; cursor: pointer; text-decoration: none }
+button { background: none; border: 0; padding: 0 }
+button:disabled { cursor: default; opacity: .6 }
+:focus-visible { outline: 3px solid #0075ac; outline-offset: 4px }
+.mast, .brand, .account, .tabs, .line, .menu, .actions, .guest, footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.mast, .line, .menu, .guest, footer { justify-content: space-between }
+.mast { padding: 18px 0; margin-bottom: 6px }
+.brand { gap: 9px; font-size: 1.6rem }
+.brand::before {
+  content: "";
+  width: 1.22em;
+  aspect-ratio: 1;
+  background: radial-gradient(circle, var(--coral) 17%, transparent 19%),
+              repeating-conic-gradient(from 10deg, var(--ink) 0 18deg, transparent 18deg 36deg);
+  border-radius: 50%;
+}
+.tabs { gap: clamp(16px, 3vw, 36px); font-weight: 620 }
+.tabs a { padding: 10px 0; border-bottom: 2px solid transparent }
+.tabs a[aria-current], .tabs a:hover { border-color: currentColor }
+.account { font-size: .9rem; gap: 16px }
+.account p { display: inline-flex; align-items: center; gap: .5rem; font-weight: 650 }
+.account p::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #34865a }
+.out, .back, .stub a { font-size: .92rem; font-weight: 580; text-decoration: underline; text-underline-offset: .22em }
+.out:hover, .back:hover, .stub a:hover { text-decoration-thickness: 2px }
+.out { display: inline-block; padding: 11px 0 }
+.small, .kicker, footer {
+  font: 650 .78rem/1.4 var(--mono);
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+
+/* A pair of offset ticket stubs. The notches and barcode scale with the pass. */
+.poster {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: repeating-radial-gradient(circle at 84% 121%, transparent 0 15px, #7bc9912e 16px 17px, transparent 18px 24px) right/53% 100% no-repeat,
+              var(--ink);
+  border-radius: 22px;
+  color: var(--paper);
+  padding: clamp(26px, 4vw, 50px);
+}
+.poster::before, .poster::after {
+  --punch: radial-gradient(circle at 70% 0%, transparent 4%, #000 4.5%),
+           radial-gradient(circle at 70% 100%, transparent 4%, #000 4.5%);
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  right: 19%;
+  width: min(23%, 236px);
+  aspect-ratio: 2.08;
+  border-radius: 5% / 10%;
+  -webkit-mask: var(--punch);
+  -webkit-mask-composite: source-in;
+  mask: var(--punch);
+  mask-composite: intersect;
+}
+.poster::before { background: var(--coral); transform: translate(57%, -46%) rotate(10deg) }
+.poster::after {
+  background:
+    radial-gradient(circle, var(--citron) 0 12%, transparent 13%) 22% 50%/34% 71% no-repeat,
+    radial-gradient(circle, transparent 0 69%, var(--citron) 70%) 22% 50%/34% 71% no-repeat,
+    repeating-conic-gradient(var(--ink) 0 15deg, var(--citron) 15deg 30deg) 22% 50%/34% 71% no-repeat,
+    repeating-linear-gradient(var(--ink) 0 5%, transparent 5% 9%) 70% 50%/1% 83% no-repeat,
+    repeating-linear-gradient(var(--ink) 0 2%, transparent 2% 5%, var(--ink) 5% 9%, transparent 9% 15%, var(--ink) 15% 16%, transparent 16% 20%) 92% 50%/18% 76% no-repeat,
+    var(--citron);
+  transform: translate(44%, -54%) rotate(-11deg);
+}
+.poster > * { max-width: 60% }
+.poster h1 { margin: .13em 0 .18em -.045em; font-size: clamp(3.3rem, 8vw, 6.25rem); letter-spacing: -.065em }
+.poster .kicker { color: var(--citron) }
+.where { font-weight: 500; font-size: clamp(.92rem, 1.5vw, 1.08rem) }
+
+/* Program */
+.menu { margin: clamp(26px, 3vw, 42px) 0 18px }
+.categories { display: flex; flex-wrap: wrap; gap: 3px; border-radius: 14px; background: #e4e8dc; padding: 4px }
+.categories a { padding: 10px 17px; border-radius: 11px; font-weight: 630; font-size: .9rem }
+.categories a:hover { background: var(--surface) }
+.categories [aria-current], .categories [aria-current]:hover, .picked { color: var(--surface); background: var(--ink) }
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px }
+.slot, .ticket, .entry, .roster, .stack, .editor {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.slot { display: flex; flex-direction: column; min-width: 0; padding: clamp(19px, 2vw, 26px) }
+.line { gap: 8px; margin-bottom: 19px }
+.time { font: 650 .92rem/1.3 var(--mono); letter-spacing: -.03em }
+.status, .held, .full, .spots {
+  display: inline-flex;
+  align-items: center;
+  gap: .48rem;
+  font-size: .8rem;
+  font-weight: 640;
+  padding: 6px 10px;
+  border-radius: 40px;
+  color: var(--ink);
+  background: var(--sage);
+}
+.status::before, .held::before, .full::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%; background: #307352;
+}
+.held { background: #ffdec9; color: #833411 }
+.held::before { background: #b44213 }
+.full { background: #e8e7df; color: #494e49 }
+.full::before { background: currentColor }
+.slot h3 { font-size: clamp(1.5rem, 2.1vw, 1.82rem); text-wrap: balance }
+.place, .quiet, footer { color: var(--muted) }
+.place, .quiet { font-size: .94rem }
+.slot .place { margin: 7px 0 24px; flex: 1 }
+.attendance { padding-top: 16px; border-top: 1px dashed #b3c2b4; font-weight: 600; font-size: .95rem; font-variant-numeric: tabular-nums }
+.actions { margin-top: 16px; column-gap: 18px }
+.choose, .primary, .danger {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  min-height: 44px;
+  padding: 11px 18px;
+  border-radius: 12px;
+  line-height: 1.2;
+  font-weight: 650;
+  font-size: .95rem;
+}
+.choose { background: var(--citron); color: var(--ink) }
+.primary, .slot .choose { background: var(--ink); color: var(--surface) }
+.choose:hover, .primary:hover { background: #305e4e; color: white }
+.slot .choose:hover { background: var(--citron); color: var(--ink) }
+.slot .place + .actions { margin-top: 0 }
+.danger { color: #872710; background: #ffdfd1 }
+.danger:hover { color: white; background: #872710 }
+.notice { background: var(--sage); border-left: 4px solid var(--ink); padding: 14px 18px; margin-bottom: 18px }
+.back { display: inline-block; margin: 14px 0 }
+
+/* Sign in, reservations and tickets */
+.entry, .split, .ticket { display: grid; align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; margin-top: 22px }
+.entry, .roster, .stack, .editor, .summary, .ticket > div { min-width: 0; padding: clamp(21px, 3vw, 36px) }
+.entry > div p { margin-top: 12px; color: var(--muted) }
+.entry form, .stack, .editor, .summary, .ticket > div, .options { display: grid; gap: 16px; min-width: 0 }
+.entry button, .editor .primary { justify-self: start }
+.entry .remember{display:flex;align-items:center;gap:.6rem;min-height:44px;cursor:pointer}
+.remember input[type=checkbox]{width:1.15rem;min-height:0;height:1.15rem;margin:0;padding:0;flex:none;accent-color:currentColor}
+.summary { background: var(--sage); border-radius: 18px }
+.summary .spots { background: var(--surface); justify-self: start }
+.ticket { overflow: hidden; grid-template-columns: 2fr 1fr; align-items: stretch; gap: 0 }
+.ticket .stub { text-align: center; align-content: center; background: var(--citron); border-left: 2px dashed var(--ink) }
+.stub h3 { font-family: var(--mono) }
+.editor { max-width: 780px }
+.options { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+label { font-size: .93rem; font-weight: 620; min-width: 0 }
+input, select, textarea {
+  display: block;
+  background: white;
+  color: inherit;
+  font: 400 1rem/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  border: 1px solid #7d9589;
+  border-radius: 10px;
+  padding: 11px;
+  margin-top: 6px;
+  width: 100%;
+  min-height: 46px;
+}
+textarea { resize: vertical }
+
+/* Session desk */
+.desk { display: grid; grid-template-columns: 27% minmax(0, 1fr); gap: 24px; align-items: start }
+.schedule { display: grid; gap: 7px }
+.schedule a { font-size: .95rem; padding: 15px; font-weight: 590; border-radius: 12px }
+.schedule a:not(.picked) { background: #e4e8dc }
+.schedule a:not(.picked):hover { background: var(--sage); text-decoration: underline }
+.roster > p { margin-top: 10px }
+.roster .kicker { margin: 0 0 10px; color: var(--muted) }
+.roster .attendance { margin: 18px 0; font-size: 1.04rem }
+.roster .actions { margin-top: 24px }
+.find { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px }
+.find label { flex: 1 1 172px }
+.queue, .complete { padding: 18px; margin-top: 22px; border-radius: 14px; background: #f5f3e9 }
+.complete { background: #e5f0e6 }
+.queue h3, .complete h3 { display: flex; align-items: center; gap: 9px; font-size: 1.15rem; margin-bottom: 12px }
+.queue h3::before, .complete h3::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #dc6b32 }
+.complete h3::before { background: #24734e }
+.guest { padding: 12px 0; border-top: 1px solid #c7d1c3 }
+.guest:last-child { padding-bottom: 0 }
+.guest > div { min-width: 0; flex: 1 1 150px }
+.guest > div p:first-child { font-weight: 650 }
+.guest .quiet { font-size: .87rem }
+footer { margin-top: 54px; padding: 20px 0 24px; border-top: 1px solid var(--line); font-size: .68rem }
+
+@media (max-width: 960px) {
+  .board { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .desk { grid-template-columns: minmax(0, 1fr); gap: 16px }
+  .schedule { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)) }
+  .schedule a { padding: 12px; font-size: .875rem }
+}
+@media (max-width: 700px) {
+  .mast { gap: 6px 16px; padding: 10px 0 }
+  .tabs { width: 100%; order: 3; font-size: .95rem; gap: 22px }
+  .brand { font-size: 1.38rem }
+  .account { font-size: .85rem; gap: 10px }
+  .small, .kicker { font-size: .67rem; letter-spacing: .065em }
+  .poster { padding: 23px 19px; border-radius: 16px }
+  .poster > * { max-width: 70% }
+  .poster h1 { font-size: clamp(2rem, 10.5vw, 3.9rem); margin-block: 10px }
+  .poster::before, .poster::after { width: 26%; right: 16% }
+  .poster::before { transform: translate(58%, -45%) rotate(-48deg) }
+  .poster::after { transform: translate(44%, -54%) rotate(-68deg) }
+  .menu { gap: 16px; margin: 24px 0 15px }
+  .categories { width: 100%; gap: 2px }
+  .categories a { flex: 1 1 auto; text-align: center; padding: 12px 6px; font-size: .84rem }
+  .entry, .split, .ticket, .options { grid-template-columns: minmax(0, 1fr) }
+  .ticket .stub { border-left: 0; border-top: 2px dashed var(--ink) }
+  .entry, .split { gap: 22px }
+  .summary, .stack, .editor, .roster { padding: 18px }
+  .queue, .complete { padding: 14px }
+  .guest { gap: 6px 12px }
+  .guest .choose { font-size: .86rem; padding-inline: 12px }
+  footer { margin-top: 36px; gap: 5px }
+}
+@media (max-width: 640px) {
+  .board { grid-template-columns: minmax(0, 1fr); gap: 14px }
+  .slot h3 { font-size: 1.56rem }
+  .slot .line { margin-bottom: 15px }
+  .slot .place { margin-bottom: 17px }
+}
+@media (max-width: 360px) {
+  .tabs { gap: 15px; font-size: .89rem }
+  .categories a { font-size: .765rem; padding-inline: 3px }
+  .poster { padding-inline: 15px }
+}

@@ -45,7 +45,7 @@
     > text: Your email is &address <
     > text: {if &subscriptions { "Updates enabled" } else { "Updates off" }} <
     > text: {if &regionCode == 1 { "North region" } else { "South region" }} <
-    > button.primary [on.press=@startOver]: Start again <
+    > button.primary [part="start-over" on.press=@startOver]: Start again <
   ~> else:
     > heading.1: Join the team <
     > form [part="signup" on.submit=@continueForm on.cancel=@back]:
@@ -53,8 +53,8 @@
         > text: Step 1 of 2 <
         !> field [name="email" type=email label="Email" placeholder="you@example.com" required persist]
         > flex [dir=row gap=sm]:
-          > button.primary [on.press=@form.submit]: Continue <
-          > button [on.press=@form.reset]: Reset email <
+          > button.primary [part="continue" on.press=@form.submit]: Continue <
+          > button [part="reset-email" on.press=@form.reset]: Reset email <
         < flex
       ~> else:
         > text: Step 2 of 2 <
@@ -62,8 +62,8 @@
         !> field [name="region" label="Region" type=select options=&regions option.value=code option.label=title bind=&regionCode]
         !> field [name="updates" type=checkbox label="Send team updates" bind=&subscriptions]
         > flex [dir=row gap=sm]:
-          > button.primary [on.press=@form.submit]: Join <
-          > button [on.press=@form.cancel]: Back <
+          > button.primary [part="join" on.press=@form.submit]: Join <
+          > button [part="back" on.press=@form.cancel]: Back <
         < flex
       <~
     < form

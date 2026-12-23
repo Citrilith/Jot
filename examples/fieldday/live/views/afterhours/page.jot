@@ -1,0 +1,283 @@
+>> meta [title="Fieldday · After Hours" lang="en"]
+>> actions:
+  post(path: String, id: Int, version: Int)
+<< actions
+>> document:
+  > header [part="mast"]:
+    > link [part="brand" url="/desk"]: Fieldday <
+    ~> if (&page == "login"):
+      > text [part="eyebrow"]: Portland, OR <
+    ~> else:
+      > form [part="account" on.submit=@post("/desk/logout", 0, 0)]:
+        > text: &name <
+        > button [part="minor" on.press=@form.submit]: Sign out <
+      < form
+    <~
+  < header
+  > main [part="floor"]:
+    ~> if (&notice != ""):
+      > text [part="notice" aria.live=polite]: &notice <
+    <~
+    ~> if (&page == "login" || &page == "program"):
+      > section [part="jacket"]:
+        > text [part="eyebrow"]: SATURDAY   /   JUL 17, 2027 <
+        > heading.1 [part="album"]: After Hours <
+        > text [part="location"]: Eastbank Park · Portland, OR <
+      < section
+    <~
+    > section [part="stage"]:
+      ~> if (&page == "login"):
+        > form [part="signin" on.submit=@post("/desk/login", 0, 0)]:
+          > text [part="eyebrow"]: Festival access <
+          > heading.2: Join the festival <
+          ~> if (&https):
+            > text [part="muted"]: Sign in to plan your day at Eastbank Park. <
+          ~> else:
+            > text [part="muted"]: Choose a demo profile. Use fictional guest details. <
+          <~
+          !> field [type=select label="Profile" name="account" options=&accounts required]
+          ~> if (&https):
+            !> field [type=password label="Password" name="password" required]
+            ~> if (&remember):
+              !> field [type=checkbox name="remember" part="remember" label="Keep me signed in for 30 days"]
+            <~
+          <~
+          > button [part="primary" on.press=@form.submit]: Sign in ↗ <
+        < form
+      ~> else:
+        > nav [part="deck" aria.label="Festival"]:
+          ~> if (&page == "program" || &page == "reserve"):
+            > link [part="current" url="/desk" aria.current=page]: Program <
+          ~> else:
+            > link [url="/desk"]: Program <
+          <~
+          ~> if (&staff):
+            ~> if (&page == "program"):
+              > link [part="organize" url="/desk?page=organizer"]: Organizer <
+            ~> else:
+              > link [part="organize" url="/desk?page=organizer" aria.current=page]: Organizer <
+            <~
+            > link [part="add" url="/desk?page=create"]: + New session <
+          ~> else if (&page == "tickets"):
+            > link [part="tickets" url="/desk?page=tickets" aria.current=page]: My tickets <
+          ~> else:
+            > link [part="tickets" url="/desk?page=tickets"]: My tickets <
+          <~
+        < nav
+        ~> if (&page == "program"):
+          > flex [part="bar"]:
+            > heading.2: Sessions <
+            > nav [part="categories" aria.label="Filter sessions"]:
+              ~> for (&filters as $f):
+                ~> if ($f.active):
+                  > link [part="active" url=$f.url aria.current=page]: $f.id <
+                ~> else:
+                  > link [url=$f.url]: $f.id <
+                <~
+              <~
+            < nav
+          < flex
+          ~> if (!&hasEvents):
+            > text [part="muted"]: No sessions match this filter. <
+          <~
+          % Headline music first, then the rest of the day.
+          ~> for (&events as $e):
+            ~> if ($e.kind == "Music"):
+              > article [part="headline"]:
+                > text [part="time"]: $e.time   /   Music <
+                > heading.3 [part="title"]: $e.title <
+                > text [part="place"]: $e.place <
+                > flex [part="admission"]:
+                  > text [part="count"]: $e.status <
+                  ~> if (&staff):
+                    > link [part="primary" url=$e.organizerUrl]: Manage ↗ <
+                  ~> else if ($e.canBook):
+                    > link [part="primary" url=$e.reserveUrl]: Reserve ↗ <
+                  ~> else:
+                    > link [part="primary" url=$e.reserveUrl]: Details ↗ <
+                  <~
+                < flex
+              < article
+            <~
+          <~
+          ~> for (&events as $e):
+            ~> if ($e.kind != "Music"):
+              > article [part="session"]:
+                > flex [part="track"]:
+                  ~> if ($e.kind == "Workshop"):
+                    > text [part="workshop"]: $e.time   /   Workshop <
+                  ~> else:
+                    > text [part="outdoors"]: $e.time   /   Outdoors <
+                  <~
+                  > heading.3 [part="title"]: $e.title <
+                  > text [part="place"]: $e.place <
+                < flex
+                > flex [part="admission"]:
+                  ~> if (&staff):
+                    > link [part="secondary" url=$e.organizerUrl]: Manage ↗ <
+                  ~> else if ($e.canBook):
+                    > link [part="secondary" url=$e.reserveUrl]: Reserve ↗ <
+                  ~> else:
+                    > link [part="secondary" url=$e.reserveUrl]: Details ↗ <
+                  <~
+                  > text [part="count"]: $e.status <
+                < flex
+              < article
+            <~
+          <~
+        ~> else if (&page == "reserve"):
+          > section [part="split"]:
+            > article [part="summary"]:
+              > text [part="time"]: &item.time   /   &item.kind <
+              > heading.1: &item.title <
+              > text [part="location"]: &item.place <
+              > text: &item.detail <
+              > text [part="count"]: &item.status <
+              > link [part="back" url="/desk"]: ← Back to program <
+            < article
+            ~> if (&item.canBook):
+              > form [part="panel" on.submit=@post("/desk/book", &item.id, 0)]:
+                > heading.2: Reserve a seat <
+                > text [part="muted"]: One free seat per email. Use sample details. <
+                !> field [name="name" label="Full name" value=&registrant maxLength=80 required]
+                !> field [name="email" label="Email" type=email value=&email maxLength=200 required]
+                > button [part="primary" on.press=@form.submit]: Confirm reservation ↗ <
+              < form
+            ~> else:
+              > text [part="muted"]: Reservations are currently unavailable. <
+            <~
+          < section
+        ~> else if (&page == "tickets"):
+          > heading.1: My tickets <
+          ~> if (!&hasPasses):
+            > text [part="muted"]: You have no reservations yet. <
+            > link [url="/desk" part="primary"]: Find a session ↗ <
+          <~
+          ~> for (&passes as $p):
+            > article [part="pass"]:
+              > flex [part="stub"]:
+                > text [part="eyebrow"]: Admit one <
+                > heading.3: $p.code <
+              < flex
+              > flex [part="track"]:
+                > text [part="time"]: SAT, JUL 17    /    $p.session.time <
+                > heading.2: $p.session.title <
+                > text [part="place"]: $p.session.place <
+                > text [part="muted"]: $p.name · $p.email <
+              < flex
+              > flex [part="options"]:
+                ~> if ($p.inside):
+                  > text [part="count"]: Checked in <
+                ~> else if ($p.confirm):
+                  > link [part="secondary" url="/desk?page=tickets"]: Keep my ticket <
+                  > form [on.submit=@post("/desk/cancel", $p.id, 0)]:
+                    > button [part="danger" on.press=@form.submit]: Confirm cancellation <
+                  < form
+                ~> else:
+                  > link [part="minor" url=$p.cancelUrl]: Cancel ticket <
+                <~
+              < flex
+            < article
+          <~
+        ~> else if (&page == "organizer"):
+          > heading.1: Event desk <
+          > nav [part="schedule" aria.label="Choose a session"]:
+            ~> for (&events as $e):
+              ~> if ($e.id == &item.id):
+                > link [part="picked" url=$e.organizerUrl aria.current=page]: $e.time · $e.title <
+              ~> else:
+                > link [url=$e.organizerUrl]: $e.time · $e.title <
+              <~
+            <~
+          < nav
+          > article [part="roster"]:
+            > flex [part="summary"]:
+              > text [part="time"]: &item.time / &item.kind <
+              > heading.2: &item.title <
+              > text [part="location"]: &item.place <
+              > text: &item.detail <
+              > flex [part="actions"]:
+                > link [part="primary" url=&item.editUrl]: Edit session ↗ <
+                ~> if (&item.open):
+                  > form [on.submit=@post("/desk/pause", &item.id, &item.version)]:
+                    > button [part="secondary" on.press=@form.submit]: Pause reservations <
+                  < form
+                ~> else:
+                  > form [on.submit=@post("/desk/open", &item.id, &item.version)]:
+                    > button [part="secondary" on.press=@form.submit]: Reopen reservations <
+                  < form
+                <~
+              < flex
+            < flex
+            > flex [part="panel"]:
+              > flex [part="bar"]:
+                > heading.3: Guest list <
+                > text [part="count"]: &attendance <
+              < flex
+              > form [part="find" on.submit=@post("/desk/find", &item.id, 0)]:
+                !> field [name="search" label="Name, email or ticket number" value=&search maxLength=200]
+                > button [part="secondary" on.press=@form.submit]: Find <
+                ~> if (&search != ""):
+                  > link [part="minor" url=&item.organizerUrl]: Clear <
+                <~
+              < form
+              ~> if (!&hasGuests):
+                ~> if (&search != ""):
+                  > text [part="muted"]: No guests match that search. <
+                ~> else:
+                  > text [part="muted"]: No reservations yet. <
+                <~
+              <~
+              ~> for (&guests as $g):
+                > flex [part="guest"]:
+                  > flex:
+                    > text: $g.name <
+                    > text [part="muted"]: $g.email · FD-$g.id <
+                  < flex
+                  ~> if ($g.inside):
+                    > form [on.submit=@post("/desk/undo", $g.id, 0)]:
+                      > button [part="minor" on.press=@form.submit]: Undo check-in <
+                    < form
+                  ~> else:
+                    > form [on.submit=@post("/desk/checkin", $g.id, 0)]:
+                      > button [part="secondary" on.press=@form.submit]: Check in <
+                    < form
+                  <~
+                < flex
+              <~
+            < flex
+          < article
+        ~> else:
+          ~> if (&page == "create"):
+            > heading.1: New session <
+          ~> else:
+            > heading.1: Edit session <
+          <~
+          > form [part="editor" on.submit=@post(&editorUrl, &item.id, &item.version)]:
+            !> field [name="title" label="Session title" value=&item.title maxLength=64 required]
+            !> field [name="detail" type=textarea label="Description" value=&item.detail maxLength=320 required]
+            !> field [name="place" label="Location" value=&item.place maxLength=60 required]
+            > flex [part="settings"]:
+              !> field [type=select name="category" label="Category" options=&categories value=&item.kind required]
+              !> field [type=select name="time" label="Start time" options=&hours value=&item.time required]
+              !> field [type=select name="seats" label="Capacity" options=&sizes value=&item.size required]
+            < flex
+            ~> if (&stale):
+              > text: Copy your edits before opening the latest version. <
+              > link [part="primary" url=&item.editUrl]: See latest version ↗ <
+            ~> else if (&page == "create"):
+              > button [part="primary" on.press=@form.submit]: Add to program ↗ <
+            ~> else:
+              > button [part="primary" on.press=@form.submit]: Save changes ↗ <
+            <~
+            > link [part="back" url="/desk?page=organizer"]: ← Back to organizer <
+          < form
+        <~
+      <~
+    < section
+  < main
+  > footer [part="credits"]:
+    > text: Fieldday   /   After Hours <
+    > text: Portland, Oregon   ·   Free entry <
+  < footer
+<< document

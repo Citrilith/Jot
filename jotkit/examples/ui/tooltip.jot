@@ -9,7 +9,7 @@
     > heading.2: Opal Cove <
     > text: {if &following { "You’ll see new walk notes." } else { "Get updates about this trail." }} <
   < card
-  > button.primary [class="accent" tooltip=&hint tooltip.title="Trail updates" tooltip.placement=top tooltip.delay=300ms tooltip.help part.help="accent" part.tooltip="bubble" aria.pressed=&following on.press=@toggle]: {if &following { "Following Opal Cove" } else { "Follow Opal Cove" }} <
+  > button.primary [class="accent" tooltip=&hint tooltip.title="Trail updates" tooltip.placement=top tooltip.delay=300ms tooltip.help part.help="accent" part.tooltip="bubble" aria.pressed=&following part="follow" on.press=@toggle]: {if &following { "Following Opal Cove" } else { "Follow Opal Cove" }} <
 << document
 
 >> style:

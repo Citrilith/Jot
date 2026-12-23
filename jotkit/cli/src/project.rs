@@ -17,6 +17,45 @@ use unicode_segmentation::UnicodeSegmentation;
 const MANIFESTS: [&str; 2] = ["jotkit.jd", "jotkit.json"];
 const COMPILER: &str = include_str!(concat!(env!("OUT_DIR"), "/compiler.js"));
 
+/// Keep structured diagnostics even when an auxiliary compiler request
+/// (manifest or input data) fails before the screen can be checked.
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct Report {
+    pub messages: Vec<String>,
+    #[serde(default)]
+    pub diagnostics: Vec<Value>,
+}
+
+impl std::fmt::Display for Report {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.messages.join("\n"))
+    }
+}
+impl std::error::Error for Report {}
+
+impl Report {
+    fn file(file: &Path, code: &str, message: &str) -> Self {
+        let file = std::path::absolute(file).unwrap_or_else(|_| file.into());
+        Self {
+            messages: vec![format!("{}: {message}", file.display())],
+            diagnostics: vec![json!({
+                "file":file, "code":code, "severity":"error", "message":message,
+                "line":1, "column":1, "endLine":1, "endColumn":2,
+            })],
+        }
+    }
+
+    pub fn failure(file: &Path, error: Box<dyn std::error::Error + Send + Sync>) -> Self {
+        let message = error.to_string();
+        error
+            .downcast::<Self>()
+            .ok()
+            .filter(|r| !r.diagnostics.is_empty())
+            .map(|r| *r)
+            .unwrap_or_else(|| Self::file(file, "project-check", &message))
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Inputs(Rc<RefCell<Files>>);
 
@@ -74,7 +113,7 @@ impl Inputs {
         )
     }
 
-    fn manifest(&self, folder: &Path) -> Result<Option<PathBuf>> {
+    pub(crate) fn manifest(&self, folder: &Path) -> Result<Option<PathBuf>> {
         let mut found = None;
         for name in MANIFESTS {
             let path = folder.join(name);
@@ -83,9 +122,13 @@ impl Inputs {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
                 Err(error) => return Err(error.into()),
                 Ok(_) if found.is_some() => {
-                    return Err(format!(
-                        "Found both jotkit.jd and jotkit.json. Keep one manifest in {}.",
-                        folder.display()
+                    return Err(Report::file(
+                        &folder.join(MANIFESTS[0]),
+                        "invalid-config",
+                        &format!(
+                            "Found both jotkit.jd and jotkit.json. Keep one manifest in {}",
+                            folder.display()
+                        ),
                     )
                     .into())
                 }
@@ -95,11 +138,40 @@ impl Inputs {
         Ok(found)
     }
 
-    pub fn data(&self, file: &Path, check: bool) -> Result<Value> {
-        if !file.extension().is_some_and(|s| s == "jd") {
-            return self.json(file);
+    pub fn format(&self, path: &Path, original: &str, standalone: bool) -> Result<String> {
+        if !standalone {
+            let file = path.canonicalize()?;
+            let mut enabled = false;
+            for dir in file.ancestors().skip(1) {
+                if let Some(manifest) = self.manifest(dir)? {
+                    let parsed = run_compiler(
+                        json!({"mode":"manifest","file":manifest,"source":self.read(&manifest)?}),
+                        None,
+                    )?;
+                    enabled = parsed["value"]["edition"] == "0.6";
+                    break;
+                }
+            }
+            if !enabled {
+                return Err("Use a 0.6 project or --edition 0.6 for a standalone screen.".into());
+            }
         }
-        let source = self.read(file)?;
+        starter(&path.to_string_lossy(), original)
+    }
+
+    pub fn data(&self, file: &Path, check: bool) -> Result<Value> {
+        let source = self.read(file).map_err(|_| {
+            if check {
+                Report::file(file, "read-error", "Cannot read this file.")
+            } else {
+                Report::file(file, "invalid-data", "Cannot read this data file.")
+            }
+        })?;
+        if !file.extension().is_some_and(|s| s == "jd") {
+            return serde_json::from_str(source.trim_start_matches('\u{feff}')).map_err(|_| {
+                Report::file(file, "invalid-data", "Use valid JSON in this data file.").into()
+            });
+        }
         let file = file.canonicalize()?;
         let root = file.parent().ok_or("Missing data directory.")?.to_owned();
         let name = file
@@ -155,7 +227,7 @@ impl Inputs {
 
 pub fn new_app_id(path: &Path) -> Result<String> {
     let mut digest = Sha256::new();
-    digest.update(path.canonicalize()?.as_os_str().as_encoded_bytes());
+    digest.update(std::path::absolute(path)?.as_os_str().as_encoded_bytes());
     digest.update(
         SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)?
@@ -174,6 +246,9 @@ enum Purpose {
 
 pub struct Project {
     pub app_id: Option<String>,
+    pub domains: Option<crate::associated_domains::Domains>,
+    pub navigation: Option<crate::navigation::Navigation>,
+    pub wire: Option<crate::wire::Config>,
     pub web_preset: Option<String>,
     pub file: PathBuf,
     pub name: String,
@@ -190,15 +265,22 @@ pub struct Project {
 }
 
 impl Project {
+    pub fn is_entry(&self) -> bool {
+        self.file == self.root.join("main.jot")
+    }
     pub fn open(file: &Path, inputs: &Inputs) -> Result<Self> {
         Self::open_source(file, inputs, Purpose::Screen)
+    }
+
+    pub(crate) fn for_setup(file: &Path, inputs: &Inputs) -> Result<Self> {
+        Self::open_source(file, inputs, Purpose::Check)
     }
 
     pub fn for_docs(file: &Path) -> Result<Self> {
         Self::open_source(file, &Inputs::default(), Purpose::Docs)
     }
 
-    pub fn check(file: &Path, data: Option<&Path>) -> Result<()> {
+    pub fn check(file: &Path, data: Option<&Path>, ux: bool) -> Result<Report> {
         let inputs = Inputs::default();
         if data.is_some() && !file.extension().is_some_and(|ext| ext == "jot") {
             return Err("Use --data with a template screen.".into());
@@ -207,14 +289,20 @@ impl Project {
             && file.file_name().is_some_and(|n| n != "jotkit.jd")
         {
             inputs.data(file, true)?;
-        } else {
-            Self::open_source(file, &inputs, Purpose::Check)?.compile("check", data)?;
+            return Ok(Report::default());
         }
-        Ok(())
+        let result = Self::open_source(file, &inputs, Purpose::Check)?
+            .compile_options("check", data, false, ux)?;
+        Ok(serde_json::from_value(result)?)
     }
 
     fn open_source(file: &Path, inputs: &Inputs, purpose: Purpose) -> Result<Self> {
-        let source = inputs.read(file)?;
+        let source = match inputs.read(file) {
+            Err(_) if matches!(purpose, Purpose::Check) => {
+                return Err(Report::file(file, "read-error", "Cannot read this file.").into());
+            }
+            other => other?,
+        };
         let file = file.canonicalize()?;
         let ext = file.extension().and_then(|e| e.to_str());
         let module = !matches!(purpose, Purpose::Screen) && ext == Some("jots");
@@ -248,6 +336,9 @@ impl Project {
         let mut project_file = dir.join(MANIFESTS[0]);
         let mut strict = false;
         let mut app_id = None;
+        let mut domains = None;
+        let mut navigation = None;
+        let mut wire = None;
         let mut web_preset = None;
         let mut style = json!({});
         let mut services = json!({});
@@ -277,11 +368,27 @@ impl Project {
                 None,
             )?;
             let base = parsed["value"].take();
+            let invalid = |message: &str| Report::file(&manifest, "invalid-config", message);
+            if let Some(value) = base.get("wire") {
+                wire = Some(crate::wire::parse(value).map_err(|message| invalid(&message))?);
+            }
+            if let Some(value) = base.get("ios") {
+                let wire_id = wire.as_ref().map(|w| w.bundle_id.as_str());
+                domains = Some(
+                    crate::associated_domains::parse(value, wire_id)
+                        .map_err(|message| invalid(&message))?,
+                );
+            }
+            if let Some(value) = base.get("navigation") {
+                navigation =
+                    Some(crate::navigation::parse(value).map_err(|message| invalid(&message))?);
+            }
             if base["edition"] != "0.6" {
-                return Err(format!(
-                    "{} must select edition 0.6 as a quoted string (\"0.6\"). Earlier editions still work with jotlang.",
-                    manifest.display()
-                )
+                return Err(invalid(if base["edition"] == "0.5" {
+                    "Use jotlang for edition 0.5. The native CLI requires edition 0.6."
+                } else {
+                    "Set `edition` to \"0.5\" or \"0.6\"."
+                })
                 .into());
             }
             if let Some(value) = base.get("webPreset") {
@@ -308,11 +415,15 @@ impl Project {
                 style = value.clone();
             }
             if let Some(value) = base.get("strict") {
-                strict = value.as_bool().ok_or("strict must be true or false.")?;
+                strict = value
+                    .as_bool()
+                    .ok_or_else(|| invalid("The strict setting must be a boolean."))?;
             }
             profile = match base.get("profile") {
                 None => "document",
-                Some(v) => v.as_str().ok_or("Invalid project profile.")?,
+                Some(v) => v
+                    .as_str()
+                    .ok_or_else(|| invalid("Choose a profile of document, template or local."))?,
             }
             .to_owned();
             if let Some(file) = local {
@@ -329,7 +440,7 @@ impl Project {
                     .to_owned();
             }
             if !matches!(profile.as_str(), "local" | "document" | "template") {
-                return Err("Invalid project profile.".into());
+                return Err(invalid("Choose a profile of document, template or local.").into());
             }
             break;
         }
@@ -338,6 +449,9 @@ impl Project {
         }
         Ok(Self {
             app_id,
+            domains,
+            navigation,
+            wire,
             web_preset,
             file,
             name,
@@ -377,20 +491,100 @@ impl Project {
     }
 
     pub fn compile(&self, mode: &str, data: Option<&Path>) -> Result<Value> {
+        self.compile_with_loading(mode, data, false)
+    }
+
+    pub fn compile_with_loading(
+        &self,
+        mode: &str,
+        data: Option<&Path>,
+        skeletons: bool,
+    ) -> Result<Value> {
+        self.compile_options(mode, data, skeletons, false)
+    }
+
+    fn compile_options(
+        &self,
+        mode: &str,
+        data: Option<&Path>,
+        skeletons: bool,
+        ux: bool,
+    ) -> Result<Value> {
+        if skeletons && self.profile != "local" {
+            return Err(
+                "Use --skeletons with a local JotKit screen containing a resource boundary.".into(),
+            );
+        }
         if data.is_some() && self.profile != "template" {
             return Err("Use --data with a template project.".into());
         }
-        let mut input = json!({
-            "file":self.file,"root":self.root,"source":self.source,"name":self.name,"mode":mode,
-            "preset":self.web_preset.is_some(),
-            "services":self.services, "manifest":self.manifest,
-            "profile":self.profile,"strict":self.strict,"style":self.style,"configPath":self.settings,
-            "config":self.settings.as_ref().map(|p| self.inputs.read(p)).transpose()?,
-        });
+        let mut input = self.compiler_input(mode, skeletons)?;
+        if ux {
+            input["ux"] = json!(true);
+        }
         if let Some(data) = data {
             input["data"] = self.inputs.data(data, false)?;
         }
         run_compiler(input, Some((self.root.clone(), self.inputs.clone())))
+    }
+
+    fn compiler_input(&self, mode: &str, skeletons: bool) -> Result<Value> {
+        Ok(json!({
+            "file":self.file,"root":self.root,"source":self.source,"name":self.name,"mode":mode,
+            "preset":self.web_preset.is_some(),"skeletons":skeletons,
+            "services":self.services, "manifest":self.manifest,
+            "wireResource":self.wire.as_ref().filter(|_| self.is_entry()).map(|config| &config.resource),
+            "profile":self.profile,"strict":self.strict,"style":self.style,"configPath":self.settings,
+            "config":self.settings.as_ref().map(|p| self.inputs.read(p)).transpose()?,
+        }))
+    }
+
+    pub fn review_data(files: &[PathBuf], json: bool) -> Result<Value> {
+        let mut entries = vec![];
+        let mut scopes = vec![];
+        for path in files {
+            let inputs = Inputs::default();
+            let source = inputs.read(path)?;
+            let file = path.canonicalize()?;
+            let root = file.parent().ok_or("Missing data directory.")?.to_owned();
+            let name = file
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or("Expected a UTF-8 filename.")?;
+            entries.push(json!({"file":file,"source":source,"name":name}));
+            scopes.push((root, inputs));
+        }
+        run_scoped(
+            json!({"mode":"review-data","entries":entries,"json":json}),
+            scopes,
+        )
+    }
+
+    pub fn review(files: &[(&Path, Option<&Path>)], json: bool) -> Result<Value> {
+        let mut screens = vec![];
+        let mut scopes = vec![];
+        for &(file, data) in files {
+            let p = Self::open(file, &Inputs::default())?;
+            if p.profile == "document" {
+                return Err("Use a local or template screen.".into());
+            }
+            let mut entry = p.compiler_input("review", false)?;
+            if let Some(path) = data {
+                if p.profile != "template" {
+                    return Err("Only templates accept sample data.".into());
+                }
+                entry["sample"] = match p.inputs.data(path, false) {
+                    Ok(value) => json!({"data":value}),
+                    Err(error) => json!({"problems":Report::failure(path, error).diagnostics}),
+                };
+            }
+            screens.push(entry);
+            scopes.push((p.root, p.inputs));
+        }
+        run_scoped(
+            json!({"mode":"review","screens":screens,"json":json}),
+            scopes,
+        )
     }
 }
 
@@ -417,6 +611,11 @@ pub fn starter(file: &str, source: &str) -> Result<String> {
 }
 
 fn run_compiler(input: Value, modules: Option<(PathBuf, Inputs)>) -> Result<Value> {
+    run_scoped(input, modules.into_iter().collect())
+}
+
+fn run_scoped(input: Value, scopes: Vec<(PathBuf, Inputs)>) -> Result<Value> {
+    let checking = input["mode"] == "check";
     let runtime = Runtime::new()?;
     runtime.set_memory_limit(96 * 1024 * 1024);
     runtime.set_max_stack_size(1024 * 1024);
@@ -427,11 +626,13 @@ fn run_compiler(input: Value, modules: Option<(PathBuf, Inputs)>) -> Result<Valu
         let g = ctx.globals();
         g.set(
             "jotRead",
-            Func::from(move |ext: String, spec: String, from: String| {
-                modules
-                    .as_ref()
-                    .and_then(|(root, inputs)| inputs.module(root, &ext, &spec, &from))
-            }),
+            Func::from(
+                move |ext: String, spec: String, from: String, side: usize| {
+                    scopes
+                        .get(side)
+                        .and_then(|(root, inputs)| inputs.module(root, &ext, &spec, &from))
+                },
+            ),
         )?;
         g.set(
             "jotHash",
@@ -452,18 +653,18 @@ fn run_compiler(input: Value, modules: Option<(PathBuf, Inputs)>) -> Result<Valu
             .map_err(|e| format!("Jot could not compile this file: {e}"))?)
     })?;
     let result: Value = serde_json::from_str(&output)?;
-    let messages = result["messages"]
-        .as_array()
-        .ok_or("Compiler returned no diagnostics.")?
-        .iter()
-        .filter_map(Value::as_str)
-        .collect::<Vec<_>>()
-        .join("\n");
     if result["ok"] != true {
-        return Err(messages.into());
+        return Err(serde_json::from_value::<Report>(result)?.into());
     }
-    if !messages.is_empty() {
-        eprintln!("{messages}")
+    if !checking {
+        for message in result["messages"]
+            .as_array()
+            .ok_or("Compiler returned no diagnostics.")?
+        {
+            if let Some(text) = message.as_str() {
+                eprintln!("{text}");
+            }
+        }
     }
     Ok(result)
 }

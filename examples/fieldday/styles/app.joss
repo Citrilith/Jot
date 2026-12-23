@@ -1,0 +1,7 @@
+.headline [fontWeight=bold fontSize=xl fontSize^tablet=xxl]
+.kicker [fontWeight=bold fontSize=xs]
+.secondary [fontSize=sm color=muted]
+.strong [fontWeight=semibold]
+.stack [gap=xs]
+.panel [bg=surface pad=md pad^tablet=lg radius=lg gap=md]
+.row [gap=sm pad=sm radius=md]

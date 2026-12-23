@@ -1,5 +1,117 @@
 import SwiftUI
 
+private struct JotNativeParts: EnvironmentKey {
+    static let defaultValue: Set<String> = []
+}
+
+private extension EnvironmentValues {
+    var jotNativeParts: Set<String> {
+        get { self[JotNativeParts.self] }
+        set { self[JotNativeParts.self] = newValue }
+    }
+}
+
+#if os(iOS)
+/// An opt-in host for a single session whose Jot model owns the route.
+/// IDs identify stack levels. Titles and actions can change without a push.
+struct JotDestination {
+    let id: String
+    let title: String
+    let back: String
+}
+
+/// Both renderer paths use the system path and pop gesture. A binding
+/// callback can arrive after another navigation completed.
+struct JotNativeStack<Screen: View>: View {
+    let path: [String]
+    let pop: ([String], [String]) -> Void
+    @ViewBuilder let screen: (String?) -> Screen
+
+    var body: some View {
+        NavigationStack(path: Binding(get: { path }, set: { target in
+            guard target.count < path.count, path.starts(with: target) else { return }
+            pop(path, target)
+        })) {
+            screen(nil).navigationDestination(for: String.self) { screen($0) }
+        }
+    }
+}
+
+struct JotNavigationStack<Controls: View>: View {
+    let session: JotSession
+    let title: String
+    var replacing: Set<String> = []
+    let destinations: (JotNode) -> [JotDestination]
+    @ViewBuilder let controls: () -> Controls
+
+    private var steps: [JotDestination] { destinations(session.root) }
+
+    // A completed native Back, swipe, or long-press jump must go through
+    // every Jot action in order. Ignore a callback from an obsolete path.
+    private func pop(from path: [String], to target: [String]) {
+        for count in (target.count + 1 ... path.count).reversed() {
+            let current = steps
+            guard current.map(\.id).elementsEqual(path.prefix(count)),
+                  let last = current.last, let button = session.navigationButton(last.back),
+                  session.press(button) else { return }
+        }
+    }
+
+    private func page(_ id: String?) -> some View {
+        let stack = steps
+        let step = stack.first { $0.id == id }
+        let active = stack.last?.id == id
+        let blocked = active && id != nil && step.flatMap { session.navigationButton($0.back) }?.disabled != false
+        return JotNavigationPage(session: session, active: active)
+            .navigationTitle(step?.title ?? title)
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(blocked)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if active { controls() }
+                }
+            }
+    }
+
+    var body: some View {
+        let path = steps.map(\.id)
+        JotNativeStack(path: path, pop: pop, screen: page)
+        .environment(\.jotNativeParts, replacing)
+        .id(ObjectIdentifier(session))
+    }
+}
+
+// Keep a noninteractive preview of the previous level during interactive
+// transitions. Only the top screen owns focus, drawers and live notices.
+private struct JotNavigationPage: View {
+    let session: JotSession
+    let active: Bool
+    @State private var preview: JotNode?
+    @FocusState private var focus: String?
+
+    var body: some View {
+        Group {
+            if active {
+                JotScreen(session: session)
+            } else if let preview {
+                GeometryReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            JotItems(node: preview, session: session, focus: $focus, width: proxy.size.width)
+                        }.padding(proxy.size.width < 360 ? 16 : 24)
+                    }
+                }.allowsHitTesting(false).accessibilityHidden(true)
+            } else {
+                Color.clear
+            }
+        }
+        .onChange(of: session.root.revision, initial: true) {
+            if active { preview = session.root }
+        }
+    }
+}
+#endif
+
 private extension JotNode {
     // Keep page navigation in place as short and long content replace one
     // another. A stand-alone control such as a counter can still center.
@@ -258,14 +370,105 @@ struct JotItems: View {
     let focus: FocusState<String?>.Binding
     let width: CGFloat
     var between = false
+    @Environment(\.jotNativeParts) private var nativeParts
 
     var body: some View {
-        let content = node.items
+        let content = nativeParts.isEmpty ? node.items : node.items.filter {
+            let part = $0.attrs["part"].text
+            return part.isEmpty || !nativeParts.contains(part)
+        }
         ForEach(content) { child in
             if between && child.id != content.first?.id { Spacer(minLength: 0) }
             JotElement(node: child, session: session, focus: focus, width: width, tile: node.tag == "grid")
                 .id(child.id)
         }
+    }
+}
+
+// The IR uses the same inline item nodes for list entries and table cells.
+// Keep the original keyed paths when a row moves or the headers change.
+struct JotTableRows {
+    struct Cell: Identifiable {
+        let item: JotNode
+        let heading: String?
+        var id: String { item.id }
+    }
+    struct Row: Identifiable {
+        let id: String
+        let cells: [Cell]
+    }
+    let headers: [JotNode]
+    let entries: [Row]
+
+    init(_ table: JotNode) {
+        let columns = table.items.first { $0.tag == "headers" }?.items ?? []
+        headers = columns
+        entries = table.items.filter { $0.tag == "entry" }.map { row in
+            Row(id: row.id, cells: row.items.enumerated().map { index, item in
+                Cell(item: item, heading: columns.indices.contains(index) ? columns[index].text : nil)
+            })
+        }
+    }
+}
+
+private struct JotTable: View {
+    let node: JotNode
+    let session: JotSession
+    let focus: FocusState<String?>.Binding
+    let width: CGFloat
+    @Environment(\.jotPalette) private var luma
+
+    private func cell(_ item: JotNode) -> some View {
+        JotElement(node: item, session: session, focus: focus, width: width, tile: false)
+    }
+
+    var body: some View {
+        let rows = JotTableRows(node)
+        ViewThatFits(in: .horizontal) {
+            Grid(alignment: .topLeading, horizontalSpacing: 18, verticalSpacing: 10) {
+                if !rows.headers.isEmpty {
+                    GridRow {
+                        ForEach(rows.headers) { item in
+                            cell(item).font(.subheadline.bold()).foregroundStyle(luma.muted)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
+                }
+                ForEach(rows.entries) { row in
+                    GridRow {
+                        ForEach(row.cells) { entry in
+                            cell(entry.item)
+                                .accessibilityLabel(Text(verbatim: [entry.heading, entry.item.label]
+                                    .compactMap { $0 }.joined(separator: ", ")))
+                        }
+                    }
+                }
+            }
+            // On narrow displays, repeat column labels so every value keeps
+            // its meaning without requiring a second scrolling direction.
+            VStack(alignment: .leading, spacing: 12) {
+                if rows.entries.isEmpty {
+                    ForEach(rows.headers) { item in cell(item).accessibilityAddTraits(.isHeader) }
+                }
+                ForEach(rows.entries) { row in
+                    if row.id != rows.entries.first?.id { Divider() }
+                    JotFlow(gap: 14) {
+                        ForEach(row.cells) { entry in
+                            VStack(alignment: .leading, spacing: 3) {
+                                if let heading = entry.heading {
+                                    Text(verbatim: heading).font(.caption.weight(.medium)).foregroundStyle(luma.muted)
+                                }
+                                cell(entry.item)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+            }
+        }
+        .monospacedDigit()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: node.label))
     }
 }
 
@@ -579,11 +782,19 @@ struct JotElement: View {
                 } else if attrs["decorative"] != .bool(true) {
                     Label(attrs["alt"].text, systemImage: "photo")
                 }
-            case "item":
-                HStack(alignment: .firstTextBaseline) {
-                    Text("•").accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: spacing) { items }
+            case "table":
+                JotTable(node: node, session: session, focus: focus, width: width)
+            case "list":
+                VStack(alignment: .leading, spacing: spacing) {
+                    ForEach(Array(node.items.enumerated()), id: \.element.id) { index, item in
+                        HStack(alignment: .firstTextBaseline) {
+                            if node.variant == "number" { Text(verbatim: "\(index + 1).").monospacedDigit() }
+                            else if node.variant != "none" { Text("•").accessibilityHidden(true) }
+                            JotElement(node: item, session: session, focus: focus, width: width, tile: false)
+                        }
+                    }
                 }
+            case "item": prose
             default:
                 VStack(alignment: .leading, spacing: spacing) { items }
             }
@@ -792,7 +1003,10 @@ struct JotFlow: Layout {
                 proposal = .init(width: width, height: nil)
                 size = item.sizeThatFits(proposal)
             }
-            if !line.sizes.isEmpty && line.width + gap + size.width > width {
+            // SwiftUI snaps the measured row to the display grid before
+            // placement. A fractional point of rounding must not create
+            // another line after the parent has reserved a single row.
+            if !line.sizes.isEmpty && line.width + gap + size.width > width + 0.5 {
                 lines.append(line)
                 line = Line()
             }

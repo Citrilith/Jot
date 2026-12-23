@@ -1,0 +1,30 @@
+/* Local preview only. Keep data and ticket codes in the host's fixed-width face. */
+@font-face {
+  font-family: "Citrilith Text"; src: url("/fonts/text.ttf") format("truetype");
+  font-weight: 300 900; font-display: swap;
+}
+@font-face {
+  font-family: "Citrilith Sprint"; src: url("/fonts/sprint.ttf") format("truetype");
+  font-weight: 300 900; font-display: swap;
+}
+@font-face {
+  font-family: "Citrilith Orbit"; src: url("/fonts/orbit.ttf") format("truetype");
+  font-weight: 300 900; font-display: swap;
+}
+@font-face {
+  font-family: "Citrilith Vale Display"; src: url("/fonts/vale.ttf") format("truetype");
+  font-weight: 350 700; font-display: swap;
+}
+:root { font-family: "Citrilith Text", system-ui, sans-serif; font-kerning: normal }
+h1, h2, h3, nav, button, label, .kicker, .sessionTitle, .primary, .secondary, .danger,
+.expoEntry, .time, .flag, .foil-front strong {
+  font-family: "Citrilith Sprint", system-ui, sans-serif;
+}
+.brand, .hero h1, .foil-title {
+  font-family: "Citrilith Orbit", system-ui, sans-serif;
+  font-weight: 740; letter-spacing: -.035em; font-variation-settings: "SOFT" 60;
+}
+main:has(> .atlasBoard) :is(.intro h1, .vendor h2) {
+  font-family: "Citrilith Vale Display", Georgia, serif;
+  font-weight: 565; letter-spacing: -.022em; line-height: 1.15;
+}

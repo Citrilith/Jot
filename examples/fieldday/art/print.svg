@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <title>Hand printing a botanical illustration</title>
+  <defs>
+    <path id="leaf" d="M0 0Q-23-18-11-43-8-30-4-25-1-31-2-41 16-19 0 0"/>
+    <pattern id="speckle" patternUnits="userSpaceOnUse" width="21" height="16">
+      <path stroke="#fef4b7" opacity=".3" d="M3 6h1m11 1h1M6 13h1.4"/>
+      <path stroke="#132e29" opacity=".32" d="M9 4h1m2 6h1m5 4h1"/>
+    </pattern>
+  </defs>
+  <path fill="#367f69" d="M0 0h160v160H0z"/>
+  <path fill="#235b4e" d="M-10 0h53L21 56l32 104H0ZM134 0h26v160h-23l21-37-35-70Z"/>
+  <g fill="#76a973">
+    <use href="#leaf" transform="translate(116 48) rotate(55) scale(1.15)"/>
+    <use href="#leaf" transform="translate(109 56) rotate(24) scale(1.6)"/>
+    <use href="#leaf" transform="translate(114 68) rotate(89) scale(1.33)"/>
+    <use href="#leaf" transform="translate(30 106) rotate(-34) scale(1.65)"/>
+    <use href="#leaf" transform="translate(44 123) rotate(-78) scale(1.4)"/>
+    <use href="#leaf" transform="translate(44 129) rotate(-105) scale(1.1)"/>
+  </g>
+  <g transform="rotate(-15 74 80)">
+    <path fill="#163e35" d="m34 17 90 5-2 123-94 6-3-124Z"/>
+    <path fill="#d5914f" d="M27 17h92v120l-5 5H23V24Z"/>
+    <path fill="#ffedb9" d="m26 17 93-1-1 119-92 1Z"/>
+    <!-- Botanical linocut -->
+    <g stroke="#205348" fill="none" stroke-linecap="round">
+      <path stroke-width="3" d="M43 129Q78 98 70 31M69 69Q80 55 89 33M68 87Q49 77 43 53m19 51 25-18"/>
+      <path stroke-width="2" d="M70 75 52 45m17 47 22-24"/>
+    </g>
+    <g fill="#276d56">
+      <path d="M70 64Q47 48 61 23q21 19 9 41Zm4 1Q71 41 104 36 97 62 74 65ZM50 75Q34 71 30 44q23 6 20 31Zm13 25Q39 96 32 77q21-1 31 23Zm5-8Q68 66 106 61 98 83 68 92Zm-9 15q10-19 37-16-12 21-37 16Z"/>
+      <path d="M57 113Q37 112 33 98q18 1 24 15ZM55 116q19-11 30-1l-30 5Z"/>
+    </g>
+    <path fill="none" stroke="#ffedb9" stroke-width="1.8" stroke-linecap="round" d="m69 54-6-22m19 23 15-12M45 66l-9-14m20 43L39 82m37 2 22-16m-28 34 16-7m-36 15-10-7"/>
+    <g fill="#ec5c39">
+      <circle cx="43" cy="39" r="7"/><circle cx="52" cy="29" r="4"/>
+      <circle cx="85" cy="30" r="6"/><circle cx="105" cy="54" r="4"/>
+      <circle cx="59" cy="67" r="6"/><circle cx="102" cy="85" r="8"/>
+      <circle cx="43" cy="118" r="5"/>
+    </g>
+  </g>
+  <!-- The roller -->
+  <g transform="translate(120 104) rotate(-26)">
+    <path stroke="#153a35" fill="none" stroke-width="5" d="M-26-20v30l26 4 26-4v-30"/>
+    <path stroke="#f9bf69" fill="none" stroke-width="3" d="M-26-25v30l26 4 26-4v-30M0 9v13"/>
+    <rect fill="#153a35" x="-22" y="-33" width="44" height="31" rx="5"/>
+    <path stroke="#3d8a6a" stroke-width="4" d="M-18-25h36"/>
+    <rect x="-7.5" y="12" width="15" height="41" rx="7.5" fill="#f06c45"/>
+    <path stroke="#ffd77d" stroke-width="3" d="M-3 17v22"/>
+  </g>
+  <path fill="url(#speckle)" d="M0 0h160v160H0z"/>
+</svg>

@@ -54,12 +54,21 @@ export class ScriptLinker {
 
   constructor(private options: ModuleOptions) {}
 
+  *linkedModels() {
+    for (const { file, model } of this.loaded.values()) yield { file, model }
+  }
+
   imports(unit: ScriptUnit, from = this.options.filename): Imports {
     const bindings: Imports = new Map()
     for (const spec of unit.imports) {
-      const imported = this.load(spec, from)
+      const imported = spec.specifier === 'jot/wire' ? undefined : this.load(spec, from)
       for (const { name, at } of spec.names) {
         if (bindings.has(name)) throw new ScriptError(at, `Duplicate import \`${name}\`.`, 'duplicate-import')
+        if (!imported) {
+          if (name !== 'wire') throw new ScriptError(at, 'jot/wire exports only `wire`.', 'missing-export')
+          bindings.set(name, { kind: 'wire' })
+          continue
+        }
         const symbol = imported.exports.get(name)
         if (!symbol) {
           throw new ScriptError(at, `${spec.specifier} does not export \`${name}\`.`, 'missing-export', 'Use an explicit export in the defining module.')

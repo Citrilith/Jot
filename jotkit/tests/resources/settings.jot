@@ -11,13 +11,13 @@
     ~> boundary:
       > text: Activity &account.activity.length <
     ~> loading:
-      > text: Loading activity… <
+      > text [aria.live=polite]: Loading activity… <
     ~> catch (err: ApiError):
       > text: $err.message <
       > button [on.press=@resource.retry]: Retry activity <
     <~
   ~> loading:
-    > text: Loading profile… <
+    > text [aria.live=polite]: Loading profile… <
   ~> refreshing:
     > text: Checking profile… <
   ~> catch (err: ApiError):
