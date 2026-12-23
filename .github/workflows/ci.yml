@@ -76,6 +76,7 @@ jobs:
           jot check examples/fieldday/main.jot --ux --deny-warnings
           jot test examples/fieldday --offline
 
+          JOT_BIN="$PWD/jotkit/cli/target/debug/jot" node --test jotkit/tests/semantics.mjs
           JOT_CLI=jot node --test --test-concurrency=1 jotkit/tests/group.mjs jotkit/tests/observations.mjs
       - name: Test JotWire reservations and offline organizer edits
         run: |
